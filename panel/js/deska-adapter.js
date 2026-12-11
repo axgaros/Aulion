@@ -1,0 +1,174 @@
+const ACTION_NAMES = Object.freeze([
+  "get_teacher_context",
+  "submit_activity",
+  "get_activity_status",
+]);
+
+const ERROR_CODES = new Set([
+  "invalid_input",
+  "request_not_found",
+  "stale_revision",
+  "attempt_conflict",
+  "reference_not_found",
+  "internal_error",
+]);
+
+function getDefaultClient() {
+  const client = globalThis.deska;
+
+  if (!client) {
+    throw new Error("Deska SDK is not available");
+  }
+
+  return client;
+}
+
+function assertHandlers(handlers) {
+  if (!handlers || typeof handlers !== "object" || Array.isArray(handlers)) {
+    throw new TypeError("handlers must be an object");
+  }
+
+  const handlerNames = Object.keys(handlers).sort();
+  const expectedNames = [...ACTION_NAMES].sort();
+
+  if (
+    handlerNames.length !== expectedNames.length ||
+    handlerNames.some((name, index) => name !== expectedNames[index])
+  ) {
+    throw new TypeError(
+      `handlers must define exactly: ${ACTION_NAMES.join(", ")}`,
+    );
+  }
+
+  for (const action of ACTION_NAMES) {
+    if (typeof handlers[action] !== "function") {
+      throw new TypeError(`handler for ${action} must be a function`);
+    }
+  }
+}
+
+function errorPayload(error) {
+  const code =
+    error && typeof error === "object" && ERROR_CODES.has(error.code)
+      ? error.code
+      : "internal_error";
+
+  return { ok: false, error: code };
+}
+
+function isPayload(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function createDeskaAdapter(client = getDefaultClient()) {
+  if (!client || typeof client.on !== "function") {
+    throw new TypeError("Deska client must provide on(event, handler)");
+  }
+
+  if (!client.agent || typeof client.agent.respond !== "function") {
+    throw new TypeError("Deska client must provide agent.respond(callId, payload)");
+  }
+
+  if (!client.files || typeof client.files.save !== "function") {
+    throw new TypeError("Deska client must provide files.save(blob, name)");
+  }
+
+  const answeredCalls = new Set();
+  let registeredHandlers = null;
+  let registration = null;
+
+  async function respond(callId, payload) {
+    if (typeof callId !== "string" || callId.length === 0) {
+      throw new TypeError("callId must be a non-empty string");
+    }
+
+    if (!isPayload(payload)) {
+      throw new TypeError("payload must be an object");
+    }
+
+    if (answeredCalls.has(callId)) {
+      throw new Error(`call ${callId} has already been answered`);
+    }
+
+    answeredCalls.add(callId);
+
+    try {
+      return await client.agent.respond(callId, payload);
+    } catch (error) {
+      answeredCalls.delete(callId);
+      throw error;
+    }
+  }
+
+  async function handleAgentAction(event) {
+    const callId = event && event.callId;
+    const action = event && event.action;
+    const input = event && event.input;
+
+    if (typeof callId !== "string" || callId.length === 0) {
+      return;
+    }
+
+    const handler = registeredHandlers && registeredHandlers[action];
+    let payload;
+
+    if (typeof handler !== "function") {
+      payload = { ok: false, error: "invalid_input" };
+    } else {
+      try {
+        payload = await handler(input, { action, callId, client });
+      } catch (error) {
+        payload = errorPayload(error);
+      }
+    }
+
+    if (!isPayload(payload)) {
+      payload = { ok: false, error: "internal_error" };
+    }
+
+    await respond(callId, payload);
+  }
+
+  function registerAgentActions(handlers) {
+    assertHandlers(handlers);
+    registeredHandlers = { ...handlers };
+
+    if (registration === null) {
+      registration = client.on("agent.action", handleAgentAction);
+    }
+
+    return registration;
+  }
+
+  async function saveBlob(blob, name) {
+    return client.files.save(blob, name);
+  }
+
+  return Object.freeze({
+    registerAgentActions,
+    respond,
+    saveBlob,
+  });
+}
+
+let defaultAdapter = null;
+
+function getDefaultAdapter() {
+  if (defaultAdapter === null) {
+    defaultAdapter = createDeskaAdapter(getDefaultClient());
+  }
+
+  return defaultAdapter;
+}
+
+export function registerAgentActions(handlers) {
+  return getDefaultAdapter().registerAgentActions(handlers);
+}
+
+export function respond(callId, payload) {
+  return getDefaultAdapter().respond(callId, payload);
+}
+
+export function saveBlob(blob, name) {
+  return getDefaultAdapter().saveBlob(blob, name);
+}
