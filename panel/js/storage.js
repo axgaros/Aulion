@@ -1,6 +1,40 @@
 export const STORAGE_KEY = "aulion.p0";
 export const RECOVERY_KEY = "aulion.p0.recovery";
-export const SNAPSHOT_SCHEMA_VERSION = 2;
+export const SNAPSHOT_SCHEMA_VERSION = 3;
+export const PREVIOUS_SNAPSHOT_SCHEMA_VERSION = 2;
+
+export const EDUCATION_LEVELS = Object.freeze([
+  "preschool",
+  "primary",
+  "secondary",
+  "high_school",
+]);
+
+export const ORGANIZATION_MODES = Object.freeze([
+  "groups_first",
+  "subjects_first",
+  "balanced",
+]);
+
+export const EVALUATION_PURPOSES = Object.freeze([
+  "transcribe",
+  "review_procedure",
+  "evaluate_with_key",
+  "digitize_material",
+  "convert_to_activity",
+  "reinforce",
+]);
+
+export const ATTACHMENT_STATUSES = Object.freeze([
+  "selected",
+  "validated",
+  "consented",
+  "stored",
+  "offered",
+  "reviewed",
+  "removed",
+  "error",
+]);
 
 export const SNAPSHOT_LIMITS = Object.freeze({
   requests: 10,
@@ -8,12 +42,30 @@ export const SNAPSHOT_LIMITS = Object.freeze({
   collectionRecords: 100,
   diagnostics: 20,
   identifierLength: 80,
+  nestedItems: 100,
+  serializedCharacters: 2_000_000,
+  attachmentBytes: 25_000_000,
 });
 
 const DEFAULT_WRITE_TIMEOUT_MS = 2000;
 const DEFAULT_CONFIRM_TIMEOUT_MS = 3000;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 const COLLECTION_NAMES = Object.freeze([
+  "subjects",
+  "groups",
+  "units",
+  "classes",
+  "activities",
+  "materials",
+  "revisions",
+  "requests",
+  "exportRecords",
+  "evaluations",
+  "attachments",
+  "evidence",
+  "evaluationResults",
+]);
+const V2_COLLECTION_NAMES = Object.freeze([
   "subjects",
   "groups",
   "units",
@@ -30,6 +82,12 @@ const SNAPSHOT_KEYS = Object.freeze([
   ...COLLECTION_NAMES,
   "activeRequestId",
 ]);
+const V2_SNAPSHOT_KEYS = Object.freeze([
+  "schemaVersion",
+  "profile",
+  ...V2_COLLECTION_NAMES,
+  "activeRequestId",
+]);
 const P0_STATES = new Set([
   "DRAFT",
   "REQUESTED",
@@ -43,6 +101,30 @@ const P0_STATES = new Set([
 ]);
 const EXPORT_KINDS = new Set(["activity", "worksheet", "key", "plan"]);
 const EXPORT_STATES = new Set(["pending", "saved", "cancelled", "failed"]);
+const EVALUATION_STATUSES = new Set([
+  "draft",
+  "ready",
+  "processing",
+  "review_required",
+  "validated",
+  "archived",
+  "error",
+]);
+const EVIDENCE_STATUSES = new Set([
+  "pending",
+  "ready",
+  "processing",
+  "reviewed",
+  "removed",
+  "error",
+]);
+const RESULT_REVIEW_STATES = new Set([
+  "provisional",
+  "needs_review",
+  "reviewed",
+  "approved",
+]);
+const ATTACHMENT_STATUS_SET = new Set(ATTACHMENT_STATUSES);
 const COLLECTION_ID_FIELDS = Object.freeze({
   subjects: "id",
   groups: "id",
@@ -52,6 +134,10 @@ const COLLECTION_ID_FIELDS = Object.freeze({
   materials: "id",
   revisions: "id",
   requests: "requestId",
+  evaluations: "id",
+  attachments: "id",
+  evidence: "id",
+  evaluationResults: "id",
 });
 const ENTITY_FIELDS = Object.freeze({
   subjects: ["name", "field", "color", "createdAt"],
@@ -100,6 +186,61 @@ const ENTITY_FIELDS = Object.freeze({
     "kind",
     "state",
     "createdAt",
+  ],
+  evaluations: [
+    "title",
+    "purpose",
+    "context",
+    "status",
+    "criteria",
+    "rubric",
+    "answerKey",
+    "evidenceIds",
+    "resultIds",
+    "createdAt",
+    "updatedAt",
+  ],
+  attachments: [
+    "fileName",
+    "mimeType",
+    "sizeBytes",
+    "hostFileId",
+    "status",
+    "consent",
+    "retention",
+    "removal",
+    "createdAt",
+    "updatedAt",
+  ],
+  evidence: [
+    "evaluationId",
+    "attachmentIds",
+    "sourceKind",
+    "sequence",
+    "status",
+    "consent",
+    "createdAt",
+    "updatedAt",
+  ],
+  evaluationResults: [
+    "evaluationId",
+    "requestId",
+    "evidenceIds",
+    "transcribedText",
+    "items",
+    "procedures",
+    "ambiguousSegments",
+    "criteriaScores",
+    "provisionalScore",
+    "maxScore",
+    "errors",
+    "feedback",
+    "reviewState",
+    "teacherCorrections",
+    "aggregates",
+    "isOfficialGrade",
+    "createdAt",
+    "updatedAt",
   ],
 });
 
@@ -182,11 +323,19 @@ function inspectJsonValue(value, field, errors, seen = new WeakSet(), depth = 0)
     return;
   }
 
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean"
-  ) {
+  if (value === null || typeof value === "boolean") {
+    return;
+  }
+
+  if (typeof value === "string") {
+    if (value.length > SNAPSHOT_LIMITS.serializedCharacters) {
+      addError(
+        errors,
+        field,
+        "limit_exceeded",
+        "El texto excede el limite seguro del snapshot.",
+      );
+    }
     return;
   }
 
@@ -241,13 +390,19 @@ function inspectJsonValue(value, field, errors, seen = new WeakSet(), depth = 0)
     return;
   }
 
+  if (Object.prototype.toString.call(value) !== "[object Object]") {
+    addError(errors, field, "not_json_safe", "Solo se admiten objetos JSON planos.");
+    seen.delete(value);
+    return;
+  }
+
   for (const [key, item] of Object.entries(value)) {
     inspectJsonValue(item, field ? `${field}.${key}` : key, errors, seen, depth + 1);
   }
   seen.delete(value);
 }
 
-function validateProfile(profile, errors) {
+function validateProfile(profile, errors, schemaVersion = SNAPSHOT_SCHEMA_VERSION) {
   if (profile === null) {
     return;
   }
@@ -300,9 +455,268 @@ function validateProfile(profile, errors) {
       "confirmed debe ser booleano.",
     );
   }
+
+  if (schemaVersion < 3 || profile.version !== 3) {
+    return;
+  }
+
+  if (
+    !Array.isArray(profile.levels) ||
+    profile.levels.some((level) => !EDUCATION_LEVELS.includes(level)) ||
+    new Set(profile.levels).size !== profile.levels.length
+  ) {
+    addError(
+      errors,
+      "profile.levels",
+      "invalid_structure",
+      "levels debe contener niveles admitidos sin duplicados.",
+    );
+  }
+
+  if (!ORGANIZATION_MODES.includes(profile.organizationMode)) {
+    addError(
+      errors,
+      "profile.organizationMode",
+      "invalid_structure",
+      "organizationMode no es admitido.",
+    );
+  }
+
+  if (
+    !Array.isArray(profile.academicStructure) ||
+    profile.academicStructure.some(
+      (item) =>
+        !isRecord(item) ||
+        !EDUCATION_LEVELS.includes(item.level) ||
+        !Array.isArray(item.stages) ||
+        item.stages.some((stage) => typeof stage !== "string"),
+    )
+  ) {
+    addError(
+      errors,
+      "profile.academicStructure",
+      "invalid_structure",
+      "academicStructure debe describir etapas por nivel admitido.",
+    );
+  }
+
+  if (typeof profile.editable !== "boolean") {
+    addError(
+      errors,
+      "profile.editable",
+      "invalid_structure",
+      "editable debe ser booleano.",
+    );
+  }
+
+  for (const fieldName of [
+    "pedagogicalPreferences",
+    "outputPreferences",
+  ]) {
+    if (
+      !Array.isArray(profile[fieldName]) ||
+      profile[fieldName].some((item) => typeof item !== "string")
+    ) {
+      addError(
+        errors,
+        `profile.${fieldName}`,
+        "invalid_structure",
+        `${fieldName} debe ser un arreglo de textos.`,
+      );
+    }
+  }
 }
 
-function validateCollection(name, records, errors) {
+function validateBoundedArray(value, field, errors, maxItems = SNAPSHOT_LIMITS.nestedItems) {
+  if (!Array.isArray(value)) {
+    addError(errors, field, "invalid_structure", "Debe ser un arreglo.");
+    return false;
+  }
+  if (value.length > maxItems) {
+    addError(
+      errors,
+      field,
+      "limit_exceeded",
+      `El arreglo excede ${maxItems} elementos.`,
+    );
+    return false;
+  }
+  return true;
+}
+
+function validateEvaluationRecord(record, field, errors) {
+  if (!EVALUATION_PURPOSES.includes(record.purpose)) {
+    addError(errors, `${field}.purpose`, "invalid_structure", "Proposito no admitido.");
+  }
+  if (!EVALUATION_STATUSES.has(record.status)) {
+    addError(errors, `${field}.status`, "invalid_structure", "Estado de evaluacion no admitido.");
+  }
+  if (!isRecord(record.context)) {
+    addError(errors, `${field}.context`, "invalid_structure", "context debe ser objeto.");
+  } else {
+    if (
+      record.context.level !== null &&
+      record.context.level !== undefined &&
+      !EDUCATION_LEVELS.includes(record.context.level)
+    ) {
+      addError(errors, `${field}.context.level`, "invalid_structure", "Nivel contextual no admitido.");
+    }
+    if (typeof record.context.explicit !== "boolean") {
+      addError(errors, `${field}.context.explicit`, "invalid_structure", "explicit debe ser booleano.");
+    }
+    if (typeof record.context.confirmed !== "boolean") {
+      addError(errors, `${field}.context.confirmed`, "invalid_structure", "confirmed debe ser booleano.");
+    }
+  }
+  if (validateBoundedArray(record.criteria, `${field}.criteria`, errors, 50)) {
+    record.criteria.forEach((criterion, index) => {
+      if (
+        !isRecord(criterion) ||
+        !isIdentifier(criterion.id) ||
+        !isNonemptyText(criterion.description) ||
+        typeof criterion.maxScore !== "number" ||
+        !Number.isFinite(criterion.maxScore) ||
+        criterion.maxScore < 0
+      ) {
+        addError(
+          errors,
+          `${field}.criteria[${index}]`,
+          "invalid_structure",
+          "Criterio invalido.",
+        );
+      }
+    });
+  }
+  if (record.rubric !== null && !isRecord(record.rubric)) {
+    addError(errors, `${field}.rubric`, "invalid_structure", "rubric debe ser objeto o null.");
+  }
+  if (record.answerKey !== null && !isRecord(record.answerKey)) {
+    addError(errors, `${field}.answerKey`, "invalid_structure", "answerKey debe ser objeto o null.");
+  }
+  validateBoundedArray(record.evidenceIds, `${field}.evidenceIds`, errors);
+  validateBoundedArray(record.resultIds, `${field}.resultIds`, errors);
+}
+
+function validateAttachmentRecord(record, field, errors) {
+  if (!isNonemptyText(record.fileName) || record.fileName.length > 260) {
+    addError(errors, `${field}.fileName`, "invalid_structure", "fileName invalido.");
+  }
+  if (!isNonemptyText(record.mimeType) || record.mimeType.length > 120) {
+    addError(errors, `${field}.mimeType`, "invalid_structure", "mimeType invalido.");
+  }
+  if (
+    !Number.isInteger(record.sizeBytes) ||
+    record.sizeBytes < 0 ||
+    record.sizeBytes > SNAPSHOT_LIMITS.attachmentBytes
+  ) {
+    addError(errors, `${field}.sizeBytes`, "limit_exceeded", "Tamano de archivo invalido.");
+  }
+  if (!ATTACHMENT_STATUS_SET.has(record.status)) {
+    addError(errors, `${field}.status`, "invalid_structure", "Estado de archivo no admitido.");
+  }
+  if (
+    record.hostFileId !== null &&
+    (!isNonemptyText(record.hostFileId) || record.hostFileId.length > 240)
+  ) {
+    addError(errors, `${field}.hostFileId`, "invalid_structure", "hostFileId invalido.");
+  }
+  if (record.consent !== null && !isRecord(record.consent)) {
+    addError(errors, `${field}.consent`, "invalid_structure", "consent debe ser objeto o null.");
+  }
+  if (record.removal !== null && !isRecord(record.removal)) {
+    addError(errors, `${field}.removal`, "invalid_structure", "removal debe ser objeto o null.");
+  }
+  if (!["evaluation", "request", "until_teacher_removes"].includes(record.retention)) {
+    addError(errors, `${field}.retention`, "invalid_structure", "Politica de retencion no admitida.");
+  }
+  if (
+    record.status !== "selected" &&
+    record.status !== "validated" &&
+    record.status !== "error" &&
+    !record.hostFileId
+  ) {
+    addError(
+      errors,
+      `${field}.hostFileId`,
+      "invalid_structure",
+      "Un archivo almacenado necesita hostFileId.",
+    );
+  }
+}
+
+function validateEvidenceRecord(record, field, errors) {
+  if (!isIdentifier(record.evaluationId)) {
+    addError(errors, `${field}.evaluationId`, "invalid_identifier", "evaluationId invalido.");
+  }
+  validateBoundedArray(record.attachmentIds, `${field}.attachmentIds`, errors, 50);
+  if (!EVIDENCE_STATUSES.has(record.status)) {
+    addError(errors, `${field}.status`, "invalid_structure", "Estado de evidencia no admitido.");
+  }
+  if (!isRecord(record.consent) || record.consent.granted !== true) {
+    addError(errors, `${field}.consent`, "consent_required", "La evidencia requiere consentimiento.");
+  }
+  if (!Number.isInteger(record.sequence) || record.sequence < 0) {
+    addError(errors, `${field}.sequence`, "invalid_structure", "sequence invalida.");
+  }
+}
+
+function validateEvaluationResultRecord(record, field, errors) {
+  if (!isIdentifier(record.evaluationId)) {
+    addError(errors, `${field}.evaluationId`, "invalid_identifier", "evaluationId invalido.");
+  }
+  if (record.requestId !== null && !isIdentifier(record.requestId)) {
+    addError(errors, `${field}.requestId`, "invalid_identifier", "requestId invalido.");
+  }
+  for (const name of [
+    "evidenceIds",
+    "items",
+    "procedures",
+    "ambiguousSegments",
+    "errors",
+    "teacherCorrections",
+  ]) {
+    validateBoundedArray(record[name], `${field}.${name}`, errors);
+  }
+  validateBoundedArray(record.criteriaScores, `${field}.criteriaScores`, errors, 50);
+  if (
+    typeof record.provisionalScore !== "number" ||
+    !Number.isFinite(record.provisionalScore) ||
+    record.provisionalScore < 0 ||
+    record.provisionalScore > record.maxScore
+  ) {
+    if (record.provisionalScore !== null) {
+      addError(
+        errors,
+        `${field}.provisionalScore`,
+        "invalid_structure",
+        "Puntuacion provisional invalida.",
+      );
+    }
+  }
+  if (
+    typeof record.maxScore !== "number" ||
+    !Number.isFinite(record.maxScore) ||
+    record.maxScore < 0
+  ) {
+    addError(errors, `${field}.maxScore`, "invalid_structure", "maxScore invalido.");
+  }
+  if (!RESULT_REVIEW_STATES.has(record.reviewState)) {
+    addError(errors, `${field}.reviewState`, "invalid_structure", "Estado de revision no admitido.");
+  }
+  if (!isRecord(record.aggregates)) {
+    addError(errors, `${field}.aggregates`, "invalid_structure", "aggregates debe ser objeto.");
+  }
+  if (record.isOfficialGrade !== false) {
+    addError(
+      errors,
+      `${field}.isOfficialGrade`,
+      "invalid_structure",
+      "Un resultado local nunca es nota oficial.",
+    );
+  }
+}
+
+function validateCollection(name, records, errors, schemaVersion = SNAPSHOT_SCHEMA_VERSION) {
   if (!Array.isArray(records)) {
     addError(errors, name, "invalid_structure", `${name} debe ser un arreglo.`);
     return;
@@ -373,10 +787,22 @@ function validateCollection(name, records, errors) {
         );
       }
     }
+
+    if (schemaVersion >= 3) {
+      if (name === "evaluations") {
+        validateEvaluationRecord(record, field, errors);
+      } else if (name === "attachments") {
+        validateAttachmentRecord(record, field, errors);
+      } else if (name === "evidence") {
+        validateEvidenceRecord(record, field, errors);
+      } else if (name === "evaluationResults") {
+        validateEvaluationResultRecord(record, field, errors);
+      }
+    }
   });
 }
 
-function validateRequest(request, index, errors) {
+function validateRequest(request, index, errors, schemaVersion = SNAPSHOT_SCHEMA_VERSION) {
   const field = `requests[${index}]`;
   const required = [
     "requestId",
@@ -399,6 +825,19 @@ function validateRequest(request, index, errors) {
     "createdAt",
     "attempts",
   ];
+  if (schemaVersion >= 3 && request.recordVersion === 3) {
+    required.push(
+      "objective",
+      "includeActivity",
+      "level",
+      "subjectId",
+      "groupIds",
+      "unitId",
+      "explicitContext",
+      "contextConfirmed",
+      "alignmentStatus",
+    );
+  }
 
   for (const key of required) {
     if (!Object.hasOwn(request, key)) {
@@ -479,8 +918,11 @@ function validateRequest(request, index, errors) {
     }
   }
 
-  if (!isRecord(request.reference)) {
-    addError(errors, `${field}.reference`, "invalid_structure", "reference debe ser objeto.");
+  if (
+    request.reference !== null &&
+    !isRecord(request.reference)
+  ) {
+    addError(errors, `${field}.reference`, "invalid_structure", "reference debe ser objeto o null.");
   }
 
   for (const key of ["contextId", "workflow", "topic", "field", "requestText", "createdAt"]) {
@@ -538,10 +980,201 @@ function validateRequest(request, index, errors) {
   if (typeof request.confirmed !== "boolean") {
     addError(errors, `${field}.confirmed`, "invalid_structure", "confirmed debe ser booleano.");
   }
+
+  if (schemaVersion >= 3 && request.recordVersion === 3) {
+    if (typeof request.objective !== "string" || request.objective.length > 500) {
+      addError(errors, `${field}.objective`, "invalid_structure", "objective invalido.");
+    }
+    if (typeof request.includeActivity !== "boolean") {
+      addError(errors, `${field}.includeActivity`, "invalid_structure", "includeActivity debe ser booleano.");
+    }
+    if (request.level !== null && !EDUCATION_LEVELS.includes(request.level)) {
+      addError(errors, `${field}.level`, "invalid_structure", "level no admitido.");
+    }
+    for (const key of ["subjectId", "unitId"]) {
+      if (request[key] !== null && !isIdentifier(request[key])) {
+        addError(errors, `${field}.${key}`, "invalid_identifier", `${key} invalido.`);
+      }
+    }
+    validateBoundedArray(request.groupIds, `${field}.groupIds`, errors, 20);
+    if (typeof request.explicitContext !== "boolean") {
+      addError(errors, `${field}.explicitContext`, "invalid_structure", "explicitContext debe ser booleano.");
+    }
+    if (typeof request.contextConfirmed !== "boolean") {
+      addError(errors, `${field}.contextConfirmed`, "invalid_structure", "contextConfirmed debe ser booleano.");
+    }
+    if (!["verified", "unverified_requires_review"].includes(request.alignmentStatus)) {
+      addError(errors, `${field}.alignmentStatus`, "invalid_structure", "alignmentStatus no admitido.");
+    }
+  }
 }
 
-export function validateSnapshot(value) {
+function validateSnapshotRelationships(value, errors) {
+  const ids = (name, field = "id") => new Set(
+    Array.isArray(value[name])
+      ? value[name].map((item) => item?.[field]).filter(isIdentifier)
+      : [],
+  );
+  const subjectIds = ids("subjects");
+  const groupIds = ids("groups");
+  const unitIds = ids("units");
+  const classIds = ids("classes");
+  const activityIds = ids("activities");
+  const requestIds = ids("requests", "requestId");
+  const evaluationIds = ids("evaluations");
+  const attachmentIds = ids("attachments");
+  const evidenceIds = ids("evidence");
+
+  (value.classes ?? []).forEach((classItem, index) => {
+    if (!isRecord(classItem)) return;
+    const field = `classes[${index}]`;
+    if (!subjectIds.has(classItem.subjectId)) {
+      addError(errors, `${field}.subjectId`, "not_found", "La clase apunta a una materia inexistente.");
+    }
+    if (
+      !Array.isArray(classItem.groupIds) ||
+      classItem.groupIds.some((id) => !groupIds.has(id))
+    ) {
+      addError(errors, `${field}.groupIds`, "not_found", "La clase apunta a un grupo inexistente.");
+    }
+    if (classItem.unitId !== null && !unitIds.has(classItem.unitId)) {
+      addError(errors, `${field}.unitId`, "not_found", "La clase apunta a una unidad inexistente.");
+    }
+  });
+
+  (value.requests ?? []).forEach((request, index) => {
+    if (!isRecord(request)) return;
+    const field = `requests[${index}]`;
+    if (request.parentRequestId !== null && !requestIds.has(request.parentRequestId)) {
+      addError(errors, `${field}.parentRequestId`, "not_found", "La solicitud padre no existe.");
+    }
+    if (request.classId !== null && !classIds.has(request.classId)) {
+      addError(errors, `${field}.classId`, "not_found", "La clase de la solicitud no existe.");
+    }
+    if (request.activityId !== null && !activityIds.has(request.activityId)) {
+      addError(errors, `${field}.activityId`, "not_found", "La actividad de la solicitud no existe.");
+    }
+    if (request.recordVersion === 3) {
+      if (request.subjectId !== null && !subjectIds.has(request.subjectId)) {
+        addError(errors, `${field}.subjectId`, "not_found", "La materia de la solicitud no existe.");
+      }
+      if (request.unitId !== null && !unitIds.has(request.unitId)) {
+        addError(errors, `${field}.unitId`, "not_found", "La unidad de la solicitud no existe.");
+      }
+      if (request.groupIds.some((id) => !groupIds.has(id))) {
+        addError(errors, `${field}.groupIds`, "not_found", "Un grupo de la solicitud no existe.");
+      }
+      if (request.alignmentStatus === "verified" && request.reference === null) {
+        addError(
+          errors,
+          `${field}.reference`,
+          "invalid_structure",
+          "Una alineacion verificada necesita referencia.",
+        );
+      }
+    }
+  });
+
+  (value.evaluations ?? []).forEach((evaluation, index) => {
+    if (!isRecord(evaluation)) return;
+    const field = `evaluations[${index}]`;
+    const context = evaluation.context;
+    if (!isRecord(context)) return;
+    if (context.subjectId !== null && !subjectIds.has(context.subjectId)) {
+      addError(errors, `${field}.context.subjectId`, "not_found", "Materia contextual inexistente.");
+    }
+    if (
+      !Array.isArray(context.groupIds) ||
+      context.groupIds.some((id) => !groupIds.has(id))
+    ) {
+      addError(errors, `${field}.context.groupIds`, "not_found", "Grupo contextual inexistente.");
+    }
+    if (context.unitId !== null && !unitIds.has(context.unitId)) {
+      addError(errors, `${field}.context.unitId`, "not_found", "Unidad contextual inexistente.");
+    }
+    if (context.classId !== null && !classIds.has(context.classId)) {
+      addError(errors, `${field}.context.classId`, "not_found", "Clase contextual inexistente.");
+    }
+    if (context.requestId !== null && !requestIds.has(context.requestId)) {
+      addError(errors, `${field}.context.requestId`, "not_found", "Solicitud contextual inexistente.");
+    }
+    if (evaluation.evidenceIds.some((id) => !evidenceIds.has(id))) {
+      addError(errors, `${field}.evidenceIds`, "not_found", "Evidencia vinculada inexistente.");
+    }
+    if (
+      evaluation.evidenceIds.some(
+        (id) => value.evidence.find((item) => item?.id === id)?.evaluationId !== evaluation.id,
+      )
+    ) {
+      addError(
+        errors,
+        `${field}.evidenceIds`,
+        "evaluation_mismatch",
+        "La evaluacion declara evidencia de otra evaluacion.",
+      );
+    }
+    if (evaluation.resultIds.some((id) => !ids("evaluationResults").has(id))) {
+      addError(errors, `${field}.resultIds`, "not_found", "Resultado vinculado inexistente.");
+    }
+    if (
+      evaluation.resultIds.some(
+        (id) =>
+          value.evaluationResults.find((item) => item?.id === id)?.evaluationId !==
+          evaluation.id,
+      )
+    ) {
+      addError(
+        errors,
+        `${field}.resultIds`,
+        "evaluation_mismatch",
+        "La evaluacion declara un resultado de otra evaluacion.",
+      );
+    }
+  });
+
+  (value.evidence ?? []).forEach((evidence, index) => {
+    if (!isRecord(evidence)) return;
+    const field = `evidence[${index}]`;
+    if (!evaluationIds.has(evidence.evaluationId)) {
+      addError(errors, `${field}.evaluationId`, "not_found", "La evaluacion no existe.");
+    }
+    if (
+      !Array.isArray(evidence.attachmentIds) ||
+      evidence.attachmentIds.some((id) => !attachmentIds.has(id))
+    ) {
+      addError(errors, `${field}.attachmentIds`, "not_found", "Un archivo de la evidencia no existe.");
+    }
+  });
+
+  (value.evaluationResults ?? []).forEach((result, index) => {
+    if (!isRecord(result)) return;
+    const field = `evaluationResults[${index}]`;
+    if (!evaluationIds.has(result.evaluationId)) {
+      addError(errors, `${field}.evaluationId`, "not_found", "La evaluacion no existe.");
+    }
+    if (result.requestId !== null && !requestIds.has(result.requestId)) {
+      addError(errors, `${field}.requestId`, "not_found", "La solicitud del resultado no existe.");
+    }
+    for (const evidenceId of Array.isArray(result.evidenceIds) ? result.evidenceIds : []) {
+      const evidence = value.evidence.find((item) => item?.id === evidenceId);
+      if (!evidence || evidence.evaluationId !== result.evaluationId) {
+        addError(
+          errors,
+          `${field}.evidenceIds`,
+          "evaluation_mismatch",
+          "El resultado mezcla evidencias de otra evaluacion.",
+        );
+        break;
+      }
+    }
+  });
+}
+
+function validateSnapshotForVersion(value, schemaVersion) {
   const errors = [];
+  const snapshotKeys = schemaVersion >= 3 ? SNAPSHOT_KEYS : V2_SNAPSHOT_KEYS;
+  const collectionNames =
+    schemaVersion >= 3 ? COLLECTION_NAMES : V2_COLLECTION_NAMES;
 
   if (!isRecord(value)) {
     return {
@@ -554,31 +1187,31 @@ export function validateSnapshot(value) {
     };
   }
 
-  if (value.schemaVersion !== SNAPSHOT_SCHEMA_VERSION) {
+  if (value.schemaVersion !== schemaVersion) {
     addError(
       errors,
       "schemaVersion",
       "unsupported_version",
-      `Se esperaba schemaVersion ${SNAPSHOT_SCHEMA_VERSION}.`,
+      `Se esperaba schemaVersion ${schemaVersion}.`,
     );
   }
 
-  for (const key of SNAPSHOT_KEYS) {
+  for (const key of snapshotKeys) {
     if (!Object.hasOwn(value, key)) {
       addError(errors, key, "invalid_structure", `Falta ${key}.`);
     }
   }
 
   for (const key of Object.keys(value)) {
-    if (!SNAPSHOT_KEYS.includes(key)) {
+    if (!snapshotKeys.includes(key)) {
       addError(errors, key, "unknown_field", "El snapshot contiene un campo no admitido.");
     }
   }
 
-  validateProfile(value.profile, errors);
+  validateProfile(value.profile, errors, schemaVersion);
 
-  for (const name of COLLECTION_NAMES) {
-    validateCollection(name, value[name], errors);
+  for (const name of collectionNames) {
+    validateCollection(name, value[name], errors, schemaVersion);
   }
 
   if (Array.isArray(value.requests)) {
@@ -593,7 +1226,7 @@ export function validateSnapshot(value) {
 
     value.requests.forEach((request, index) => {
       if (isRecord(request)) {
-        validateRequest(request, index, errors);
+        validateRequest(request, index, errors, schemaVersion);
       }
     });
   }
@@ -619,12 +1252,42 @@ export function validateSnapshot(value) {
     }
   }
 
+  if (schemaVersion >= 3) {
+    validateSnapshotRelationships(value, errors);
+  }
   inspectJsonValue(value, "snapshot", errors);
+  try {
+    if (
+      JSON.stringify(value).length > SNAPSHOT_LIMITS.serializedCharacters
+    ) {
+      addError(
+        errors,
+        "snapshot",
+        "limit_exceeded",
+        "El snapshot excede el tamano serializado permitido.",
+      );
+    }
+  } catch {
+    addError(
+      errors,
+      "snapshot",
+      "not_json_safe",
+      "El snapshot no puede serializarse como JSON.",
+    );
+  }
 
   return {
     ok: errors.length === 0,
     errors: errors.slice(0, SNAPSHOT_LIMITS.diagnostics),
   };
+}
+
+export function validateSnapshot(value) {
+  return validateSnapshotForVersion(value, SNAPSHOT_SCHEMA_VERSION);
+}
+
+export function validateSnapshotV2(value) {
+  return validateSnapshotForVersion(value, PREVIOUS_SNAPSHOT_SCHEMA_VERSION);
 }
 
 export function assertValidSnapshot(value) {
@@ -633,6 +1296,19 @@ export function assertValidSnapshot(value) {
     throw makeError(
       "invalid_input",
       `Snapshot inválido: ${validation.errors[0]?.message ?? "estructura desconocida"}`,
+      validation.errors,
+    );
+  }
+
+  return value;
+}
+
+export function assertValidSnapshotV2(value) {
+  const validation = validateSnapshotV2(value);
+  if (!validation.ok) {
+    throw makeError(
+      "invalid_input",
+      `Snapshot v2 invalido: ${validation.errors[0]?.message ?? "estructura desconocida"}`,
       validation.errors,
     );
   }
@@ -654,6 +1330,10 @@ export function createEmptySnapshot() {
     requests: [],
     activeRequestId: null,
     exportRecords: [],
+    evaluations: [],
+    attachments: [],
+    evidence: [],
+    evaluationResults: [],
   };
 }
 
@@ -817,7 +1497,7 @@ function migrateLegacySnapshot(legacy, options = {}) {
   };
 
   const snapshot = {
-    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    schemaVersion: PREVIOUS_SNAPSHOT_SCHEMA_VERSION,
     profile,
     subjects,
     groups: [],
@@ -831,11 +1511,175 @@ function migrateLegacySnapshot(legacy, options = {}) {
     exportRecords: [],
   };
 
-  assertValidSnapshot(snapshot);
+  assertValidSnapshotV2(snapshot);
   return snapshot;
 }
 
 export { migrateLegacySnapshot };
+
+function levelForMigration(profile, grade) {
+  if (
+    Array.isArray(profile?.levels) &&
+    profile.levels.some((level) => EDUCATION_LEVELS.includes(level))
+  ) {
+    return profile.levels.find((level) => EDUCATION_LEVELS.includes(level));
+  }
+  return Number.isInteger(grade) && grade >= 1 && grade <= 6
+    ? "primary"
+    : null;
+}
+
+function migrateProfileV2(profile, now) {
+  if (profile === null || profile === undefined) return null;
+  const grade = Number.isInteger(profile.grade) ? profile.grade : null;
+  const inferredLevel = levelForMigration(profile, grade);
+  const levels = Array.isArray(profile.levels)
+    ? [...new Set(profile.levels.filter((level) => EDUCATION_LEVELS.includes(level)))]
+    : inferredLevel
+      ? [inferredLevel]
+      : [];
+  if (levels.length === 0 && inferredLevel) levels.push(inferredLevel);
+  const organizationMode = ORGANIZATION_MODES.includes(profile.organizationMode)
+    ? profile.organizationMode
+    : levels.length > 1
+      ? "balanced"
+      : levels[0] === "high_school"
+        ? "subjects_first"
+        : levels[0] === "preschool" || levels[0] === "primary"
+          ? "groups_first"
+          : "balanced";
+  const academicStructure = Array.isArray(profile.academicStructure)
+    ? cloneJson(profile.academicStructure)
+        .filter(
+          (item) =>
+            isRecord(item) &&
+            EDUCATION_LEVELS.includes(item.level) &&
+            Array.isArray(item.stages),
+        )
+        .map((item) => ({
+          level: item.level,
+          stages: item.stages
+            .filter((stage) => typeof stage === "string")
+            .map((stage) => stage.slice(0, 60))
+            .slice(0, 20),
+        }))
+    : [];
+  if (
+    academicStructure.length === 0 &&
+    grade !== null &&
+    inferredLevel !== null
+  ) {
+    academicStructure.push({
+      level: inferredLevel,
+      stages: [
+        inferredLevel === "high_school"
+          ? `Semestre ${grade}`
+          : `Grado ${grade}`,
+      ],
+    });
+  }
+  return {
+    ...cloneJson(profile),
+    version: SNAPSHOT_SCHEMA_VERSION,
+    levels,
+    organizationMode,
+    academicStructure,
+    pedagogicalPreferences: Array.isArray(profile.pedagogicalPreferences)
+      ? cloneJson(profile.pedagogicalPreferences)
+      : [],
+    outputPreferences: Array.isArray(profile.outputPreferences)
+      ? cloneJson(profile.outputPreferences)
+      : [],
+    editable: profile.editable !== false,
+    updatedAt:
+      typeof profile.updatedAt === "string" && profile.updatedAt.length > 0
+        ? profile.updatedAt
+        : now,
+  };
+}
+
+function migrateV2Snapshot(snapshot, options = {}) {
+  assertValidSnapshotV2(snapshot);
+  const now =
+    typeof options.now === "string" && options.now.length > 0
+      ? options.now
+      : new Date().toISOString();
+  const profile = migrateProfileV2(snapshot.profile, now);
+  const classes = cloneJson(snapshot.classes);
+  const requests = snapshot.requests.map((request) => {
+    const selectedClass = request.classId
+      ? classes.find((item) => item.id === request.classId)
+      : null;
+    const subjectId = isIdentifier(request.subjectId)
+      ? request.subjectId
+      : selectedClass?.subjectId ?? null;
+    const groupIds = Array.isArray(request.groupIds)
+      ? request.groupIds.filter(isIdentifier).slice(0, 20)
+      : Array.isArray(selectedClass?.groupIds)
+        ? selectedClass.groupIds.filter(isIdentifier).slice(0, 20)
+        : [];
+    const grade = Number.isInteger(request.grade)
+      ? request.grade
+      : profile?.grade ?? null;
+    const level = EDUCATION_LEVELS.includes(request.level)
+      ? request.level
+      : levelForMigration(profile, grade);
+    const reference = isRecord(request.reference)
+      ? cloneJson(request.reference)
+      : null;
+    return {
+      ...cloneJson(request),
+      recordVersion: SNAPSHOT_SCHEMA_VERSION,
+      objective:
+        typeof request.objective === "string" && request.objective.trim()
+          ? request.objective
+          : typeof request.requestText === "string" && request.requestText.trim()
+            ? request.requestText
+            : request.topic || "",
+      includeActivity:
+        typeof request.includeActivity === "boolean"
+          ? request.includeActivity
+          : true,
+      level,
+      subjectId,
+      groupIds,
+      unitId: isIdentifier(request.unitId)
+        ? request.unitId
+        : selectedClass?.unitId ?? null,
+      explicitContext: Boolean(
+        request.classId ||
+        request.activityId ||
+        subjectId ||
+        groupIds.length > 0 ||
+        request.unitId,
+      ),
+      contextConfirmed: Boolean(
+        request.classId ||
+        request.activityId ||
+        subjectId ||
+        groupIds.length > 0 ||
+        request.unitId,
+      ),
+      alignmentStatus: reference
+        ? "verified"
+        : "unverified_requires_review",
+    };
+  });
+  const migrated = {
+    ...cloneJson(snapshot),
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    profile,
+    requests,
+    evaluations: [],
+    attachments: [],
+    evidence: [],
+    evaluationResults: [],
+  };
+  assertValidSnapshot(migrated);
+  return migrated;
+}
+
+export { migrateV2Snapshot };
 
 export function createStorageApi(client = getDefaultClient(), options = {}) {
   assertClient(client);
@@ -969,9 +1813,33 @@ export function createStorageApi(client = getDefaultClient(), options = {}) {
       return empty;
     }
 
+    if (stored?.schemaVersion === PREVIOUS_SNAPSHOT_SCHEMA_VERSION) {
+      try {
+        const migrated = migrateV2Snapshot(stored, { now: now() });
+        await archiveRecovery("v2_migration", stored, {
+          from: "schemaVersion:2",
+          to: `schemaVersion:${SNAPSHOT_SCHEMA_VERSION}`,
+        });
+        await persistSnapshot(migrated);
+        return migrated;
+      } catch (error) {
+        await archiveRecovery("invalid_snapshot", stored, {
+          errors: error?.details ?? [{
+            field: "snapshot",
+            code: error?.code ?? "invalid_input",
+            message: error?.message ?? "Migracion v2 fallida.",
+          }],
+        });
+        const empty = createEmptySnapshot();
+        await persistSnapshot(empty);
+        return empty;
+      }
+    }
+
     if (stored?.stateVersion === 1) {
       try {
-        const migrated = migrateLegacySnapshot(stored, { now: now() });
+        const v2 = migrateLegacySnapshot(stored, { now: now() });
+        const migrated = migrateV2Snapshot(v2, { now: now() });
         await archiveRecovery("legacy_migration", stored, {
           from: "stateVersion:1",
           to: `schemaVersion:${SNAPSHOT_SCHEMA_VERSION}`,
