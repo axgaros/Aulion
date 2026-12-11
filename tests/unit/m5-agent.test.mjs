@@ -96,7 +96,7 @@ test("putFile delegates once to files.put and creates no MCP action", async () =
   assert.equal(sdk.startAccesses, 0);
 });
 
-test("buildOffer accepts one file ID and preserves image safety limits", () => {
+test("buildOffer accepts a file ID and preserves image safety limits", () => {
   const options = { files: ["deska-file-image-1"] };
   const offer = buildOffer(
     context,
@@ -114,7 +114,7 @@ test("buildOffer accepts one file ID and preserves image safety limits", () => {
   assert.deepEqual(options.files, ["deska-file-image-1"]);
 });
 
-test("prepareAgentOffer forwards one image ID and never starts a task", async () => {
+test("prepareAgentOffer forwards image IDs and never starts a task", async () => {
   const sdk = createFakeSdk();
 
   const result = await prepareAgentOffer(
@@ -134,14 +134,18 @@ test("prepareAgentOffer forwards one image ID and never starts a task", async ()
 
 test("offer limits and invalid file IDs are rejected before delegation", async () => {
   const sdk = createFakeSdk();
+  const elevenFiles = Array.from(
+    { length: 11 },
+    (_, index) => `file-${index + 1}`,
+  );
 
   assert.throws(
     () => buildOffer(context, "Válida", { files: "file-1" }),
     /options\.files must be an array/,
   );
   assert.throws(
-    () => buildOffer(context, "Válida", { files: ["file-1", "file-2"] }),
-    /at most 1 item/,
+    () => buildOffer(context, "Válida", { files: elevenFiles }),
+    /at most 10 item/,
   );
   assert.throws(
     () => buildOffer(context, "Válida", { files: [""] }),
@@ -157,8 +161,8 @@ test("offer limits and invalid file IDs are rejected before delegation", async (
   );
 
   await assert.rejects(
-    prepareAgentOffer(context, "Válida", { files: ["file-1", "file-2"] }, sdk.client),
-    /at most 1 item/,
+    prepareAgentOffer(context, "Válida", { files: elevenFiles }, sdk.client),
+    /at most 10 item/,
   );
   assert.equal(sdk.offerCalls.length, 0);
   assert.equal(sdk.startAccesses, 0);
