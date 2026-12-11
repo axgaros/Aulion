@@ -308,6 +308,69 @@ try {
   assert(adaptation.text.includes("adaptada a 20 min"), "adaptation offer is not 20 minutes");
   assert(adaptation.files.length === 0, "adaptation unexpectedly attached a file");
 
+  const invalidImage = await evaluate(`(async () => {
+    const input = document.getElementById("aulion-image-input");
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["not an image"], "not-image.txt", { type: "text/plain" }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    return {
+      error: document.getElementById("aulion-image-error")?.textContent ?? "",
+      uploads: window.__uploads.length,
+      multiple: document.getElementById("aulion-image-input")?.multiple ?? null,
+    };
+  })()`);
+  assert(invalidImage.error.length > 0, "invalid MIME was not rejected visibly");
+  assert(invalidImage.uploads === 0, "invalid MIME reached files.put");
+  assert(invalidImage.multiple === false, "image input must accept one file only");
+
+  const oversizedImage = await evaluate(`(async () => {
+    const input = document.getElementById("aulion-image-input");
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(
+      [new Uint8Array(10 * 1024 * 1024 + 1)],
+      "oversized.png",
+      { type: "image/png" },
+    ));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    return {
+      error: document.getElementById("aulion-image-error")?.textContent ?? "",
+      uploads: window.__uploads.length,
+    };
+  })()`);
+  assert(oversizedImage.error.length > 0, "oversized image was not rejected visibly");
+  assert(oversizedImage.uploads === 0, "oversized image reached files.put");
+
+  await evaluate(`(() => {
+    const input = document.getElementById("aulion-image-input");
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array([1,2,3])], "fractions.png", { type: "image/png" }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert(
+    (await evaluate(`window.__uploads.length`)) === 1,
+    "valid image was not uploaded exactly once",
+  );
+  await evaluate(`(() => {
+    document.querySelector('[data-extension-action="removeImage"]').click();
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const removed = await evaluate(`({
+    hasInput: Boolean(document.getElementById("aulion-image-input")),
+    hasPreview: Boolean(document.querySelector(".image-preview")),
+    offers: window.__offers.length,
+  })`);
+  assert(removed.hasInput, "image input did not return after removal");
+  assert(!removed.hasPreview, "image preview remained after removal");
+  assert(removed.offers === adaptation.offers, "removal created an offer");
+
   await evaluate(`(() => {
     const input = document.getElementById("aulion-image-input");
     const transfer = new DataTransfer();
@@ -335,7 +398,7 @@ try {
     imageFiles: window.__offers.at(-1)?.files ?? [],
     text: window.__offers.at(-1)?.text ?? "",
   })`);
-  assert(vision.uploads.length === 1, "selected image was not put into Deska files");
+  assert(vision.uploads.length === 2, "the second valid image was not put into Deska files");
   assert(vision.uploads[0].type === "image/png", "image MIME was not preserved");
   assert(vision.offers >= 2, "image offer was not prepared");
   assert(vision.imageFiles.includes("file-image-test-1"), "image offer is missing the file ID");

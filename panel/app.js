@@ -151,7 +151,7 @@ export async function createAulionApp(deska, root, options = {}) {
   }
 
   const adapter = createDeskaAdapter(deska);
-  const storage = createStorageApi(deska);
+  const storage = createStorageApi(deska, options.storageOptions);
   const listeners = new Set();
   let state = null;
   let mounted = null;
@@ -163,8 +163,11 @@ export async function createAulionApp(deska, root, options = {}) {
     }
   };
 
+  const queuePersist = (snapshot) =>
+    storage.withWriteQueue(() => storage.saveState(snapshot));
+
   const persist = async () => {
-    await storage.withWriteQueue(() => storage.saveState(state));
+    await queuePersist(state);
     notify();
   };
 
@@ -251,7 +254,21 @@ export async function createAulionApp(deska, root, options = {}) {
       }
 
       state = result.state;
-      await persist();
+      const snapshot = state;
+      queuePersist(snapshot).catch(() => {
+        if (state !== snapshot) return;
+        state = {
+          ...state,
+          state: "ERROR",
+          errors: [{
+            field: "storage",
+            code: "storage_unconfirmed",
+            message: "No se pudo confirmar el guardado local después de registrar el intento.",
+          }],
+        };
+        notify();
+      });
+      notify();
       return {
         ok: true,
         revision: result.revision,

@@ -16,7 +16,7 @@ function clone(value) {
   return structuredClone(value);
 }
 
-function createFakeDeska(initialStored = null) {
+function createFakeDeska(initialStored = null, options = {}) {
   let stored = clone(initialStored);
   let readyCalls = 0;
   let listener = null;
@@ -70,6 +70,9 @@ function createFakeDeska(initialStored = null) {
       async set(key, value) {
         if (key === "aulion.p0") {
           stored = clone(value);
+          if (options.hangingSet) {
+            return new Promise(() => {});
+          }
           return;
         }
         assert.equal(key, "aulion.p0.recovery");
@@ -338,5 +341,41 @@ test("M5 vision uploads one image and offers it without starting a task", async 
   assert.deepEqual(fake.offers[0].files, ["file-image-1"]);
   assert.match(fake.offers[0].text, /ilegible/);
 
+  app.destroy();
+});
+
+test("submit responds without waiting for an unresolved storage promise", async () => {
+  const fake = createFakeDeska(null, { hangingSet: true });
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, {
+    mount: view.mount,
+    storageOptions: {
+      writeTimeoutMs: 10,
+      confirmTimeoutMs: 10,
+    },
+  });
+
+  const response = await fake.call(
+    "submit-hanging",
+    "submit_activity",
+    clone(proposal),
+  );
+
+  assert.deepEqual(response.payload, {
+    ok: true,
+    revision: "r1",
+    attemptId: proposal.attemptId,
+  });
+  const status = await fake.call(
+    "status-hanging",
+    "get_activity_status",
+    {
+      requestId: proposal.requestId,
+      attemptId: proposal.attemptId,
+    },
+  );
+  assert.equal(status.payload.state, "VALIDATED");
+
+  await new Promise((resolve) => setTimeout(resolve, 40));
   app.destroy();
 });
