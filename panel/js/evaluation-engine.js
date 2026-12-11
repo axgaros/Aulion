@@ -449,6 +449,198 @@ export function aggregateEvaluationResults(evaluationId, results) {
   };
 }
 
+export function detectAggregateErrorPatterns(results, options = {}) {
+  if (!Array.isArray(results)) {
+    return { ok: false, code: "invalid_input", message: "Se necesita una lista de resultados." };
+  }
+  const minimumEvidence = Number.isInteger(options.minimumEvidence)
+    ? Math.max(1, options.minimumEvidence)
+    : 1;
+  const patterns = new Map();
+
+  for (const result of results) {
+    if (!isRecord(result) || !Array.isArray(result.items)) continue;
+    for (const item of result.items) {
+      if (!["incorrect", "partial"].includes(item.status)) continue;
+      const key =
+        text(item.errorCode, 100) ||
+        text(item.ambiguousReason, 100) ||
+        text(item.prompt, 300) ||
+        "error_sin_etiqueta";
+      const current = patterns.get(key) ?? {
+        code: key,
+        occurrences: 0,
+        evaluations: new Set(),
+        examplePrompts: [],
+      };
+      current.occurrences += 1;
+      current.evaluations.add(text(result.evaluationId, 80));
+      if (current.examplePrompts.length < 3 && item.prompt) {
+        current.examplePrompts.push(item.prompt);
+      }
+      patterns.set(key, current);
+    }
+  }
+
+  return {
+    ok: true,
+    patterns: [...patterns.values()]
+      .filter((pattern) => pattern.occurrences >= minimumEvidence)
+      .map((pattern) => ({
+        code: pattern.code,
+        occurrences: pattern.occurrences,
+        evaluationCount: pattern.evaluations.size,
+        examplePrompts: pattern.examplePrompts,
+      }))
+      .sort((left, right) =>
+        right.occurrences - left.occurrences ||
+        left.code.localeCompare(right.code),
+      ),
+    isStudentDiagnosis: false,
+  };
+}
+
+export function buildReinforcementPlan(input = {}) {
+  const patterns = Array.isArray(input.patterns)
+    ? input.patterns.map((item) => ({
+        code: text(item?.code, 160) || "error_sin_etiqueta",
+        occurrences: Math.max(1, number(item?.occurrences, 1)),
+      })).slice(0, MAX_CRITERIA)
+    : [];
+  if (patterns.length === 0) {
+    return {
+      ok: false,
+      code: "insufficient_evidence",
+      message: "No hay patrones observables suficientes para preparar refuerzo.",
+    };
+  }
+  return {
+    ok: true,
+    plan: {
+      title: text(input.title, 160) || "Refuerzo a partir de errores observados",
+      objective: text(input.objective, 500),
+      sourceEvaluationId: text(input.evaluationId, 80) || null,
+      steps: patterns.map((pattern, index) => ({
+        id: `reinforcement-${index + 1}`,
+        targetError: pattern.code,
+        evidenceCount: pattern.occurrences,
+        instruction: `Comparar un ejemplo correcto con un caso que presente ${pattern.code}.`,
+        verification: "El docente comprueba la explicación y decide la siguiente práctica.",
+      })),
+      isStudentDiagnosis: false,
+      isOfficialGrade: false,
+    },
+  };
+}
+
+function csvCell(value) {
+  const raw = String(value ?? "");
+  return `"${raw.replace(/"/g, '""')}"`;
+}
+
+export function renderEvaluationResultsCsv(evaluationId, results) {
+  const aggregation = aggregateEvaluationResults(evaluationId, results);
+  if (!aggregation.ok) return aggregation;
+  const eligible = Array.isArray(results)
+    ? results.filter(
+        (result) => isRecord(result) && result.evaluationId === evaluationId,
+      )
+    : [];
+  const rows = [
+    [
+      "evaluacion",
+      "resultado",
+      "evidencias",
+      "puntuacion_provisional",
+      "maximo_evaluado",
+      "pendientes",
+      "estado_revision",
+      "nota_oficial",
+    ],
+    ...eligible.map((result) => {
+      const score = calculateProvisionalScore(result);
+      return [
+        result.evaluationId,
+        result.id,
+        result.evidenceIds.join(" "),
+        score.ok ? score.provisionalScore : "",
+        score.ok ? score.evaluatedMaximum : "",
+        score.ok ? score.pendingItems : "",
+        result.reviewState,
+        "no",
+      ];
+    }),
+  ];
+  return {
+    ok: true,
+    csv: rows.map((row) => row.map(csvCell).join(",")).join("\r\n"),
+    aggregate: aggregation.aggregate,
+  };
+}
+
+export function createDigitizedMaterial(result, options = {}) {
+  if (!isRecord(result) || !text(result.transcript, 12000)) {
+    return {
+      ok: false,
+      code: "insufficient_content",
+      message: "No hay una transcripción revisable que pueda digitalizarse.",
+    };
+  }
+  return {
+    ok: true,
+    material: {
+      id: text(options.id, 80) || `digitized-${text(result.id, 80)}`,
+      evaluationId: text(result.evaluationId, 80),
+      sourceEvidenceIds: Array.isArray(result.evidenceIds)
+        ? result.evidenceIds.slice(0, MAX_EVIDENCE)
+        : [],
+      title: text(options.title, 160) || "Material digitalizado",
+      content: text(result.transcript, 12000),
+      ambiguousSegments: Array.isArray(result.ambiguousSegments)
+        ? result.ambiguousSegments.slice(0, MAX_ITEMS)
+        : [],
+      state: "PROVISIONAL",
+      requiresTeacherReview: true,
+    },
+  };
+}
+
+export function createActivityDraftFromResult(result, options = {}) {
+  if (!isRecord(result) || !text(result.transcript, 12000)) {
+    return {
+      ok: false,
+      code: "insufficient_content",
+      message: "No hay contenido legible para convertirlo en actividad.",
+    };
+  }
+  const items = Array.isArray(result.items)
+    ? result.items.filter((item) => text(item.prompt, 500)).slice(0, 30)
+    : [];
+  if (items.length === 0) {
+    return {
+      ok: false,
+      code: "insufficient_items",
+      message: "El material no contiene reactivos identificables.",
+    };
+  }
+  return {
+    ok: true,
+    draft: {
+      title: text(options.title, 160) || "Actividad a partir de material digitalizado",
+      objective: text(options.objective, 500),
+      sourceEvaluationId: text(result.evaluationId, 80),
+      sourceEvidenceIds: Array.isArray(result.evidenceIds)
+        ? result.evidenceIds.slice(0, MAX_EVIDENCE)
+        : [],
+      prompt: items.map((item) => item.prompt),
+      answers: null,
+      componentParameters: null,
+      requiresPedagogicalGeneration: true,
+      requiresTeacherReview: true,
+    },
+  };
+}
+
 export function validateEvaluationResult(result) {
   const errors = [];
   if (!isRecord(result)) {

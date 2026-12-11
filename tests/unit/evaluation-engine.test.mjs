@@ -4,11 +4,16 @@ import test from "node:test";
 import {
   aggregateEvaluationResults,
   applyTeacherReview,
+  buildReinforcementPlan,
   calculateProvisionalScore,
+  createActivityDraftFromResult,
+  createDigitizedMaterial,
   createEvaluation,
   createEvaluationResult,
   createEvidence,
+  detectAggregateErrorPatterns,
   evaluateObjectiveItem,
+  renderEvaluationResultsCsv,
   transitionEvidence,
   validateEvaluationResult,
 } from "../../panel/js/evaluation-engine.js";
@@ -164,4 +169,79 @@ test("el contrato estructurado rechaza blobs implícitos y resultados incompleto
   assert.ok(invalid.errors.includes("items"));
   assert.ok(invalid.errors.includes("evidenceIds"));
   assert.ok(invalid.errors.includes("isOfficialGrade"));
+});
+
+test("detecta patrones agregados y prepara refuerzo sin diagnosticar estudiantes", () => {
+  const resultA = createEvaluationResult({
+    evaluationId: "eval-1",
+    items: [
+      { id: "q1", prompt: "3 x 12", status: "incorrect", errorCode: "tabla_3" },
+      { id: "q2", prompt: "3 x 7", status: "incorrect", errorCode: "tabla_3" },
+    ],
+  }).result;
+  const resultB = createEvaluationResult({
+    evaluationId: "eval-2",
+    items: [
+      { id: "q1", prompt: "3 x 9", status: "partial", errorCode: "tabla_3" },
+    ],
+  }).result;
+  const detected = detectAggregateErrorPatterns([resultA, resultB], {
+    minimumEvidence: 2,
+  });
+
+  assert.equal(detected.ok, true);
+  assert.equal(detected.isStudentDiagnosis, false);
+  assert.equal(detected.patterns[0].code, "tabla_3");
+  assert.equal(detected.patterns[0].occurrences, 3);
+  assert.equal(detected.patterns[0].evaluationCount, 2);
+
+  const reinforcement = buildReinforcementPlan({
+    evaluationId: "eval-1",
+    patterns: detected.patterns,
+  });
+  assert.equal(reinforcement.ok, true);
+  assert.equal(reinforcement.plan.steps[0].targetError, "tabla_3");
+  assert.equal(reinforcement.plan.isStudentDiagnosis, false);
+});
+
+test("exporta concentrado CSV determinista, escapado y sin nota oficial", () => {
+  const result = createEvaluationResult({
+    id: "result-1",
+    evaluationId: "eval-1",
+    evidenceIds: ["evidence-1"],
+    items: [{ id: "q1", status: "correct", maxScore: 2, awardedScore: 2 }],
+  }).result;
+  const exported = renderEvaluationResultsCsv("eval-1", [result]);
+
+  assert.equal(exported.ok, true);
+  assert.match(exported.csv, /^"evaluacion","resultado"/);
+  assert.match(exported.csv, /"result-1"/);
+  assert.match(exported.csv, /"no"\r?$/);
+  assert.equal(exported.aggregate.resultCount, 1);
+});
+
+test("digitalización y conversión conservan procedencia y revisión docente", () => {
+  const result = createEvaluationResult({
+    id: "result-1",
+    evaluationId: "eval-1",
+    evidenceIds: ["evidence-1"],
+    transcript: "1. 3 x 4 = 12\n2. 5 + 2 = 7",
+    ambiguousSegments: ["El signo del ejemplo 3 es incierto."],
+    items: [
+      { id: "q1", prompt: "3 x 4" },
+      { id: "q2", prompt: "5 + 2" },
+    ],
+  }).result;
+
+  const material = createDigitizedMaterial(result, { title: "Hoja sintética" });
+  const activity = createActivityDraftFromResult(result);
+
+  assert.equal(material.ok, true);
+  assert.equal(material.material.sourceEvidenceIds[0], "evidence-1");
+  assert.equal(material.material.state, "PROVISIONAL");
+  assert.equal(material.material.requiresTeacherReview, true);
+  assert.equal(activity.ok, true);
+  assert.deepEqual(activity.draft.prompt, ["3 x 4", "5 + 2"]);
+  assert.equal(activity.draft.requiresPedagogicalGeneration, true);
+  assert.equal(activity.draft.answers, null);
 });
