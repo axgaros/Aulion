@@ -90,7 +90,7 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 | R5-QA-FIX | DS-00 | PASS | Hallazgos de aislamiento, referencia, idempotencia, vínculos, filtros y W04 corregidos; QA R5 7/7 y UI browser sin fallos. |
 | R5-M6 | DS-04 | PASS automatizado | Auditoría del SHA corregido; runtime Deska real limitado, no simulado. |
 | R5-M7-README | DS-00 | PASS | `README.md` con instalación, pruebas, privacidad y límites. |
-| R5-M7-FREEZE | DS-00 | IN PROGRESS | Verificación desde copia limpia y subida del checkpoint; sin tag final. |
+| R5-M7-FREEZE | DS-00 | PASS con límites | Copia limpia 126/126; workspace original resuelve Flash/high. Sin tag final ni video. |
 
 ## Contratos P0 congelados
 

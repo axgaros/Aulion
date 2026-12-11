@@ -24,6 +24,16 @@
 - Referencia, idempotencia, solicitud activa y vínculos materia/clase PASS.
 - Adaptación exacta 20 minutos y rechazo de 21 PASS.
 
+## Copia limpia
+
+Clon local en `%TEMP%\aulion-r5-clean-20261211`:
+
+- 126/126 pruebas PASS.
+- Checkers M1-M3 PASS.
+- Sintaxis completa PASS.
+- El clon no hereda automáticamente la confianza del proyecto; por eso `check-codex-config` usa el modelo global Pro hasta que el propietario confíe en la carpeta. El workspace original resuelve Flash/high.
+- No se modificó la configuración global para ocultar ese comportamiento.
+
 ## Límites no declarados PASS
 
 - Carga R5 y persistencia dentro de Deska 2.10.0; M1/M3/M4 acreditaron versiones anteriores.
