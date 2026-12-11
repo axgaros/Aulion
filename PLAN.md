@@ -31,27 +31,42 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 
 | Bloque | Objetivo | Estado |
 |---|---|---|
-| R6-A | Perfil multinivel, onboarding y navegación adaptativa por grupos o materias | IN PROGRESS |
-| R6-B | Generación educativa general, clases con/sin actividad y contratos | PENDING |
-| R6-C | Evaluaciones, prácticas, claves, rúbricas, cotejo y resultados revisables | PENDING |
-| R6-D | Fotografías, evidencias, visión, devolución estructurada y lifecycle de archivos | PENDING |
-| R6-E | Completitud del catálogo, recuperación, exportaciones y accesibilidad | PENDING |
-| R6-F | Auditoría DS-04 y checkpoint integrado | PENDING |
+| R6-A | Perfil multinivel, onboarding y navegación adaptativa por grupos o materias | PASS automatizado |
+| R6-B | Generación educativa general, clases con/sin actividad y contratos | PASS automatizado |
+| R6-C | Evaluaciones, prácticas, claves, rúbricas, cotejo y resultados revisables | PASS local automatizado |
+| R6-D | Fotografías, evidencias, visión, devolución estructurada y lifecycle de archivos | PASS automatizado / host BLOCKED |
+| R6-E | Completitud del catálogo, recuperación, exportaciones y accesibilidad | IN PROGRESS / parcial explícito |
+| R6-F | Auditoría DS-04 y checkpoint integrado | IN PROGRESS |
 
 | Tarea | Responsable | Estado | Criterio |
 |---|---|---|---|
-| R6-CONTRACT | DS-00 + DS-01 + DS-02 | IN PROGRESS | Contrato versionado de perfil, clase/actividad, evaluación y evidencia. |
-| R6-PROFILE | DS-00 + DS-03 | PENDING | Preescolar, primaria, secundaria y media superior; varios niveles; onboarding real. |
-| R6-NAV | DS-03 | PENDING | Grupos primero en preescolar/primaria; materias primero en media superior; sin asociaciones silenciosas. |
-| R6-GENERAL | DS-02 | PENDING | Generación fuera de fracciones; referencia verificada o alineación pendiente explícita. |
-| R6-CLASS | DS-02 + DS-00 | PENDING | Plan válido sin actividad y actividad opcional mediante lenguaje natural. |
-| R6-EVALUATION | DS-02 | PENDING | Evaluaciones, rúbricas, cotejo, claves, feedback y agregados. |
-| R6-PHOTO | DS-01 + DS-02 | PENDING | Múltiples evidencias, visión, resultado estructurado, revisión y eliminación. |
-| R6-FILES | DS-01 | PENDING | Ciclo de archivos verificable sin presentar mocks como runtime. |
-| R6-RECOVERY | DS-00 + DS-03 | PENDING | Solicitudes, evaluaciones y trabajos anteriores recuperables. |
-| R6-QA | DS-04 | PENDING | Auditoría independiente por bloques y del SHA final. |
+| R6-CONTRACT | DS-00 + DS-01 + DS-02 | PASS | `contracts/R6_REQUIREMENTS.md`, contrato P0 rev. 6 y manifiesto sincronizados; tres acciones. |
+| R6-PROFILE | DS-00 + DS-03 | PASS automatizado | Cuatro niveles, multisnivel, estructura académica, nombres iniciales y edición persistente. |
+| R6-NAV | DS-03 | PASS automatizado | Grupos primero, materias primero o combinado; Evaluaciones con lugar propio. |
+| R6-GENERAL | DS-02 | PASS automatizado | Multiplicaciones y temas generales sin referencia literal; alineación pendiente explícita. |
+| R6-CLASS | DS-02 + DS-00 | PASS automatizado | `includeActivity=false`, cero preguntas, sin componente y sin inferencia de relleno. |
+| R6-EVALUATION | DS-02 + DS-00 | PASS local automatizado | Claves, rúbrica/cotejo estructural, revisión y CSV; sin notas oficiales. |
+| R6-PHOTO | DS-01 + DS-02 + DS-00 | PASS automatizado / host BLOCKED | Múltiples fotos y resultado estructurado; visión real no acreditada. |
+| R6-FILES | DS-01 + DS-00 | PASS simulado / host BLOCKED | Consentimiento, entrega y `files.remove`; falta confirmación física en Deska. |
+| R6-RECOVERY | DS-00 + DS-03 | PASS automatizado | Migración v2→v3, evaluación, evidencia y resultado recuperables. |
+| R6-QA | DS-04 | IN PROGRESS | Auditoría del SHA integrado y límites del host. |
 
 No se añaden proveedores, backend, Computer Use ni Marketplace. La reserva de USD 2 permanece protegida.
+
+### Evidencia R6 integrada
+
+| Área | Cambio | Responsable | Evidencia |
+|---|---|---|---|
+| Persistencia | Snapshot v3 y migración v2 sin pérdida | DS-01 | `tests/unit/r6-storage.test.mjs`; v2→v3 idempotente. |
+| Perfil y navegación | Cuatro niveles, estructura académica, onboarding editable y ejes grupos/materias | DS-03 | `tests/unit/ui-r6.test.mjs`; `tests/qa/r6-ui-browser.mjs` 13/13. |
+| Generación y clases | Referencias no verificadas, 1–6 segmentos, 0–5 preguntas y `includeActivity` | DS-02 | `tests/unit/r6-generation.test.mjs`; D0 conservado. |
+| Evaluación | Resultados, criterios, rúbrica/cotejo, revisión, agregados y CSV | DS-00 + DS-02 | `tests/unit/evaluation-engine.test.mjs`; flujo de aplicación R6. |
+| Archivos | Múltiples evidencias, consentimiento, estados y eliminación confirmada | DS-01 + DS-00 | `tests/unit/file-lifecycle.test.mjs`; `files.remove` simulado. |
+| Integración | Contexto explícito sin asociación silenciosa y devolución al panel | DS-00 | `tests/unit/app.test.mjs`; suite 161/161. |
+| UI/regresión | 360/600/900, foco, contraste, filtros y exportaciones offline | DS-03 + DS-04 | Edge headless R6/R5 y checker de panel sin red ni overflow. |
+| Catálogo | Estado completo, parcial, pendiente o bloqueado para U01–U45/I01–I14 | DS-00 | `audit/R6_CAPABILITY_STATUS.md`. |
+
+**Límites que no se convierten en PASS:** visión real, inferencia fotográfica nativa, timeout de `storage.js` en Deska posterior al fix y eliminación física confirmada en el host requieren una operación real autorizada. La UI y el SDK simulado no se presentan como esa evidencia.
 
 ## Estado de milestones
 

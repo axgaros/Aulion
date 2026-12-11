@@ -23,6 +23,20 @@ Este repositorio implementa Aulion para Deskathon 2026. El catálogo aprobado U0
 
 Las reglas base permanecen breves. Cada rol consulta bajo demanda su referencia en `skills/roles/` y el contrato o diseño correspondiente. No cargar bibliografía extensa salvo para la tarea activa.
 
+## Evolución R6: estructura docente
+
+- Aulion conserva una plataforma estructurada y predecible; no se convierte en un chatbot de intención primero.
+- La navegación añade Evaluaciones a Inicio, Mis clases, Actividades, Materiales, Materias, Grupos y Preferencias.
+- Preescolar y primaria priorizan grupos; media superior prioriza materias; secundaria y perfiles multinivel usan organización adaptable.
+- El onboarding configura perfil, niveles, grados/semestres, materias/campos, grupos, duración, recursos y preferencias. No genera una clase de ejemplo.
+- Toda solicitud usa contexto explícito y objetivo visible; nunca se asocia silenciosamente a la primera clase, materia o grupo.
+- Las clases declaran `includeActivity`; una clase sin actividad no genera preguntas, cuestionarios ni componentes.
+- La generación usa lenguaje natural dentro de Actividades, sin selector visible de familias técnicas.
+- Sin referencia oficial verificada se permite generar con `alignmentStatus: unverified_requires_review`; no se inventan datos curriculares.
+- Evaluación, evidencia, archivo y resultado son entidades distintas. El snapshot v3 no guarda blobs y ningún resultado es nota oficial.
+- Retirar de la UI, borrar la referencia y eliminar en el host son estados distintos. `files.remove` sólo se acredita con confirmación real.
+- El estado del catálogo se mantiene en `audit/R6_CAPABILITY_STATUS.md`; parcial, pendiente y bloqueado no equivalen a terminado.
+
 ## Equipo y modelos
 
 - DS-00 coordina e integra; DS-01 integra Deska; DS-02 mantiene el núcleo docente; DS-03 construye interfaz; DS-04 audita por hitos.

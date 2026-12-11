@@ -1,6 +1,6 @@
 # Aulion P0 - contrato congelado
 
-**Contrato:** `aulion-p0`, revision 5
+**Contrato:** `aulion-p0`, revision 6
 **Fecha:** 2026-12-11  
 **Autoridad externa:** Deska Desktop 2.10.0, manifiesto schema 1 y SDK 8.  
 **Contrato legible por maquina:** `contracts/p0.contract.json`.
@@ -27,17 +27,18 @@ Este contrato no crea servidor MCP ni acciones generales. Expone unicamente las 
 ### `get_teacher_context`
 
 Entrada: `{requestId}`.  
-Salida: identidad local de contexto y solicitud, tema, fase, grado, campo, duracion, recursos, preferencias, referencia curricular y revision actual.
+Salida: identidad local de contexto y solicitud, objetivo, nivel, `includeActivity`, tema, fase, grado, materia organizativa, grupos, campo oficial, duracion, recursos, preferencias, referencia curricular o `null`, estado de alineacion, evaluacion/evidencias cuando aplique y revision actual.
 
-La salida no incluye nombres de alumnos, notas oficiales, credenciales ni rutas privadas. Para D0 devuelve la referencia `aulion-sep-f5-q5-fracciones-equivalentes`.
+La salida no incluye nombres de alumnos, notas oficiales, credenciales ni rutas privadas. Para D0 devuelve la referencia `aulion-sep-f5-q5-fracciones-equivalentes`; otras solicitudes pueden devolver `reference:null` con `alignmentStatus:"unverified_requires_review"`.
 
 ### `submit_activity`
 
-Entrada: `{requestId, attemptId, baseRevision, kind, title, objective, referenceId, segments, questions}`.
+Entrada base: `{requestId, attemptId, baseRevision, kind}`. Para una propuesta educativa se añaden titulo, objetivo, alineacion, segmentos, preguntas, componente y plan de evaluacion. Para una devolucion fotografica se añaden evaluacion, evidencias y resultado estructurado.
 
-- `kind` vale `lesson_activity`.
+- `kind` vale `lesson_activity`, `reinforcement`, `evaluation` o `photo_evaluation` segun el workflow.
 - `componentType` y `componentParameters` son opcionales, compatibles y validados contra el registro de actividades. No habilitan acciones MCP nuevas.
-- Se aceptan 2-6 segmentos y 3-5 preguntas.
+- Se aceptan 1-6 segmentos y 0-5 preguntas. `includeActivity:false` exige cero preguntas y ningun componente interactivo.
+- `referenceId:null` es valido solo con `alignmentStatus:"unverified_requires_review"`.
 - Cada segmento usa `{label, minutes, instruction, resource}` y la suma de minutos no excede la duracion solicitada.
 - Cada pregunta usa `{question, optionA, optionB, optionC, optionD, correctOption, explanation, points}`; las cuatro opciones son no vacias y distintas; `correctOption` pertenece a `A`-`D`.
 - Un `attemptId` repetido con el mismo contenido devuelve la misma revision. El mismo ID con contenido distinto devuelve `attempt_conflict`.
@@ -47,13 +48,16 @@ Entrada: `{requestId, attemptId, baseRevision, kind, title, objective, reference
 ### `get_activity_status`
 
 Entrada: `{requestId, attemptId}`.  
-Salida: `{requestId, attemptId, revision, state, errors, warnings}`. Cada diagnostico usa `{field, code, message}` y esta acotado a 20 entradas.
+Salida base: `{requestId, attemptId, revision, state, errors, warnings}`. Cada diagnostico usa `{field, code, message}` y esta acotado a 20 entradas. Para resultados de evidencia incluye ademas evaluacion, evidencias, transcripcion, elementos, procedimientos, ambiguedades, criterios, puntuacion provisional, feedback e `isOfficialGrade:false`.
 
 ## Interfaces de modulos
 
 | Modulo | Dueno | Interfaz publica |
 |---|---|---|
-| `panel/js/core.js` | DS-02 | `createInitialState(context)`, `validateProposal(proposal, context)`, `approveProposal(state, revision)`, `transitionToExported(state, revision)` |
+| `panel/js/core.js` | DS-02 | `createInitialState(context)`, `validateProposal(proposal, context)`, `validateEvaluationPlan(plan)`, `submitProposal`, `approveProposal`, `transitionToExported` |
+| `panel/js/domain.js` | DS-01 | entidades docentes, perfil multinivel, evaluacion, evidencia, archivo y resultado |
+| `panel/js/evaluation-engine.js` | DS-00 | puntuacion provisional, revision, patrones, refuerzo, digitalizacion y CSV |
+| `panel/js/file-lifecycle.js` | DS-00 | seleccion, consentimiento, almacenamiento, oferta, retiro y eliminacion confirmada |
 | `panel/js/export.js` | DS-02 | `renderActivityHtml(approvedState)`, `renderPrintableSheet(approvedState)`, `renderAnswerKey(approvedState)`; funciones puras y texto escapado |
 | `panel/js/deska-adapter.js` | DS-01 | `registerAgentActions(handlers)`, `respond(callId, payload)`, `saveBlob(blob, name)` sobre SDK 8 |
 | `panel/js/storage.js` | DS-01 | `loadState()`, `saveState(state)`, `withWriteQueue(task)` sobre `deska.storage` |
@@ -67,7 +71,9 @@ Las firmas son limites de integracion. Los objetos completos y sus limites estan
 
 - `trim()` vacio: error `required_nonempty`.
 - Referencia distinta del contexto: error `reference_unknown`.
+- Referencia ausente con alineacion solicitada como verificada: error `reference_required`.
 - Mas de 6 segmentos o 5 preguntas: error `limit_exceeded`.
+- `includeActivity:false` con preguntas o componente: error de contrato.
 - Suma de minutos mayor que la duracion: error `minutes_exceeded`.
 - Opciones repetidas: error `options_not_distinct`.
 - Clave fuera de `A`-`D`: error `correct_option_invalid`.
