@@ -220,7 +220,7 @@ test("la oferta conserva la solicitud y el contexto reales sin constantes D0", (
   const offer = buildOffer(
     context,
     "Prepara una propuesta que use exactamente los recursos disponibles.",
-    { files: [" file-image-7 "] },
+    { files: [" file-image-7 ", "file-image-8"] },
   );
 
   assert.deepEqual(context, before);
@@ -235,6 +235,6 @@ test("la oferta conserva la solicitud y el contexto reales sin constantes D0", (
     /Necesito una actividad breve para comparar fracciones\./,
   );
   assert.doesNotMatch(offer.text, /D0-SYN-F5-FRAC-001/);
-  assert.deepEqual(offer.files, ["file-image-7"]);
+  assert.deepEqual(offer.files, ["file-image-7", "file-image-8"]);
   assert.ok(Object.isFrozen(offer.files));
 });

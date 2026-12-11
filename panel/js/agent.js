@@ -1,5 +1,5 @@
 const MAX_OFFER_TEXT = 8000;
-const MAX_OFFER_FILES = 1;
+const MAX_OFFER_FILES = 10;
 
 function getDefaultClient() {
   const client = globalThis.deska;
