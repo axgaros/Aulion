@@ -442,6 +442,198 @@ function validateProposal(proposal, context) {
   };
 }
 
+function createAdaptedProposal(originalProposal, options) {
+  function failure(code, message) {
+    return { ok: false, code, message };
+  }
+
+  if (!isRecord(originalProposal)) {
+    return failure(
+      "invalid_input",
+      "La propuesta original debe ser un objeto.",
+    );
+  }
+
+  if (!isRecord(options)) {
+    return failure(
+      "invalid_input",
+      "Las opciones de adaptación deben ser un objeto.",
+    );
+  }
+
+  const attemptId =
+    isNonemptyString(options.attemptId) ? options.attemptId.trim() : "";
+  const baseRevision =
+    isNonemptyString(options.baseRevision)
+      ? options.baseRevision.trim()
+      : "";
+  const durationMinutes = options.durationMinutes;
+
+  if (!attemptId || attemptId.length > LIMITS.identifier) {
+    return failure(
+      "invalid_input",
+      "attemptId debe ser un identificador no vacío de hasta 80 caracteres.",
+    );
+  }
+
+  if (!baseRevision || baseRevision.length > LIMITS.revision) {
+    return failure(
+      "invalid_input",
+      "baseRevision debe ser una revisión no vacía de hasta 20 caracteres.",
+    );
+  }
+
+  if (
+    !Number.isInteger(durationMinutes) ||
+    durationMinutes < 1 ||
+    durationMinutes > LIMITS.segmentMinutes
+  ) {
+    return failure(
+      "duration_out_of_range",
+      `La duración debe ser un entero entre 1 y ${LIMITS.segmentMinutes} minutos.`,
+    );
+  }
+
+  let original;
+  try {
+    original = cloneJson(originalProposal);
+  } catch {
+    return failure(
+      "invalid_original",
+      "La propuesta original debe contener datos serializables.",
+    );
+  }
+
+  if (
+    isNonemptyString(original.attemptId) &&
+    original.attemptId.trim() === attemptId
+  ) {
+    return failure(
+      "attempt_not_new",
+      "La adaptación debe usar un attemptId distinto del original.",
+    );
+  }
+
+  if (
+    original.kind !== undefined &&
+    original.kind !== "lesson_activity"
+  ) {
+    return failure(
+      "invalid_original",
+      "Solo una lesson_activity puede adaptarse con esta función.",
+    );
+  }
+
+  if (
+    !Array.isArray(original.segments) ||
+    original.segments.length < MIN_SEGMENTS ||
+    original.segments.length > LIMITS.segmentCount
+  ) {
+    return failure(
+      "invalid_original",
+      `La propuesta original debe tener entre ${MIN_SEGMENTS} y ${LIMITS.segmentCount} segmentos.`,
+    );
+  }
+
+  if (durationMinutes < original.segments.length) {
+    return failure(
+      "duration_not_viable",
+      "La duración no permite asignar al menos un minuto a cada segmento.",
+    );
+  }
+
+  const segmentWeights = [];
+  for (const [index, segment] of original.segments.entries()) {
+    if (
+      !isRecord(segment) ||
+      !Number.isInteger(segment.minutes) ||
+      segment.minutes < 1 ||
+      segment.minutes > LIMITS.segmentMinutes
+    ) {
+      return failure(
+        "invalid_original",
+        `Los minutos del segmento ${index + 1} deben ser un entero entre 1 y ${LIMITS.segmentMinutes}.`,
+      );
+    }
+    segmentWeights.push(segment.minutes);
+  }
+
+  const minimumMinutes = original.segments.length;
+  const distributableMinutes = durationMinutes - minimumMinutes;
+  const totalWeight = segmentWeights.reduce(
+    (total, minutes) => total + minutes,
+    0,
+  );
+  const allocations = segmentWeights.map(() => 1);
+  const remainders = [];
+  let allocated = 0;
+
+  for (const [index, weight] of segmentWeights.entries()) {
+    const exactShare =
+      (distributableMinutes * weight) / totalWeight;
+    const wholeMinutes = Math.floor(exactShare);
+    allocations[index] += wholeMinutes;
+    allocated += wholeMinutes;
+    remainders.push({ index, remainder: exactShare - wholeMinutes });
+  }
+
+  remainders.sort(
+    (left, right) =>
+      right.remainder - left.remainder || left.index - right.index,
+  );
+
+  for (
+    let index = 0;
+    index < distributableMinutes - allocated;
+    index += 1
+  ) {
+    allocations[remainders[index].index] += 1;
+  }
+
+  if (!isNonemptyString(original.title)) {
+    return failure(
+      "invalid_original",
+      "La propuesta original debe tener un título.",
+    );
+  }
+
+  const titleSuffix = ` (adaptada a ${durationMinutes} min)`;
+  const title = `${original.title
+    .trim()
+    .slice(0, LIMITS.title - titleSuffix.length)
+    .trimEnd()}${titleSuffix}`;
+  const proposal = {
+    ...original,
+    attemptId,
+    baseRevision,
+    kind: "lesson_activity",
+    title,
+    segments: original.segments.map((segment, index) => ({
+      ...segment,
+      minutes: allocations[index],
+    })),
+  };
+
+  const validation = validateProposal(proposal, {
+    requestId: proposal.requestId,
+    workflow: "lesson_activity",
+    durationMinutes,
+    reference: { id: proposal.referenceId },
+  });
+
+  if (!validation.valid) {
+    const firstError = validation.errors[0];
+    return failure(
+      "invalid_original",
+      firstError
+        ? `La adaptación no es viable: ${firstError.message}`
+        : "La adaptación no cumple las reglas de la propuesta.",
+    );
+  }
+
+  return { ok: true, proposal };
+}
+
 function createInitialState(context) {
   if (!isRecord(context)) {
     throw new TypeError(
@@ -757,6 +949,7 @@ function transitionToExported(state, revision) {
 
 export {
   approveProposal,
+  createAdaptedProposal,
   createInitialState,
   submitProposal,
   transitionToExported,
