@@ -1,6 +1,6 @@
 # Aulion P0 - contrato congelado
 
-**Contrato:** `aulion-p0`, revision 3  
+**Contrato:** `aulion-p0`, revision 4
 **Fecha:** 2026-12-11  
 **Autoridad externa:** Deska Desktop 2.10.0, manifiesto schema 1 y SDK 8.  
 **Contrato legible por maquina:** `contracts/p0.contract.json`.
@@ -14,7 +14,7 @@ Este contrato no crea servidor MCP ni acciones generales. Expone unicamente las 
 - Las escrituras se serializan dentro de la instancia. Una instancia y una escritura P0 por MVP; no se promete atomicidad entre instancias.
 - Todo texto de agente se valida como dato no confiable. Los strings deben tener contenido despues de `trim()`, aunque el schema externo acepte cadena vacia.
 - Una propuesta registrada no esta validada, aprobada ni exportada. Solo una accion humana local puede aprobarla.
-- Los errores de transporte o schema se responden con `ok:false` y uno de los codigos congelados. La invalidez educativa se guarda como intento `INVALID` y se lee por `get_activity_status`.
+- Los errores de transporte o schema se responden con `ok:false` y el vocabulario externo `invalid_input`, `conflict`, `not_found` o `failed`. La invalidez educativa se guarda como intento `INVALID` y se lee por `get_activity_status`.
 
 ## Estados
 
@@ -41,7 +41,7 @@ Entrada: `{requestId, attemptId, baseRevision, kind, title, objective, reference
 - Cada pregunta usa `{question, optionA, optionB, optionC, optionD, correctOption, explanation, points}`; las cuatro opciones son no vacias y distintas; `correctOption` pertenece a `A`-`D`.
 - Un `attemptId` repetido con el mismo contenido devuelve la misma revision. El mismo ID con contenido distinto devuelve `attempt_conflict`.
 - Un `baseRevision` obsoleto devuelve `stale_revision` sin pisar otro intento.
-- La respuesta exitosa del handler es `{ok:true, revision, attemptId}`. El host puede rechazar antes por schema; esa validacion no proviene del panel.
+- La respuesta exitosa del handler expuesta al host es `{ok:true, revision}`. `attemptId` permanece interno y el agente lo conserva desde la entrada para consultar `get_activity_status`.
 
 ### `get_activity_status`
 

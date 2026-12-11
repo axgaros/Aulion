@@ -254,25 +254,10 @@ export async function createAulionApp(deska, root, options = {}) {
       }
 
       state = result.state;
-      const snapshot = state;
-      queuePersist(snapshot).catch(() => {
-        if (state !== snapshot) return;
-        state = {
-          ...state,
-          state: "ERROR",
-          errors: [{
-            field: "storage",
-            code: "storage_unconfirmed",
-            message: "No se pudo confirmar el guardado local después de registrar el intento.",
-          }],
-        };
-        notify();
-      });
-      notify();
+      await persist();
       return {
         ok: true,
         revision: result.revision,
-        attemptId: result.attemptId,
       };
     },
 

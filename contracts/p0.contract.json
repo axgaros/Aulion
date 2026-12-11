@@ -1,6 +1,6 @@
 {
   "contract": "aulion-p0",
-  "revision": 3,
+  "revision": 4,
   "status": "frozen",
   "panelId": "aulion",
   "manifestVersion": "0.1.0",
@@ -38,11 +38,9 @@
   ],
   "errors": [
     "invalid_input",
-    "request_not_found",
-    "stale_revision",
-    "attempt_conflict",
-    "reference_not_found",
-    "internal_error"
+    "conflict",
+    "not_found",
+    "failed"
   ],
   "actions": {
     "get_teacher_context": {
@@ -292,16 +290,11 @@
           "revision": {
             "type": "string",
             "maxLength": 20
-          },
-          "attemptId": {
-            "type": "string",
-            "maxLength": 80
           }
         },
         "required": [
           "ok",
-          "revision",
-          "attemptId"
+          "revision"
         ]
       }
     },

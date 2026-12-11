@@ -13,6 +13,15 @@ const ERROR_CODES = new Set([
   "internal_error",
 ]);
 
+const WIRE_ERRORS = Object.freeze({
+  invalid_input: "invalid_input",
+  request_not_found: "not_found",
+  reference_not_found: "not_found",
+  stale_revision: "conflict",
+  attempt_conflict: "conflict",
+  internal_error: "failed",
+});
+
 function getDefaultClient() {
   const client = globalThis.deska;
 
@@ -50,8 +59,8 @@ function assertHandlers(handlers) {
 function errorPayload(error) {
   const code =
     error && typeof error === "object" && ERROR_CODES.has(error.code)
-      ? error.code
-      : "internal_error";
+      ? WIRE_ERRORS[error.code]
+      : "failed";
 
   return { ok: false, error: code };
 }

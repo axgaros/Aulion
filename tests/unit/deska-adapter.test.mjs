@@ -107,7 +107,6 @@ const handlers = {
   submit_activity: async (input) => ({
     ok: true,
     revision: "r2",
-    attemptId: input.attemptId,
   }),
   get_activity_status: async (input) => ({
     requestId: input.requestId,
@@ -183,7 +182,6 @@ test("adapter registers before ready and answers the action once", async () => {
       payload: {
         ok: true,
         revision: "r2",
-        attemptId: "SYN-F5-FRAC-001-A1",
       },
     },
   ]);
@@ -217,11 +215,11 @@ test("adapter responds only with frozen protocol error codes", async () => {
   assert.deepEqual(fake.responseCalls, [
     {
       callId: "call-2",
-      payload: { ok: false, error: "attempt_conflict" },
+      payload: { ok: false, error: "conflict" },
     },
     {
       callId: "call-3",
-      payload: { ok: false, error: "internal_error" },
+      payload: { ok: false, error: "failed" },
     },
   ]);
 });

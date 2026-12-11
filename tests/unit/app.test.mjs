@@ -149,7 +149,6 @@ test("vertical P0 calls context, submits, validates, approves and exports", asyn
   assert.deepEqual(submitResponse.payload, {
     ok: true,
     revision: "r1",
-    attemptId: proposal.attemptId,
   });
 
   const statusResponse = await fake.call(
@@ -344,7 +343,7 @@ test("M5 vision uploads one image and offers it without starting a task", async 
   app.destroy();
 });
 
-test("submit responds without waiting for an unresolved storage promise", async () => {
+test("submit persists through read-back when set does not settle", async () => {
   const fake = createFakeDeska(null, { hangingSet: true });
   const view = mountRecorder();
   const app = await createAulionApp(fake.client, view.root, {
@@ -364,7 +363,6 @@ test("submit responds without waiting for an unresolved storage promise", async 
   assert.deepEqual(response.payload, {
     ok: true,
     revision: "r1",
-    attemptId: proposal.attemptId,
   });
   const status = await fake.call(
     "status-hanging",

@@ -1,0 +1,392 @@
+TAP version 13
+# Subtest: vertical P0 calls context, submits, validates, approves and exports
+ok 1 - vertical P0 calls context, submits, validates, approves and exports
+  ---
+  duration_ms: 10.915988
+  type: 'test'
+  ...
+# Subtest: the composed UI ports preserve the human approval and export boundary
+ok 2 - the composed UI ports preserve the human approval and export boundary
+  ---
+  duration_ms: 0.356285
+  type: 'test'
+  ...
+# Subtest: incomplete persisted state is recovered without silent loss
+ok 3 - incomplete persisted state is recovered without silent loss
+  ---
+  duration_ms: 0.590226
+  type: 'test'
+  ...
+# Subtest: persisted attempts are validated element by element
+ok 4 - persisted attempts are validated element by element
+  ---
+  duration_ms: 0.598839
+  type: 'test'
+  ...
+# Subtest: an invalid attempt displays the last valid proposal revision separately
+ok 5 - an invalid attempt displays the last valid proposal revision separately
+  ---
+  duration_ms: 1.394323
+  type: 'test'
+  ...
+# Subtest: M5 adaptation prepares an offer without mutating or submitting
+ok 6 - M5 adaptation prepares an offer without mutating or submitting
+  ---
+  duration_ms: 2.229146
+  type: 'test'
+  ...
+# Subtest: M5 vision uploads one image and offers it without starting a task
+ok 7 - M5 vision uploads one image and offers it without starting a task
+  ---
+  duration_ms: 0.968634
+  type: 'test'
+  ...
+# Subtest: submit responds without waiting for an unresolved storage promise
+ok 8 - submit responds without waiting for an unresolved storage promise
+  ---
+  duration_ms: 51.723421
+  type: 'test'
+  ...
+# Subtest: el fixture D0 congelado produce un estado inicial solicitado
+ok 9 - el fixture D0 congelado produce un estado inicial solicitado
+  ---
+  duration_ms: 1.403016
+  type: 'test'
+  ...
+# Subtest: la propuesta D0 valida sin alterar sus entradas
+ok 10 - la propuesta D0 valida sin alterar sus entradas
+  ---
+  duration_ms: 1.464719
+  type: 'test'
+  ...
+# Subtest: el validador rechaza trim vacío, límites, referencias y conteos
+    # Subtest: trim vacío
+    ok 1 - trim vacío
+      ---
+      duration_ms: 0.457367
+      type: 'test'
+      ...
+    # Subtest: límite de texto
+    ok 2 - límite de texto
+      ---
+      duration_ms: 0.290035
+      type: 'test'
+      ...
+    # Subtest: referencia distinta del contexto
+    ok 3 - referencia distinta del contexto
+      ---
+      duration_ms: 0.263936
+      type: 'test'
+      ...
+    # Subtest: referenceId respeta su límite específico de 120
+    ok 4 - referenceId respeta su límite específico de 120
+      ---
+      duration_ms: 0.203595
+      type: 'test'
+      ...
+    # Subtest: menos de dos segmentos y más de seis
+    ok 5 - menos de dos segmentos y más de seis
+      ---
+      duration_ms: 0.288423
+      type: 'test'
+      ...
+    # Subtest: menos de tres preguntas y más de cinco
+    ok 6 - menos de tres preguntas y más de cinco
+      ---
+      duration_ms: 0.37276
+      type: 'test'
+      ...
+    1..6
+ok 11 - el validador rechaza trim vacío, límites, referencias y conteos
+  ---
+  duration_ms: 2.596808
+  type: 'test'
+  ...
+# Subtest: el validador comprueba minutos, opciones, clave y puntos
+    # Subtest: suma de minutos mayor que la duración
+    ok 1 - suma de minutos mayor que la duración
+      ---
+      duration_ms: 0.608413
+      type: 'test'
+      ...
+    # Subtest: opciones repetidas después de trim
+    ok 2 - opciones repetidas después de trim
+      ---
+      duration_ms: 0.310687
+      type: 'test'
+      ...
+    # Subtest: clave fuera de A-D
+    ok 3 - clave fuera de A-D
+      ---
+      duration_ms: 0.594903
+      type: 'test'
+      ...
+    # Subtest: puntos no enteros o fuera de rango
+    ok 4 - puntos no enteros o fuera de rango
+      ---
+      duration_ms: 1.350457
+      type: 'test'
+      ...
+    1..4
+ok 12 - el validador comprueba minutos, opciones, clave y puntos
+  ---
+  duration_ms: 3.474436
+  type: 'test'
+  ...
+# Subtest: el validador rechaza HTML, URLs y código sin confundir comparaciones
+    # Subtest: HTML
+    ok 1 - HTML
+      ---
+      duration_ms: 0.313471
+      type: 'test'
+      ...
+    # Subtest: URL
+    ok 2 - URL
+      ---
+      duration_ms: 0.27296
+      type: 'test'
+      ...
+    # Subtest: dominio
+    ok 3 - dominio
+      ---
+      duration_ms: 0.185658
+      type: 'test'
+      ...
+    # Subtest: script
+    ok 4 - script
+      ---
+      duration_ms: 0.20608
+      type: 'test'
+      ...
+    # Subtest: evento inline
+    ok 5 - evento inline
+      ---
+      duration_ms: 0.125679
+      type: 'test'
+      ...
+    1..5
+ok 13 - el validador rechaza HTML, URLs y código sin confundir comparaciones
+  ---
+  duration_ms: 1.548304
+  type: 'test'
+  ...
+# Subtest: los diagnósticos quedan acotados a 20 entradas
+ok 14 - los diagnósticos quedan acotados a 20 entradas
+  ---
+  duration_ms: 0.205188
+  type: 'test'
+  ...
+# Subtest: submit registra un intento válido sin aprobarlo
+ok 15 - submit registra un intento válido sin aprobarlo
+  ---
+  duration_ms: 0.713842
+  type: 'test'
+  ...
+# Subtest: submit es idempotente por attemptId y no muta al repetir
+ok 16 - submit es idempotente por attemptId y no muta al repetir
+  ---
+  duration_ms: 0.703847
+  type: 'test'
+  ...
+# Subtest: attempt_conflict y stale_revision rechazan sin mutación
+    # Subtest: attemptId reutilizado con otro contenido
+    ok 1 - attemptId reutilizado con otro contenido
+      ---
+      duration_ms: 0.444978
+      type: 'test'
+      ...
+    # Subtest: baseRevision obsoleta
+    ok 2 - baseRevision obsoleta
+      ---
+      duration_ms: 1.93173
+      type: 'test'
+      ...
+    1..2
+ok 17 - attempt_conflict y stale_revision rechazan sin mutación
+  ---
+  duration_ms: 2.634064
+  type: 'test'
+  ...
+# Subtest: un intento inválido queda INVALID y conserva el último válido
+ok 18 - un intento inválido queda INVALID y conserva el último válido
+  ---
+  duration_ms: 0.876616
+  type: 'test'
+  ...
+# Subtest: aprobación y exportación exigen la revisión actual y son idempotentes
+ok 19 - aprobación y exportación exigen la revisión actual y son idempotentes
+  ---
+  duration_ms: 0.481974
+  type: 'test'
+  ...
+# Subtest: los renderizadores rechazan estados no aprobados o de otra revisión
+ok 20 - los renderizadores rechazan estados no aprobados o de otra revisión
+  ---
+  duration_ms: 0.861885
+  type: 'test'
+  ...
+# Subtest: los tres HTML son autocontenidos e incluyen impresión
+ok 21 - los tres HTML son autocontenidos e incluyen impresión
+  ---
+  duration_ms: 1.305991
+  type: 'test'
+  ...
+# Subtest: la ficha separa la clave y la clave coincide con el fixture
+ok 22 - la ficha separa la clave y la clave coincide con el fixture
+  ---
+  duration_ms: 0.431067
+  type: 'test'
+  ...
+# Subtest: el renderizador escapa texto manipulado y es determinista
+ok 23 - el renderizador escapa texto manipulado y es determinista
+  ---
+  duration_ms: 0.455203
+  type: 'test'
+  ...
+# Subtest: manifest exposes exactly the frozen P0 actions and inline schemas
+ok 24 - manifest exposes exactly the frozen P0 actions and inline schemas
+  ---
+  duration_ms: 9.834385
+  type: 'test'
+  ...
+# Subtest: adapter registers before ready and answers the action once
+ok 25 - adapter registers before ready and answers the action once
+  ---
+  duration_ms: 0.794172
+  type: 'test'
+  ...
+# Subtest: adapter responds only with frozen protocol error codes
+ok 26 - adapter responds only with frozen protocol error codes
+  ---
+  duration_ms: 0.600872
+  type: 'test'
+  ...
+# Subtest: duplicate in-flight callId does not run a handler twice
+ok 27 - duplicate in-flight callId does not run a handler twice
+  ---
+  duration_ms: 0.311628
+  type: 'test'
+  ...
+# Subtest: adapter saves blobs through the documented files API
+ok 28 - adapter saves blobs through the documented files API
+  ---
+  duration_ms: 0.242814
+  type: 'test'
+  ...
+# Subtest: storage uses only aulion.p0
+ok 29 - storage uses only aulion.p0
+  ---
+  duration_ms: 0.757517
+  type: 'test'
+  ...
+# Subtest: write queue serializes tasks within one storage instance
+ok 30 - write queue serializes tasks within one storage instance
+  ---
+  duration_ms: 0.367191
+  type: 'test'
+  ...
+# Subtest: storage confirms a durable write when set does not settle
+ok 31 - storage confirms a durable write when set does not settle
+  ---
+  duration_ms: 10.761185
+  type: 'test'
+  ...
+# Subtest: storage fails quickly when neither write nor confirmation settles
+ok 32 - storage fails quickly when neither write nor confirmation settles
+  ---
+  duration_ms: 20.843022
+  type: 'test'
+  ...
+# Subtest: agent builds an offer and only delegates to agent.offer
+ok 33 - agent builds an offer and only delegates to agent.offer
+  ---
+  duration_ms: 1.016546
+  type: 'test'
+  ...
+# Subtest: public wrappers expose the frozen signatures
+ok 34 - public wrappers expose the frozen signatures
+  ---
+  duration_ms: 0.293951
+  type: 'test'
+  ...
+# Subtest: production sources contain no browser persistence or network clients
+ok 35 - production sources contain no browser persistence or network clients
+  ---
+  duration_ms: 1.665971
+  type: 'test'
+  ...
+# Subtest: putFile delegates once to files.put and creates no MCP action
+ok 36 - putFile delegates once to files.put and creates no MCP action
+  ---
+  duration_ms: 2.588476
+  type: 'test'
+  ...
+# Subtest: buildOffer accepts one file ID and preserves image safety limits
+ok 37 - buildOffer accepts one file ID and preserves image safety limits
+  ---
+  duration_ms: 0.523385
+  type: 'test'
+  ...
+# Subtest: prepareAgentOffer forwards one image ID and never starts a task
+ok 38 - prepareAgentOffer forwards one image ID and never starts a task
+  ---
+  duration_ms: 1.121083
+  type: 'test'
+  ...
+# Subtest: offer limits and invalid file IDs are rejected before delegation
+ok 39 - offer limits and invalid file IDs are rejected before delegation
+  ---
+  duration_ms: 0.670496
+  type: 'test'
+  ...
+# Subtest: putFile rejects a missing SDK operation without side effects
+ok 40 - putFile rejects a missing SDK operation without side effects
+  ---
+  duration_ms: 0.280431
+  type: 'test'
+  ...
+# Subtest: crea una lesson_activity adaptada con identidad nueva
+ok 41 - crea una lesson_activity adaptada con identidad nueva
+  ---
+  duration_ms: 3.300445
+  type: 'test'
+  ...
+# Subtest: reparte minutos enteros positivos que suman exactamente 20
+ok 42 - reparte minutos enteros positivos que suman exactamente 20
+  ---
+  duration_ms: 0.597186
+  type: 'test'
+  ...
+# Subtest: conserva objetivo, referencia, preguntas y puntuación
+ok 43 - conserva objetivo, referencia, preguntas y puntuación
+  ---
+  duration_ms: 0.411798
+  type: 'test'
+  ...
+# Subtest: rechaza entradas inválidas y duraciones fuera de rango sin crear intento
+ok 44 - rechaza entradas inválidas y duraciones fuera de rango sin crear intento
+  ---
+  duration_ms: 0.595474
+  type: 'test'
+  ...
+# Subtest: rechaza una propuesta original que no puede producir datos válidos
+ok 45 - rechaza una propuesta original que no puede producir datos válidos
+  ---
+  duration_ms: 0.70633
+  type: 'test'
+  ...
+# Subtest: la adaptación valida y se puede enviar con submitProposal
+ok 46 - la adaptación valida y se puede enviar con submitProposal
+  ---
+  duration_ms: 1.678129
+  type: 'test'
+  ...
+1..46
+# tests 63
+# suites 0
+# pass 63
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 237.339505

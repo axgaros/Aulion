@@ -6,6 +6,24 @@
 **Presupuesto:** USD 10 total; USD 8 desarrollo; USD 2 reserva para contingencias y demo.  
 **Modelo:** todos los roles usan `deepseek-flash` / `high`; Pro solo con autorización expresa; Max no autorizado.
 
+## R5 — evolución dirigida
+
+**Checkpoint:** `2f3ce28`, publicado en `origin/main`.
+**Estado:** FASE A — reconciliación, contratos, skills y arquitectura.
+
+R5 conserva el catálogo U01–U45/I01–I14, Codex, Deska local, los cinco agentes y el presupuesto total USD 10 con reserva USD 2. No autoriza Pro, Max, Computer Use, Marketplace ni backend.
+
+| Fase | Objetivo | Estado |
+|---|---|---|
+| A | Estado, decisiones, auditoría, contratos, skills y responsabilidades | IN PROGRESS |
+| B | Estabilidad técnica, contexto dinámico y sistema visual | PENDING |
+| C | Perfil, materias, grupos, unidades, clases, actividades, materiales, revisiones y navegación | PENDING |
+| D | Motor tipado, generación estructurada y exportaciones | PENDING |
+| E | Doce familias educativas mediante motores compartidos | PENDING |
+| F | Integración, auditoría DS-04, optimización y M6/M7 | PENDING |
+
+La validación manual M5 queda reemplazada por automatización autorizada. Las pruebas reales exclusivas de Deska se registran como limitadas cuando no exista automatización oficial.
+
 ## Estado de milestones
 
 | ID | Estado | Gate y evidencia |
@@ -15,7 +33,7 @@
 | M2 | PASS | Contrato `aulion-p0` revisión 3, tres acciones, estados, límites, interfaces y D0 congelados; ver `audit/M2_CONTRACT.md`. |
 | M3 | PASS | Deska real: carga, tres acciones MCP, `VALIDATED`, aprobación humana y persistencia. Evidencia en `audit/M3_M4_MANUAL.md`. |
 | M4 | PASS | HTML 4/4 y 0/4, reinicio, ficha, clave, impresión y persistencia reales PASS. |
-| M5 | IN PROGRESS | Gate D0 y visión del spike habilitan ampliaciones dirigidas conforme al roadmap. |
+| M5 | PASS automatizado / R5 | Adaptación y visión conservadas; R5 sustituye la validación manual intermedia sin borrar evidencia previa. |
 | M6 | PENDING | DS-04 audita por hitos; regresión final obligatoria. |
 | M7 | PENDING | Freeze, video, README y verificación de subida. |
 
@@ -58,6 +76,16 @@
 | M5-UI | DS-03 | PASS automatizado | Controles reales, preview/consentimiento y responsive; prueba específica en Edge headless. |
 | M5-INTEGRATION | DS-00 | PASS automatizado | `app.js` conecta adaptación y visión; regresión total 62/62 y panel gate PASS. |
 | M5-MANUAL | Propietario + DS-00 | PENDING | Falta operación real de oferta/adaptación y visión en Deska 2.10.0. |
+| R5-A-ZIP | DS-00 | PASS | 11 documentos extraídos y leídos; copia de referencia en `docs/relevo_20h_reference/`. |
+| R5-A-DECISIONS | DS-00 | PASS | Decisiones R5, checkpoint, diseño base y skills por rol registrados. |
+| R5-A-AUDIT | DS-00 + DS-01 | IN PROGRESS | Auditoría de contexto, MCP, timeout, storage, aislamiento, exportaciones y visión. |
+| R5-B-CONTEXT | DS-00 | PENDING | Sustituir constantes D0 por estado docente y solicitud dinámicos. |
+| R5-B-TECH | DS-01 | PENDING | Persistencia, migración, concurrencia, idempotencia y revisiones. |
+| R5-B-VISUAL | DS-03 | PENDING | Sistema visual Notion/Linear adaptado a Community Panels. |
+| R5-C-DOMAIN | DS-00 | PENDING | Entidades y relaciones docentes con aislamiento. |
+| R5-D-ENGINE | DS-02 | PENDING | Registro tipado, validación, cálculo, feedback, reset e impresión. |
+| R5-E-COMPONENTS | DS-02 + DS-03 | PENDING | Doce familias reutilizables; solo completas se exponen. |
+| R5-F-QA | DS-04 | PENDING | Auditoría independiente del SHA final. |
 
 ## Contratos P0 congelados
 

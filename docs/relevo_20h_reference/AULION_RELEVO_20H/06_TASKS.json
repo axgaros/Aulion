@@ -1,0 +1,426 @@
+{
+  "version": "R5",
+  "status": "proposal",
+  "time_budget_elapsed_minutes": 1200,
+  "max_parallel_subagents": 3,
+  "budget_usd": {
+    "total": 10,
+    "development": 8,
+    "reserve": 2
+  },
+  "windows": {
+    "R5-M0": [
+      0,
+      120
+    ],
+    "R5-M1": [
+      120,
+      420
+    ],
+    "R5-M2": [
+      420,
+      660
+    ],
+    "R5-M3": [
+      660,
+      840
+    ],
+    "R5-M4": [
+      840,
+      960
+    ],
+    "R5-M5": [
+      960,
+      1200
+    ]
+  },
+  "tasks": [
+    {
+      "id": "R5-00",
+      "milestone": "R5-M0",
+      "owner": "DS-00",
+      "depends_on": [],
+      "file_scope": [
+        "PLAN.md",
+        "docs/relevo-r5/"
+      ],
+      "estimate_minutes": 20,
+      "acceptance": "HEAD real, git status, saldo, configuración comprobada; baseline etiquetado en PLAN; ejecutar node --test tests/unit/*.test.mjs.",
+      "fallback": "No editar si árbol no reconciliado; usar copia limpia autorizada.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-01",
+      "milestone": "R5-M0",
+      "owner": "DS-01",
+      "depends_on": [
+        "R5-00"
+      ],
+      "file_scope": [
+        "panel/js/deska-adapter.js",
+        "panel/js/storage.js",
+        "tests/unit/deska-adapter.test.mjs"
+      ],
+      "estimate_minutes": 45,
+      "acceptance": "Contrastar wire real con SDK, mapear errores, probar persistencia y ACK; conservar D0.",
+      "fallback": "Si host no confirma, detener ampliación y aislar problema; restaurar último gate estable.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-02",
+      "milestone": "R5-M0",
+      "owner": "DS-00 + propietario",
+      "depends_on": [
+        "R5-01"
+      ],
+      "file_scope": [
+        "panel/app.js",
+        "audit/R5_M0.md"
+      ],
+      "estimate_minutes": 40,
+      "acceptance": "D0 completo en Deska; tres acciones reales, error/reintento, lectura durable y persistencia; registrar evidencia manual.",
+      "fallback": "Si no hay acceso a Desktop, BLOCKED; no declarar integración nueva aprobada.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-10",
+      "milestone": "R5-M1",
+      "owner": "DS-00",
+      "depends_on": [
+        "R5-02"
+      ],
+      "file_scope": [
+        "contracts/R5_DELTA.md",
+        "PLAN.md"
+      ],
+      "estimate_minutes": 25,
+      "acceptance": "Congelar delta local, IDs, revisiones, límites y callbacks; sin cambio de wire P0 no aprobado.",
+      "fallback": "Reducir a una solicitud activa y D0 de solo lectura.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-11",
+      "milestone": "R5-M1",
+      "owner": "DS-02",
+      "depends_on": [
+        "R5-10"
+      ],
+      "file_scope": [
+        "panel/js/core.js",
+        "panel/knowledge/",
+        "knowledge/",
+        "tests/unit/core.test.mjs"
+      ],
+      "estimate_minutes": 65,
+      "acceptance": "Perfil/solicitud normalizados, referencia de decimales quinto p49 comprobada; parser de texto etiquetado, ambigüedad y validación; D0 sin regresión.",
+      "fallback": "Solo texto etiquetado; fuera de catálogo explícito.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-12",
+      "milestone": "R5-M1",
+      "owner": "DS-03",
+      "depends_on": [
+        "R5-10"
+      ],
+      "file_scope": [
+        "panel/index.html",
+        "panel/app.css",
+        "panel/js/ui.js",
+        "panel/icon.svg"
+      ],
+      "estimate_minutes": 90,
+      "acceptance": "Onboarding rápido/automático/detallado, ejemplo, contexto editable, navegación compacta y teclado.",
+      "fallback": "Una pantalla con secciones plegables; no retirar los tres modos.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-13",
+      "milestone": "R5-M1",
+      "owner": "DS-01",
+      "depends_on": [
+        "R5-10"
+      ],
+      "file_scope": [
+        "panel/js/storage.js",
+        "panel/js/agent.js",
+        "tests/unit/m5-agent.test.mjs"
+      ],
+      "estimate_minutes": 65,
+      "acceptance": "Snapshot v2/migración segura, oferta fiel al request, cancelar no cambia estado; límite y limpieza documentados.",
+      "fallback": "Una solicitud activa + original D0; no foto si no hay consentimiento/limpieza.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-14",
+      "milestone": "R5-M1",
+      "owner": "DS-00",
+      "depends_on": [
+        "R5-11",
+        "R5-12",
+        "R5-13"
+      ],
+      "file_scope": [
+        "panel/app.js",
+        "tests/unit/app.test.mjs",
+        "PLAN.md"
+      ],
+      "estimate_minutes": 80,
+      "acceptance": "Unir core/SDK/UI, dos temas distintos, cambiar tiempo/recursos, persistir y recuperar; nueva solicitud no acepta resultado anterior.",
+      "fallback": "Eliminar historial múltiple, mantener snapshot activo y original.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-15",
+      "milestone": "R5-M1",
+      "owner": "DS-04 + propietario",
+      "depends_on": [
+        "R5-14"
+      ],
+      "file_scope": [
+        "audit/R5_M1.md"
+      ],
+      "estimate_minutes": 45,
+      "acceptance": "E2E onboarding de tres modos, D0 y segundo tema con tarea real; errores de perfil claros.",
+      "fallback": "Corregir primero; congelar funcionalidades opcionales.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-20",
+      "milestone": "R5-M2",
+      "owner": "DS-02",
+      "depends_on": [
+        "R5-15"
+      ],
+      "file_scope": [
+        "skills/aulion/",
+        "panel/js/core.js",
+        "panel/js/export.js",
+        "tests/unit/core.test.mjs"
+      ],
+      "estimate_minutes": 75,
+      "acceptance": "Objetivo→evidencia→actividad, fuente rastreable, clave revisable, plan/ficha/HTML coherentes, HTML seguro y autónomo.",
+      "fallback": "Tres salidas existentes; plan dentro de clave docente; sin formatos nuevos.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-21",
+      "milestone": "R5-M2",
+      "owner": "DS-03",
+      "depends_on": [
+        "R5-15"
+      ],
+      "file_scope": [
+        "panel/js/ui.js",
+        "panel/app.css"
+      ],
+      "estimate_minutes": 60,
+      "acceptance": "Resultado jerarquizado, controles claros, fuente y límites visibles, checklist docente sin fricción, estados individuales de guardado.",
+      "fallback": "Una vista de resultado, detalles plegables; no nuevo editor.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-22",
+      "milestone": "R5-M2",
+      "owner": "DS-00",
+      "depends_on": [
+        "R5-20",
+        "R5-21"
+      ],
+      "file_scope": [
+        "panel/app.js",
+        "tests/unit/app.test.mjs",
+        "scripts/check-export-browser.mjs"
+      ],
+      "estimate_minutes": 65,
+      "acceptance": "Export ledger por revisión/tipo; cancelar/éxito parcial correcto; aprobación humana y nueva generación no heredan exportación.",
+      "fallback": "Mostrar cada guardado por separado; nunca declarar paquete completo antes de tres éxitos.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-23",
+      "milestone": "R5-M2",
+      "owner": "DS-04 + propietario",
+      "depends_on": [
+        "R5-22"
+      ],
+      "file_scope": [
+        "audit/R5_M2.md"
+      ],
+      "estimate_minutes": 55,
+      "acceptance": "Abrir HTML offline, probar acierto/error/reinicio, ficha sin clave, imprimir, coherencia de referencia y plan; segundo tema probado.",
+      "fallback": "Si falla, retener núcleo D0 y corregir; no abrir M4.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-30",
+      "milestone": "R5-M3",
+      "owner": "DS-02",
+      "depends_on": [
+        "R5-23"
+      ],
+      "file_scope": [
+        "panel/js/core.js",
+        "skills/aulion/",
+        "tests/unit/m5-core.test.mjs"
+      ],
+      "estimate_minutes": 50,
+      "acceptance": "Adaptación conserva original, nueva duración real y objetivos; observación colectiva genera solicitud de refuerzo no diagnóstica.",
+      "fallback": "Adaptación local revisable; nota cualitativa, sin métricas inventadas.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-31",
+      "milestone": "R5-M3",
+      "owner": "DS-03",
+      "depends_on": [
+        "R5-23"
+      ],
+      "file_scope": [
+        "panel/js/ui.js",
+        "panel/app.css"
+      ],
+      "estimate_minutes": 45,
+      "acceptance": "Retomar, adaptar y reforzar con texto colectivo, vista de cambios y restaurar original; no botones ficticios.",
+      "fallback": "Nota y nueva solicitud sin editor/diff sofisticado.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-32",
+      "milestone": "R5-M3",
+      "owner": "DS-00",
+      "depends_on": [
+        "R5-30",
+        "R5-31"
+      ],
+      "file_scope": [
+        "panel/app.js",
+        "tests/unit/app.test.mjs"
+      ],
+      "estimate_minutes": 45,
+      "acceptance": "Solicitud hija con contexto propio; probar que 21 min se rechaza en adaptación de 20; original intacto.",
+      "fallback": "Priorizar adaptación; refuerzo mediante solicitud textual con skill si probado.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-33",
+      "milestone": "R5-M3",
+      "owner": "DS-04 + propietario",
+      "depends_on": [
+        "R5-32"
+      ],
+      "file_scope": [
+        "audit/R5_M3.md"
+      ],
+      "estimate_minutes": 40,
+      "acceptance": "Adaptación y refuerzo reales, retorno a original, persistencia y regresión; registrar evidencia.",
+      "fallback": "Si refuerzo no termina, ocultar función y documentar alcance; conservar adaptación.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-40",
+      "milestone": "R5-M4",
+      "owner": "DS-02",
+      "depends_on": [
+        "R5-33"
+      ],
+      "file_scope": [
+        "panel/js/export.js",
+        "tests/unit/core.test.mjs"
+      ],
+      "estimate_minutes": 60,
+      "acceptance": "Laboratorio de fracciones tipado, matemáticas exactas y prueba de dominio; papel y teclado; sin scripts libres.",
+      "fallback": "Eliminar del lanzamiento; quiz existente suficiente.",
+      "required": false,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-41",
+      "milestone": "R5-M4",
+      "owner": "DS-01",
+      "depends_on": [
+        "R5-33"
+      ],
+      "file_scope": [
+        "panel/js/agent.js",
+        "panel/js/storage.js",
+        "tests/unit/m5-agent.test.mjs"
+      ],
+      "estimate_minutes": 45,
+      "acceptance": "Una foto sintética, consentimiento antes de put, remove y errores; no afirmar borrado en conversación/proveedor.",
+      "fallback": "Deshabilitar foto y quitar de demo.",
+      "required": false,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-42",
+      "milestone": "R5-M4",
+      "owner": "DS-00 + DS-04",
+      "depends_on": [
+        "R5-40",
+        "R5-41"
+      ],
+      "file_scope": [
+        "panel/app.js",
+        "audit/R5_M4.md"
+      ],
+      "estimate_minutes": 40,
+      "acceptance": "Solo integrar extensiones con evidencia; probar offline y/o foto real sintética; registrar SKIP si no se incluyen.",
+      "fallback": "No integrar diffs opcionales incompletos.",
+      "required": false,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-50",
+      "milestone": "R5-M5",
+      "owner": "DS-04",
+      "depends_on": [
+        "R5-33"
+      ],
+      "file_scope": [
+        "audit/R5_FINAL.md",
+        "tests/unit/"
+      ],
+      "estimate_minutes": 70,
+      "acceptance": "Regresión de todos los gates y pruebas de seguridad, responsive, usabilidad; estado PASS/FAIL/BLOCKED y evidencia; repetir si se integra R5-42.",
+      "fallback": "Release último gate estable, sin features opcionales.",
+      "required": true,
+      "state": "PENDING"
+    },
+    {
+      "id": "R5-51",
+      "milestone": "R5-M5",
+      "owner": "DS-00 + propietario",
+      "depends_on": [
+        "R5-50"
+      ],
+      "file_scope": [
+        "README.md",
+        "PLAN.md",
+        "audit/"
+      ],
+      "estimate_minutes": 100,
+      "acceptance": "Freeze, instalación limpia, grabación reproducible ≤2 min si reglas confirman, evidencia de acciones y salida, entregar antes de fecha oficial.",
+      "fallback": "Cortar extras; entregar estable y declarar limitaciones.",
+      "required": true,
+      "state": "PENDING"
+    }
+  ]
+}
