@@ -1,0 +1,28 @@
+# Credentials and private config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+auth.json
+*.local.json
+# Development and caches
+node_modules/
+__pycache__/
+.venv/
+coverage/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+Thumbs.db
+# Private inputs or temporary files; demo fixtures go in examples/ explicitly
+private/
+local-inputs/
+private-photos/
+.salidas-local/
+*.tmp
