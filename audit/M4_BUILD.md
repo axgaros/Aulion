@@ -35,6 +35,25 @@ exportBrowserGate: PASS
 
 La prueba abrio los archivos locales con navegador headless, selecciono respuestas correctas e incorrectas, pulso comprobar y reiniciar, verifica que la ficha no contiene clave y que la clave contiene cuatro respuestas. No hubo peticiones HTTP/HTTPS desde los documentos.
 
+## Prueba del panel compuesto
+
+Tambien se ejecuto `node scripts/check-panel-browser.mjs` con un servidor local y el SDK simulado del host. Resultado:
+
+```text
+mount: PASS
+listenerBeforeReady: PASS
+contextAction: PASS
+submitAction: PASS
+humanApprovalBoundary: PASS
+sdkFileSave: PASS
+responsive 360/600/900: 0 px de desbordamiento
+browserExceptions: 0
+externalRequests: 0
+panelBrowserGate: PASS
+```
+
+Esto valida DOM real, listener, tres acciones, aprobacion humana, guardado por SDK simulado y responsive. No sustituye la carga del paquete en Deska Desktop ni el dialogo de archivos real.
+
 ## Limite de gate
 
 La prueba con un usuario no tecnico, los estados visuales en Deska y la carga real del panel siguen pendientes de operacion manual. M4 no se marca PASS y M5 no se inicia hasta cumplir el gate de M3/M4.

@@ -48,6 +48,7 @@
 | M3-FIX | DS-00 | PASS | Hallazgos QA-M3-01 a QA-M3-04 y R01 corregidos; `tests/unit/*.test.mjs` 47/47. Runtime Desktop sigue manual. |
 | M3-QA-RECHECK | DS-04 | PASS | Segunda auditoría: Node gate PASS, Desktop BLOCKED; evidencia `audit/M3_QA_RECHECK.md`. |
 | M4-EXPORT | DS-02 + DS-00 | PASS | Edge headless: 4/4 correctas, 0/4 incorrectas, reinicio, ficha sin clave, clave y cero red. |
+| M4-PANEL | DS-00 | PASS | Panel compuesto en Edge headless: mount, acciones, aprobación, guardado SDK y responsive 360/600/900 PASS. |
 
 ## Contratos P0 congelados
 
