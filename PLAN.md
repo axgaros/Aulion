@@ -20,7 +20,7 @@ R5 conserva el catálogo U01–U45/I01–I14, Codex, Deska local, los cinco agen
 | C | Perfil, materias, grupos, unidades, clases, actividades, materiales, revisiones y navegación | PASS automatizado |
 | D | Motor tipado, generación estructurada y exportaciones | PASS automatizado |
 | E | Doce familias educativas mediante motores compartidos | PASS automatizado |
-| F | Integración, auditoría DS-04, optimización y M6/M7 | IN PROGRESS |
+| F | Integración, auditoría DS-04, optimización y M6/M7 | PASS automatizado; M7 limitado |
 
 La validación manual M5 queda reemplazada por automatización autorizada. Las pruebas reales exclusivas de Deska se registran como limitadas cuando no exista automatización oficial.
 
@@ -34,8 +34,8 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 | M3 | PASS | Deska real: carga, tres acciones MCP, `VALIDATED`, aprobación humana y persistencia. Evidencia en `audit/M3_M4_MANUAL.md`. |
 | M4 | PASS | HTML 4/4 y 0/4, reinicio, ficha, clave, impresión y persistencia reales PASS. |
 | M5 | PASS automatizado / R5 | Adaptación y visión conservadas; R5 sustituye la validación manual intermedia sin borrar evidencia previa. |
-| M6 | IN PROGRESS | R5 `a274487` listo para regresión independiente DS-04. |
-| M7 | PENDING | Freeze, video, README y verificación de subida. |
+| M6 | PASS automatizado | DS-04 reauditó correcciones; `audit/R5_QA_RECHECK.md`. Runtime R5 Deska limitado. |
+| M7 | IN PROGRESS | README y checkpoint reproducible listos; video/aceptación final dependen del propietario. |
 
 ## Roles
 
@@ -85,9 +85,12 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 | R5-C-DOMAIN | DS-00 | PASS | Entidades, relaciones, reutilización y navegación. |
 | R5-D-ENGINE | DS-02 | PASS | Registro tipado, generación estructurada, exportaciones y ledger. |
 | R5-E-COMPONENTS | DS-02 + DS-03 | PASS automatizado | Doce familias con renderer offline y pruebas. |
-| R5-F-QA | DS-04 | IN PROGRESS | Auditoría independiente de `a274487`. |
+| R5-F-QA | DS-04 | PASS automatizado | Seis bloqueos cerrados; 126/126, UI/filtros y 12/12 componentes PASS. |
 | R5-W04-W06 | DS-02 | PARTIAL | Práctica/refuerzo asistidos; rúbricas y diagnóstico automático aplazados. |
 | R5-QA-FIX | DS-00 | PASS | Hallazgos de aislamiento, referencia, idempotencia, vínculos, filtros y W04 corregidos; QA R5 7/7 y UI browser sin fallos. |
+| R5-M6 | DS-04 | PASS automatizado | Auditoría del SHA corregido; runtime Deska real limitado, no simulado. |
+| R5-M7-README | DS-00 | PASS | `README.md` con instalación, pruebas, privacidad y límites. |
+| R5-M7-FREEZE | DS-00 | IN PROGRESS | Verificación desde copia limpia y subida del checkpoint; sin tag final. |
 
 ## Contratos P0 congelados
 
@@ -130,3 +133,5 @@ Prueba manual pendiente de M3: en Deska Desktop 2.10.0, cargar `C:\Users\axelg\D
 | 2026-12-11 | M3/M4 PASS manual. | Deska 2.10.0: carga, acciones MCP, validación, aprobación, tres exportaciones, interacción y persistencia; ver `audit/M3_M4_MANUAL.md`. |
 | 2026-12-11 | Timeout de escritura corregido. | `storage.set` no resuelto se confirma mediante lectura de `aulion.p0`; regresión total 49/49. |
 | 2026-12-11 | M5 BUILD. | Adaptación y visión integradas sin MCP nuevos; 62/62 pruebas y panel headless PASS; gate manual pendiente. |
+| 2026-12-11 | R5 A-E. | Contexto dinámico, workspace, motor tipado, 12 componentes, export ledger, README y auditoría; 126/126 pruebas. |
+| 2026-12-11 | M6 PASS automatizado. | DS-04 cerró seis bloqueos y habilitó M6 con límites explícitos. |
