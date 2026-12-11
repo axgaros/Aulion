@@ -15,6 +15,8 @@ const fakeSdk = `(() => {
   const listeners = new Map();
   const responses = [];
   const saved = [];
+  const offers = [];
+  const uploads = [];
   let stored = null;
   const failures = [];
 
@@ -34,7 +36,8 @@ const fakeSdk = `(() => {
       async respond(callId, payload) {
         responses.push({ callId, payload });
       },
-      async offer() {
+      async offer(offer) {
+        offers.push(offer);
         return true;
       },
     },
@@ -42,6 +45,10 @@ const fakeSdk = `(() => {
       async save(blob, name) {
         saved.push({ name, text: await blob.text() });
         return true;
+      },
+      async put(file) {
+        uploads.push({ name: file.name, size: file.size, type: file.type });
+        return "file-image-test-1";
       },
     },
     storage: {
@@ -62,6 +69,8 @@ const fakeSdk = `(() => {
     return responses.find((item) => item.callId === callId) || null;
   };
   window.__saved = saved;
+  window.__offers = offers;
+  window.__uploads = uploads;
   window.__failures = failures;
 })();`;
 
@@ -285,6 +294,53 @@ try {
   assert(saved.hasActivity, "saved HTML is not the activity");
   assert(saved.exportedBadge.includes("Exportación confirmada"), "state did not become EXPORTED");
 
+  await evaluate(`(() => {
+    document.querySelector('[data-extension-action="adaptation"]').click();
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const adaptation = await evaluate(`({
+    offers: window.__offers.length,
+    text: window.__offers[0]?.text ?? "",
+    files: window.__offers[0]?.files ?? [],
+  })`);
+  assert(adaptation.offers >= 1, "adaptation did not prepare an offer");
+  assert(adaptation.text.includes("adaptada a 20 min"), "adaptation offer is not 20 minutes");
+  assert(adaptation.files.length === 0, "adaptation unexpectedly attached a file");
+
+  await evaluate(`(() => {
+    const input = document.getElementById("aulion-image-input");
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array([1,2,3])], "fractions.png", { type: "image/png" }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  await evaluate(`(() => {
+    const consent = document.getElementById("aulion-image-consent");
+    consent.checked = true;
+    consent.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await evaluate(`(() => {
+    document.querySelector('[data-extension-action="offerImage"]').click();
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const vision = await evaluate(`({
+    uploads: window.__uploads,
+    offers: window.__offers.length,
+    imageFiles: window.__offers.at(-1)?.files ?? [],
+    text: window.__offers.at(-1)?.text ?? "",
+  })`);
+  assert(vision.uploads.length === 1, "selected image was not put into Deska files");
+  assert(vision.uploads[0].type === "image/png", "image MIME was not preserved");
+  assert(vision.offers >= 2, "image offer was not prepared");
+  assert(vision.imageFiles.includes("file-image-test-1"), "image offer is missing the file ID");
+  assert(vision.text.includes("ilegible"), "image offer lacks uncertainty instruction");
+
   const responsive = [];
   for (const width of [360, 600, 900]) {
     await send("Emulation.setDeviceMetricsOverride", {
@@ -317,6 +373,8 @@ try {
     submitAction: "PASS",
     humanApprovalBoundary: "PASS",
     sdkFileSave: "PASS",
+    adaptationOffer: "PASS",
+    visionUploadAndOffer: "PASS",
     responsive: responsive,
     browserExceptions: exceptions.length,
     externalRequests: externalRequests.length,

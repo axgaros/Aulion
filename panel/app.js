@@ -1,11 +1,13 @@
 import {
   createInitialState,
+  createAdaptedProposal,
   approveProposal,
   submitProposal,
   transitionToExported,
 } from "./js/core.js";
 import { createDeskaAdapter } from "./js/deska-adapter.js";
 import { createStorageApi } from "./js/storage.js";
+import { prepareAgentOffer } from "./js/agent.js";
 import { mount } from "./js/ui.js";
 import {
   renderActivityHtml,
@@ -306,7 +308,101 @@ export async function createAulionApp(deska, root, options = {}) {
     onSaveHtml: () => executeSave(renderActivityHtml, "actividad"),
     onSaveWorksheet: () => executeSave(renderPrintableSheet, "ficha"),
     onSaveAnswerKey: () => executeSave(renderAnswerKey, "clave"),
+    async onOfferAdaptation() {
+      await ensureState();
+
+      if (!isRecord(state.proposal) || !["VALIDATED", "APPROVED", "EXPORTED"].includes(state.state)) {
+        return { ok: false, message: "La revisión actual todavía no puede adaptarse." };
+      }
+
+      const adapted = createAdaptedProposal(state.proposal, {
+        attemptId: `adapt-${state.revision}-${Date.now()}`,
+        baseRevision: state.revision,
+        durationMinutes: 20,
+      });
+
+      if (!adapted.ok) {
+        return { ok: false, message: adapted.message };
+      }
+
+      try {
+        await prepareAgentOffer(
+          state.context,
+          [
+            "Prepara una adaptación D0 de 20 minutos a partir del material validado.",
+            "No modifiques el original y no apruebes ni exportes.",
+            "Usa el siguiente objeto como base, con baseRevision vigente y un attemptId nuevo.",
+            JSON.stringify(adapted.proposal),
+          ].join("\n"),
+          undefined,
+          deska,
+        );
+        return {
+          ok: true,
+          offered: true,
+          message: "Oferta de adaptación preparada. Pulsa Send to task/Enviar a tarea en Deska.",
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          message: `No se pudo preparar la adaptación: ${error.message}`,
+        };
+      }
+    },
+    async onSelectImage(file) {
+      if (!(file instanceof Blob)) {
+        return { ok: false, message: "La imagen seleccionada no es válida." };
+      }
+
+      try {
+        return await adapter.putFile(file);
+      } catch (error) {
+        return {
+          ok: false,
+          message: `No se pudo guardar la imagen en el panel: ${error.message}`,
+        };
+      }
+    },
+    onRemoveImage: async () => ({ ok: true }),
+    async onOfferImage({ file, fileId, consent }) {
+      await ensureState();
+
+      if (!consent) {
+        return { ok: false, message: "Falta el consentimiento para ofrecer la imagen." };
+      }
+
+      try {
+        const savedFileId = fileId || (await adapter.putFile(file));
+        await prepareAgentOffer(
+          state.context,
+          [
+            "Revisa provisionalmente la fotografía adjunta con fines docentes.",
+            "Transcribe solo lo legible, marca expresamente lo incierto o ilegible y no inventes contenido.",
+            "No asignes notas oficiales, no apruebes y no exportes.",
+            "Devuelve una propuesta estructurada para submit_activity y después consulta get_activity_status.",
+          ].join("\n"),
+          { files: [savedFileId] },
+          deska,
+        );
+        return {
+          ok: true,
+          offered: true,
+          message: "Oferta visual preparada. Pulsa Send to task/Enviar a tarea en Deska.",
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          message: `No se pudo preparar la oferta visual: ${error.message}`,
+        };
+      }
+    },
   };
+
+  if (typeof deska.files?.put !== "function") {
+    delete ports.onSelectImage;
+    delete ports.onRemoveImage;
+    delete ports.onOfferImage;
+  }
 
   const mountView = typeof options.mount === "function" ? options.mount : mount;
   mounted = mountView(root, ports);

@@ -52,6 +52,12 @@
 | M3-MANUAL | Propietario + DS-00 | PASS | Tres acciones MCP reales, `VALIDATED`, aprobación humana y persistencia en Deska 2.10.0. |
 | M4-MANUAL | Propietario + DS-00 | PASS | HTML, ficha, clave, impresión y reapertura reales; exportaciones coincidentes por SHA-256. |
 | DSK-TIMEOUT-FIX | DS-01 + DS-00 | PASS | Escritura durable confirmada por lectura de vuelta; 49/49 pruebas Node. |
+| M5-CONTRACT | DS-00 | PASS | Extensiones compatibles sin MCP nuevos; `contracts/M5_EXTENSIONS.md`. |
+| M5-CORE | DS-02 | PASS | Adaptación 20 min con original intacto y 6 pruebas propias. |
+| M5-AGENT | DS-01 | PASS | `files.put` y oferta de una imagen, sin inicio automático; 5 pruebas propias. |
+| M5-UI | DS-03 | PASS automatizado | Controles reales, preview/consentimiento y responsive; prueba específica en Edge headless. |
+| M5-INTEGRATION | DS-00 | PASS automatizado | `app.js` conecta adaptación y visión; regresión total 62/62 y panel gate PASS. |
+| M5-MANUAL | Propietario + DS-00 | PENDING | Falta operación real de oferta/adaptación y visión en Deska 2.10.0. |
 
 ## Contratos P0 congelados
 
@@ -93,3 +99,4 @@ Prueba manual pendiente de M3: en Deska Desktop 2.10.0, cargar `C:\Users\axelg\D
 | 2026-12-11 | M4 BUILD. | Prueba real de exportación offline en Edge headless PASS; evidencia en `audit/M4_BUILD.md`. |
 | 2026-12-11 | M3/M4 PASS manual. | Deska 2.10.0: carga, acciones MCP, validación, aprobación, tres exportaciones, interacción y persistencia; ver `audit/M3_M4_MANUAL.md`. |
 | 2026-12-11 | Timeout de escritura corregido. | `storage.set` no resuelto se confirma mediante lectura de `aulion.p0`; regresión total 49/49. |
+| 2026-12-11 | M5 BUILD. | Adaptación y visión integradas sin MCP nuevos; 62/62 pruebas y panel headless PASS; gate manual pendiente. |

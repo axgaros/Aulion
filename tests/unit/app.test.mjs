@@ -22,6 +22,8 @@ function createFakeDeska(initialStored = null) {
   let listener = null;
   const responses = [];
   const saves = [];
+  const offers = [];
+  const uploadedFiles = [];
   const recovery = [];
 
   const client = {
@@ -41,7 +43,8 @@ function createFakeDeska(initialStored = null) {
       async respond(callId, payload) {
         responses.push({ callId, payload });
       },
-      async offer() {
+      async offer(offer) {
+        offers.push(offer);
         return true;
       },
     },
@@ -53,6 +56,10 @@ function createFakeDeska(initialStored = null) {
       async save(blob, name) {
         saves.push({ blob, name });
         return true;
+      },
+      async put(file) {
+        uploadedFiles.push(file);
+        return "file-image-1";
       },
     },
     storage: {
@@ -74,6 +81,8 @@ function createFakeDeska(initialStored = null) {
   return {
     client,
     saves,
+    offers,
+    uploadedFiles,
     responses,
     getStored: () => (stored === null ? null : clone(stored)),
     getRecovery: () => clone(recovery),
@@ -279,6 +288,55 @@ test("an invalid attempt displays the last valid proposal revision separately", 
   assert.equal(current.revision, "r2");
   assert.equal(current.proposalRevision, "r1");
   assert.equal(current.proposal.title, proposal.title);
+
+  app.destroy();
+});
+
+test("M5 adaptation prepares an offer without mutating or submitting", async () => {
+  const fake = createFakeDeska();
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, {
+    mount: view.mount,
+  });
+
+  await fake.call("submit-valid", "submit_activity", clone(proposal));
+  const before = view.getPorts().getState();
+  const result = await view.getPorts().onOfferAdaptation(before);
+
+  assert.equal(result.ok, true);
+  assert.equal(fake.offers.length, 1);
+  assert.match(fake.offers[0].text, /adaptada a 20 min/);
+  assert.match(fake.offers[0].text, /"baseRevision":"r1"/);
+  assert.deepEqual(fake.offers[0].files, []);
+  assert.equal(view.getPorts().getState().revision, "r1");
+  assert.equal(view.getPorts().getState().proposal.title, proposal.title);
+
+  app.destroy();
+});
+
+test("M5 vision uploads one image and offers it without starting a task", async () => {
+  const fake = createFakeDeska();
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, {
+    mount: view.mount,
+  });
+  const file = new File([new Uint8Array([1, 2, 3])], "fractions.png", {
+    type: "image/png",
+  });
+
+  const fileId = await view.getPorts().onSelectImage(file, view.getPorts().getState());
+  assert.equal(fileId, "file-image-1");
+  assert.equal(fake.uploadedFiles.length, 1);
+
+  const result = await view.getPorts().onOfferImage({
+    file,
+    fileId,
+    consent: true,
+    snapshot: view.getPorts().getState(),
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(fake.offers[0].files, ["file-image-1"]);
+  assert.match(fake.offers[0].text, /ilegible/);
 
   app.destroy();
 });
