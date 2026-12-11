@@ -16,6 +16,10 @@ const ACTION_LABELS = Object.freeze({
   saveHtml: "Guardar HTML",
   saveWorksheet: "Guardar ficha",
   saveAnswerKey: "Guardar clave",
+  adaptation: "Preparar adaptación",
+  selectImage: "Validar imagen",
+  removeImage: "Retirar imagen",
+  offerImage: "Preparar oferta visual",
 });
 
 const ACTION_PORTS = Object.freeze({
@@ -28,6 +32,9 @@ const ACTION_PORTS = Object.freeze({
 
 const REVIEW_STATES = new Set(["PROPOSED", "VALIDATED", "INVALID", "ERROR", "CANCELLED"]);
 const EXPORT_STATES = new Set(["APPROVED", "EXPORTED"]);
+const ADAPTATION_STATES = new Set(["PROPOSED", "VALIDATED", "APPROVED", "EXPORTED"]);
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_DIAGNOSTICS = 20;
 
 export const UI_STATIC_IDS = Object.freeze([
@@ -37,6 +44,7 @@ export const UI_STATIC_IDS = Object.freeze([
   "aulion-context",
   "aulion-request",
   "aulion-proposal",
+  "aulion-extensions",
   "aulion-validation",
   "aulion-errors",
   "aulion-actions",
@@ -50,6 +58,10 @@ export const UI_PORT_NAMES = Object.freeze([
   "onSaveHtml",
   "onSaveWorksheet",
   "onSaveAnswerKey",
+  "onOfferAdaptation",
+  "onSelectImage",
+  "onRemoveImage",
+  "onOfferImage",
 ]);
 
 function isRecord(value) {
@@ -359,6 +371,31 @@ function makeSection(documentRef, id, title, className = "panel-card") {
 
 function appendEmpty(documentRef, parent, text) {
   parent.append(makeElement(documentRef, "p", "empty-copy", text));
+}
+
+function formatFileSize(bytes) {
+  const size = Number(bytes);
+  if (!Number.isFinite(size) || size < 0) {
+    return "";
+  }
+
+  if (size < 1024 * 1024) {
+    return `${Math.max(1, Math.round(size / 1024))} KB`;
+  }
+
+  return `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+function getImageFileId(result) {
+  if (typeof result === "string") {
+    return asText(result, 200);
+  }
+
+  if (!isRecord(result)) {
+    return "";
+  }
+
+  return firstText(result.fileId, result.id, result.file?.id);
 }
 
 function appendDefinition(documentRef, list, label, value) {
@@ -793,6 +830,242 @@ function buildErrorsSection(documentRef, view) {
   return section;
 }
 
+function buildAdaptationBlock(documentRef, view, options) {
+  const block = makeElement(documentRef, "div", "extension-block");
+  block.append(
+    makeHeading(documentRef, 3, "Adaptación a 20 minutos"),
+    makeElement(
+      documentRef,
+      "p",
+      "extension-copy",
+      "Conserva el objetivo, la referencia y las preguntas de la propuesta actual.",
+    ),
+    makeElement(
+      documentRef,
+      "p",
+      "extension-note",
+      "Solo prepara una oferta. No inicia la tarea: Deska pedirá confirmar Enviar a tarea.",
+    ),
+  );
+
+  const actions = makeElement(documentRef, "div", "extension-actions");
+  const button = makeElement(
+    documentRef,
+    "button",
+    "",
+    options.pendingAction === "adaptation"
+      ? "Preparando oferta de adaptación..."
+      : "Preparar adaptación a 20 min",
+  );
+  button.type = "button";
+  button.dataset.extensionAction = "adaptation";
+  button.disabled = Boolean(options.pendingAction || view.busy);
+  button.addEventListener("click", () => {
+    void options.onExtensionAction("adaptation");
+  });
+  actions.append(button);
+  block.append(actions);
+
+  return block;
+}
+
+function buildImageBlock(documentRef, view, options) {
+  const block = makeElement(documentRef, "div", "extension-block");
+  block.append(
+    makeHeading(documentRef, 3, "Imagen de trabajo"),
+    makeElement(
+      documentRef,
+      "p",
+      "extension-copy",
+      "PNG, JPEG o WebP, una imagen y hasta 10 MB. La vista previa es local; Aulion no analiza la imagen aquí.",
+    ),
+    makeElement(
+      documentRef,
+      "p",
+      "extension-note",
+      "No incluyas nombres, notas oficiales ni personas identificables. La tarea debe transcribir, marcar lo ilegible y no inventar contenido.",
+    ),
+  );
+
+  const form = makeElement(documentRef, "div", "extension-form");
+  const selection = options.imageSelection;
+  const controlsDisabled = Boolean(options.pendingAction || view.busy);
+  const helpId = "aulion-image-help";
+  const errorId = "aulion-image-error";
+
+  if (!selection) {
+    const field = makeElement(documentRef, "div", "control-field");
+    const label = makeElement(documentRef, "label", "control-label", "Seleccionar imagen");
+    label.htmlFor = "aulion-image-input";
+    const input = makeElement(documentRef, "input", "file-input");
+    input.id = "aulion-image-input";
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
+    input.disabled = controlsDisabled;
+    input.setAttribute("aria-describedby", helpId);
+    if (options.imageError) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", `${helpId} ${errorId}`);
+    }
+    input.addEventListener("change", () => {
+      const file = input.files?.[0] ?? null;
+      void options.onImageFile(file);
+    });
+    const help = makeElement(
+      documentRef,
+      "p",
+      "helper-copy",
+      "Se aceptan image/png, image/jpeg e image/webp de hasta 10 MB.",
+    );
+    field.append(label, input, help);
+    form.append(field);
+  } else {
+    const selected = makeElement(documentRef, "div", "image-selection");
+    const frame = makeElement(documentRef, "div", "image-preview-frame");
+    const preview = makeElement(documentRef, "img", "image-preview");
+    preview.src = selection.previewUrl;
+    preview.alt = `Vista previa local de ${selection.name}`;
+    frame.append(preview);
+
+    const fileMeta = makeElement(documentRef, "div", "file-meta");
+    fileMeta.append(
+      makeElement(documentRef, "span", "", selection.name),
+      makeElement(documentRef, "span", "", selection.type),
+      makeElement(documentRef, "span", "", formatFileSize(selection.size)),
+    );
+    selected.append(frame, fileMeta);
+    form.append(selected);
+
+    const removeActions = makeElement(documentRef, "div", "extension-actions");
+    const removeButton = makeElement(
+      documentRef,
+      "button",
+      "",
+      options.pendingAction === "removeImage" ? "Retirando imagen..." : "Retirar imagen",
+    );
+    removeButton.type = "button";
+    removeButton.dataset.extensionAction = "removeImage";
+    removeButton.disabled = controlsDisabled;
+    removeButton.addEventListener("click", () => {
+      void options.onRemoveImage();
+    });
+    removeActions.append(removeButton);
+    form.append(removeActions);
+
+    const consentRow = makeElement(documentRef, "div", "consent-row");
+    const consent = makeElement(documentRef, "input");
+    consent.id = "aulion-image-consent";
+    consent.type = "checkbox";
+    consent.checked = options.imageConsent;
+    consent.disabled = controlsDisabled;
+    consent.setAttribute("aria-describedby", "aulion-image-consent-help");
+    consent.addEventListener("change", () => {
+      options.onImageConsent(Boolean(consent.checked));
+    });
+    const consentLabel = makeElement(
+      documentRef,
+      "label",
+      "",
+      "Confirmo que acepto ofrecer esta imagen a la tarea elegida y que no contiene nombres, notas oficiales ni personas identificables.",
+    );
+    consentLabel.htmlFor = consent.id;
+    consentRow.append(consent, consentLabel);
+    form.append(consentRow);
+
+    form.append(makeElement(
+      documentRef,
+      "p",
+      "extension-note",
+      "La oferta explicará a la tarea que debe transcribir, marcar lo ilegible y no inventar contenido.",
+    ));
+
+    const offerActions = makeElement(documentRef, "div", "extension-actions");
+    const offerButton = makeElement(
+      documentRef,
+      "button",
+      "",
+      options.pendingAction === "offerImage"
+        ? "Preparando oferta visual..."
+        : "Preparar oferta visual",
+    );
+    offerButton.type = "button";
+    offerButton.dataset.extensionAction = "offerImage";
+    offerButton.disabled = Boolean(
+      !options.imageConsent
+      || options.imageError
+      || options.pendingAction
+      || view.busy,
+    );
+    offerButton.setAttribute("aria-describedby", "aulion-image-consent-help");
+    offerButton.addEventListener("click", () => {
+      void options.onOfferImage();
+    });
+    offerActions.append(offerButton);
+    form.append(offerActions);
+  }
+
+  if (!selection) {
+    form.querySelector("input")?.setAttribute("aria-describedby", options.imageError
+      ? `${helpId} ${errorId}`
+      : helpId);
+  }
+  const help = makeElement(
+    documentRef,
+    "p",
+    "visually-hidden",
+    "La imagen se valida por tipo MIME y tamaño antes de preparar la oferta.",
+  );
+  help.id = helpId;
+  form.append(help);
+
+  if (selection) {
+    const consentHelp = makeElement(
+      documentRef,
+      "p",
+      "visually-hidden",
+      "La oferta visual solo puede prepararse después de marcar este consentimiento.",
+    );
+    consentHelp.id = "aulion-image-consent-help";
+    form.append(consentHelp);
+  }
+
+  if (options.imageError) {
+    const error = makeElement(documentRef, "p", "control-error", options.imageError);
+    error.id = errorId;
+    error.setAttribute("role", "alert");
+    form.append(error);
+  }
+
+  block.append(form);
+  return block;
+}
+
+function buildExtensionsSection(documentRef, view, ports, options) {
+  const adaptationAvailable =
+    hasProposal(view)
+    && ADAPTATION_STATES.has(view.state)
+    && typeof ports.onOfferAdaptation === "function";
+  const imageAvailable = typeof ports.onOfferImage === "function";
+
+  if (!adaptationAvailable && !imageAvailable) {
+    return null;
+  }
+
+  const section = makeSection(documentRef, "aulion-extensions", "Ampliaciones");
+  section.setAttribute("aria-busy", options.pendingAction ? "true" : "false");
+  const grid = makeElement(documentRef, "div", "extension-grid");
+
+  if (adaptationAvailable) {
+    grid.append(buildAdaptationBlock(documentRef, view, options));
+  }
+  if (imageAvailable) {
+    grid.append(buildImageBlock(documentRef, view, options));
+  }
+
+  section.append(grid);
+  return section;
+}
+
 function buildActionButton(documentRef, action, capabilities, pendingAction, onAction) {
   if (!capabilities[action]) {
     return null;
@@ -937,8 +1210,12 @@ function buildShell(documentRef, view, ports, options) {
     buildContextSection(documentRef, view),
     buildRequestSection(documentRef, view),
   );
+  secondary.append(buildProposalSection(documentRef, view));
+  const extensions = buildExtensionsSection(documentRef, view, ports, options);
+  if (extensions) {
+    secondary.append(extensions);
+  }
   secondary.append(
-    buildProposalSection(documentRef, view),
     buildValidationSection(documentRef, view),
     buildErrorsSection(documentRef, view),
   );
@@ -994,6 +1271,13 @@ function resultNotice(action, result) {
  * cleanup function (or an object with `unsubscribe`). Each action callback is
  * invoked only for its permitted real state and may return `{ok, message,
  * cancelled, saved}`. The UI never mutates the snapshot after an action.
+ *
+ * Optional M5 ports:
+ * - `onOfferAdaptation(snapshot)` prepares an offer for a 20-minute variant.
+ * - `onSelectImage(file, snapshot)` registers a validated local selection.
+ * - `onRemoveImage(file, snapshot)` removes that optional registration.
+ * - `onOfferImage({file, fileId?, consent, snapshot})` prepares the visual
+ *   offer. The image controls are not rendered without this callback.
  */
 export function mount(root, ports = {}) {
   if (!root || typeof root.replaceChildren !== "function") {
@@ -1011,8 +1295,20 @@ export function mount(root, ports = {}) {
   let loading = false;
   let readVersion = 0;
   let unsubscribe = null;
+  let imageSelection = null;
+  let imageConsent = false;
+  let imageError = "";
+  const urlApi = documentRef.defaultView?.URL ?? globalThis.URL;
 
   const getView = () => normalizeSnapshot(current);
+
+  const releaseImageSelection = () => {
+    if (imageSelection?.previewUrl && typeof urlApi?.revokeObjectURL === "function") {
+      urlApi.revokeObjectURL(imageSelection.previewUrl);
+    }
+    imageSelection = null;
+    imageConsent = false;
+  };
 
   const render = () => {
     if (destroyed) {
@@ -1020,7 +1316,11 @@ export function mount(root, ports = {}) {
     }
 
     const view = getView();
-    const activeAction = documentRef.activeElement?.closest?.("[data-action]")?.dataset.action;
+    const activeControl = documentRef.activeElement?.closest?.(
+      "[data-action], [data-extension-action]",
+    );
+    const activeAction = activeControl?.dataset.action ?? "";
+    const activeExtensionAction = activeControl?.dataset.extensionAction ?? "";
     const sourceAvailable = typeof ports.getState === "function";
     const messageOverride = actionError || stateReadError || actionNotice?.message || "";
     const options = {
@@ -1030,6 +1330,14 @@ export function mount(root, ports = {}) {
       stateReadError,
       sourceAvailable,
       onAction: runAction,
+      imageSelection,
+      imageConsent,
+      imageError,
+      onExtensionAction: runExtensionAction,
+      onImageFile: selectImageFile,
+      onImageConsent: updateImageConsent,
+      onRemoveImage: removeImageFile,
+      onOfferImage: offerImage,
     };
     const shell = buildShell(documentRef, view, ports, options);
 
@@ -1042,11 +1350,17 @@ export function mount(root, ports = {}) {
     root.replaceChildren(shell);
     root.setAttribute("aria-busy", view.busy || loading || pendingAction ? "true" : "false");
 
-    if (activeAction && !pendingAction) {
-      const buttons = shell.querySelectorAll("[data-action]");
-      for (const button of buttons) {
-        if (button.dataset.action === activeAction) {
-          button.focus({ preventScroll: true });
+    if ((activeAction || activeExtensionAction) && !pendingAction) {
+      const controls = shell.querySelectorAll("[data-action], [data-extension-action]");
+      for (const control of controls) {
+        if (
+          (activeAction && control.dataset.action === activeAction)
+          || (
+            activeExtensionAction
+            && control.dataset.extensionAction === activeExtensionAction
+          )
+        ) {
+          control.focus({ preventScroll: true });
           break;
         }
       }
@@ -1136,6 +1450,205 @@ export function mount(root, ports = {}) {
     }
   };
 
+  const runExtensionAction = async (action) => {
+    if (destroyed || pendingAction) {
+      return;
+    }
+
+    const view = getView();
+    const allowed =
+      action === "adaptation"
+      && hasProposal(view)
+      && ADAPTATION_STATES.has(view.state)
+      && typeof ports.onOfferAdaptation === "function";
+    if (!allowed) {
+      actionError = "El estado real ya no permite preparar esta adaptación.";
+      render();
+      return;
+    }
+
+    pendingAction = action;
+    actionError = "";
+    actionNotice = null;
+    render();
+
+    try {
+      const result = await ports.onOfferAdaptation(current);
+      actionNotice = resultNotice(action, result);
+    } catch (error) {
+      actionError = `${ACTION_LABELS[action]} falló: ${readableError(error)}`;
+    } finally {
+      pendingAction = "";
+      refresh();
+    }
+  };
+
+  const selectImageFile = async (file) => {
+    if (destroyed || pendingAction) {
+      return;
+    }
+
+    imageError = "";
+    if (!file) {
+      render();
+      return;
+    }
+
+    const type = asText(file.type, 80).toLowerCase();
+    const size = Number(file.size);
+    if (!IMAGE_TYPES.has(type)) {
+      imageError = "La imagen debe ser PNG, JPEG o WebP.";
+      render();
+      return;
+    }
+    if (!Number.isFinite(size) || size <= 0 || size > MAX_IMAGE_BYTES) {
+      imageError = "La imagen debe pesar más de 0 bytes y como máximo 10 MB.";
+      render();
+      return;
+    }
+
+    const previewUrl = typeof urlApi?.createObjectURL === "function"
+      ? urlApi.createObjectURL(file)
+      : "";
+    if (!previewUrl) {
+      imageError = "No se pudo crear la vista previa local de la imagen.";
+      render();
+      return;
+    }
+
+    releaseImageSelection();
+    imageSelection = {
+      file,
+      name: firstText(file.name, "imagen"),
+      type,
+      size,
+      previewUrl,
+      fileId: "",
+    };
+    imageConsent = false;
+    render();
+
+    if (typeof ports.onSelectImage !== "function") {
+      return;
+    }
+
+    pendingAction = "selectImage";
+    render();
+    try {
+      const result = await ports.onSelectImage(file, current);
+      if (result === false || (isRecord(result) && result.ok === false)) {
+        imageError = firstText(result?.message, result?.error)
+          || "No se pudo validar o registrar la imagen seleccionada.";
+      } else if (imageSelection) {
+        imageSelection.fileId = getImageFileId(result);
+      }
+    } catch (error) {
+      imageError = `No se pudo validar la imagen: ${readableError(error)}`;
+    } finally {
+      pendingAction = "";
+      render();
+    }
+  };
+
+  const updateImageConsent = (checked) => {
+    imageConsent = Boolean(checked);
+    const button = root.querySelector('[data-extension-action="offerImage"]');
+    if (!button || destroyed) {
+      return;
+    }
+
+    const view = getView();
+    button.disabled = Boolean(
+      !imageConsent
+      || imageError
+      || pendingAction
+      || view.busy,
+    );
+  };
+
+  const removeImageFile = async () => {
+    if (destroyed || pendingAction || !imageSelection) {
+      return;
+    }
+
+    if (typeof ports.onRemoveImage !== "function") {
+      releaseImageSelection();
+      imageError = "";
+      render();
+      return;
+    }
+
+    pendingAction = "removeImage";
+    imageError = "";
+    render();
+    try {
+      const result = await ports.onRemoveImage(imageSelection.file, current);
+      if (result === false || (isRecord(result) && result.ok === false)) {
+        imageError = firstText(result?.message, result?.error)
+          || "No se pudo retirar la imagen.";
+      } else {
+        releaseImageSelection();
+      }
+    } catch (error) {
+      imageError = `No se pudo retirar la imagen: ${readableError(error)}`;
+    } finally {
+      pendingAction = "";
+      render();
+    }
+  };
+
+  const offerImage = async () => {
+    if (destroyed || pendingAction || !imageSelection) {
+      return;
+    }
+    if (!imageConsent) {
+      imageError = "Confirma el consentimiento antes de preparar la oferta visual.";
+      render();
+      return;
+    }
+    if (typeof ports.onOfferImage !== "function") {
+      imageError = "La oferta visual no está disponible.";
+      render();
+      return;
+    }
+
+    const selection = imageSelection;
+    const payload = {
+      file: selection.file,
+      consent: true,
+      snapshot: current,
+    };
+    if (selection.fileId) {
+      payload.fileId = selection.fileId;
+    }
+
+    pendingAction = "offerImage";
+    actionError = "";
+    actionNotice = null;
+    imageError = "";
+    render();
+
+    try {
+      const result = await ports.onOfferImage(payload);
+      actionNotice = resultNotice("offerImage", result);
+      const offered =
+        result === true
+        || (isRecord(result) && (result.ok === true || result.offered === true));
+      if (offered) {
+        releaseImageSelection();
+        actionNotice ??= {
+          tone: "accent",
+          message: "Oferta visual preparada. Revisa la oferta y usa Enviar a tarea en Deska.",
+        };
+      }
+    } catch (error) {
+      imageError = `No se pudo preparar la oferta visual: ${readableError(error)}`;
+    } finally {
+      pendingAction = "";
+      refresh();
+    }
+  };
+
   refresh();
 
   if (typeof ports.subscribe === "function") {
@@ -1168,6 +1681,8 @@ export function mount(root, ports = {}) {
       readVersion += 1;
       unsubscribe?.();
       unsubscribe = null;
+      releaseImageSelection();
+      imageError = "";
       root.replaceChildren();
       root.removeAttribute("aria-busy");
     },
