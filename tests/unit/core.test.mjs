@@ -140,10 +140,10 @@ test("el validador rechaza trim vacío, límites, referencias y conteos", async 
     assert.equal(validation.valid, true);
   });
 
-  await t.test("menos de dos segmentos y más de seis", () => {
+  await t.test("cero segmentos es inválido; uno y seis son válidos", () => {
     const tooFew = core.validateProposal(
       makeProposal((candidate) => {
-        candidate.segments = candidate.segments.slice(0, 1);
+        candidate.segments = [];
       }),
       context,
     );
@@ -155,8 +155,16 @@ test("el validador rechaza trim vacío, límites, referencias y conteos", async 
       }),
       context,
     );
+    const one = core.validateProposal(
+      makeProposal((candidate) => {
+        candidate.segments = candidate.segments.slice(0, 1);
+        candidate.questions = [];
+      }),
+      context,
+    );
 
     assert.equal(tooFew.valid, false);
+    assert.equal(one.valid, true);
     assert.equal(tooMany.valid, false);
     assert.equal(
       tooFew.errors.find((error) => error.field === "segments").code,
@@ -168,10 +176,10 @@ test("el validador rechaza trim vacío, límites, referencias y conteos", async 
     );
   });
 
-  await t.test("menos de tres preguntas y más de cinco", () => {
+  await t.test("cero preguntas es válido y más de cinco no", () => {
     const tooFew = core.validateProposal(
       makeProposal((candidate) => {
-        candidate.questions = candidate.questions.slice(0, 2);
+        candidate.questions = [];
       }),
       context,
     );
@@ -184,12 +192,8 @@ test("el validador rechaza trim vacío, límites, referencias y conteos", async 
       context,
     );
 
-    assert.equal(tooFew.valid, false);
+    assert.equal(tooFew.valid, true);
     assert.equal(tooMany.valid, false);
-    assert.equal(
-      tooFew.errors.find((error) => error.field === "questions").code,
-      "limit_exceeded",
-    );
     assert.equal(
       tooMany.errors.find((error) => error.field === "questions").code,
       "limit_exceeded",

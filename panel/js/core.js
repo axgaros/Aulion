@@ -18,10 +18,21 @@ const LIMITS = Object.freeze({
   revision: 20,
 });
 
-const MIN_SEGMENTS = 2;
-const MIN_QUESTIONS = 3;
+const MIN_SEGMENTS = 1;
+const MIN_QUESTIONS = 0;
+const MIN_ADAPTATION_SEGMENTS = 2;
 const OPTION_KEYS = ["optionA", "optionB", "optionC", "optionD"];
 const VALID_OPTION_KEYS = new Set(["A", "B", "C", "D"]);
+const COMPONENT_TYPE_TOKEN = /^[a-z][a-z0-9-]{1,39}$/;
+const ALIGNMENT_STATUSES = new Set([
+  "verified",
+  "unverified_requires_review",
+]);
+const EVALUATION_MODES = new Set([
+  "answer_key",
+  "rubric",
+  "checklist",
+]);
 
 const UNSAFE_PATTERNS = [
   /<\s*\/?\s*[a-z][^>]*>/i,
@@ -150,6 +161,317 @@ function containsUnsafeContent(value) {
   return UNSAFE_PATTERNS.some((pattern) => pattern.test(value));
 }
 
+function canonicalWorkflow(value) {
+  if (!isNonemptyString(value)) return "";
+  const normalized = value.trim().toLowerCase().replaceAll("-", "_");
+  if (normalized === "reinforce" || normalized === "refuerzo") {
+    return "reinforcement";
+  }
+  if (
+    normalized === "evaluate" ||
+    normalized === "evaluacion" ||
+    normalized === "evaluación"
+  ) {
+    return "evaluation";
+  }
+  return normalized;
+}
+
+function coherentKinds(workflow) {
+  switch (canonicalWorkflow(workflow)) {
+    case "lesson_activity":
+      return {
+        accepted: new Set(["lesson_activity"]),
+        generic: null,
+      };
+    case "reinforcement":
+      return {
+        accepted: new Set([
+          "reinforcement",
+          "reinforce",
+          "lesson_activity",
+        ]),
+        generic: "lesson_activity",
+      };
+    case "evaluation":
+      return {
+        accepted: new Set([
+          "evaluation",
+          "evaluate",
+          "assessment",
+          "lesson_activity",
+        ]),
+        generic: "lesson_activity",
+      };
+    default:
+      return {
+        accepted: null,
+        generic: null,
+      };
+  }
+}
+
+function pushDiagnostic(target, field, code, message) {
+  if (target.length >= LIMITS.validationMessages) return;
+  target.push(diagnostic(field, code, message));
+}
+
+function validateEvaluationPlan(plan) {
+  const errors = [];
+  const warnings = [];
+
+  if (!isRecord(plan)) {
+    pushDiagnostic(
+      errors,
+      "evaluationPlan",
+      "invalid_input",
+      "El plan de evaluación debe ser un objeto.",
+    );
+    return { valid: false, errors, warnings, maxPoints: null };
+  }
+
+  const mode = isNonemptyString(plan.mode) ? plan.mode.trim() : "";
+  if (!EVALUATION_MODES.has(mode)) {
+    pushDiagnostic(
+      errors,
+      "evaluationPlan.mode",
+      "evaluation_mode_invalid",
+      "El modo debe ser answer_key, rubric o checklist.",
+    );
+  }
+
+  if (!Array.isArray(plan.criteria) || plan.criteria.length === 0) {
+    pushDiagnostic(
+      errors,
+      "evaluationPlan.criteria",
+      "required_nonempty",
+      "El plan de evaluación requiere al menos un criterio.",
+    );
+    return { valid: false, errors, warnings, maxPoints: null };
+  }
+
+  if (plan.criteria.length > 20) {
+    pushDiagnostic(
+      errors,
+      "evaluationPlan.criteria",
+      "limit_exceeded",
+      "El plan de evaluación admite como máximo 20 criterios.",
+    );
+  }
+
+  const ids = [];
+  const labels = [];
+  let maxPoints = 0;
+
+  for (
+    let index = 0;
+    index < Math.min(plan.criteria.length, 20) &&
+    errors.length < LIMITS.validationMessages;
+    index += 1
+  ) {
+    const criterion = plan.criteria[index];
+    const path = `evaluationPlan.criteria[${index}]`;
+
+    if (!isRecord(criterion)) {
+      pushDiagnostic(
+        errors,
+        path,
+        "invalid_input",
+        "Cada criterio debe ser un objeto.",
+      );
+      continue;
+    }
+
+    const id = isNonemptyString(criterion.id) ? criterion.id.trim() : "";
+    const label = isNonemptyString(criterion.label)
+      ? criterion.label.trim()
+      : "";
+
+    if (!id || id.length > LIMITS.identifier) {
+      pushDiagnostic(
+        errors,
+        `${path}.id`,
+        "identifier_invalid",
+        `El identificador debe tener entre 1 y ${LIMITS.identifier} caracteres.`,
+      );
+    } else {
+      ids.push(id);
+    }
+
+    if (!label || label.length > 240) {
+      pushDiagnostic(
+        errors,
+        `${path}.label`,
+        "label_invalid",
+        "La etiqueta del criterio debe tener entre 1 y 240 caracteres.",
+      );
+    } else {
+      if (containsUnsafeContent(label)) {
+        pushDiagnostic(
+          errors,
+          `${path}.label`,
+          "unsafe_content",
+          "La etiqueta no puede incluir HTML, URLs ni código.",
+        );
+      }
+      labels.push(label);
+    }
+
+    if (mode === "answer_key") {
+      if (!isNonemptyString(criterion.expected)) {
+        pushDiagnostic(
+          errors,
+          `${path}.expected`,
+          "required_nonempty",
+          "La clave requiere la respuesta o evidencia esperada.",
+        );
+      } else if (containsUnsafeContent(criterion.expected)) {
+        pushDiagnostic(
+          errors,
+          `${path}.expected`,
+          "unsafe_content",
+          "La respuesta esperada no puede incluir HTML, URLs ni código.",
+        );
+      }
+      if (
+        !Number.isInteger(criterion.points) ||
+        criterion.points < 1 ||
+        criterion.points > 100
+      ) {
+        pushDiagnostic(
+          errors,
+          `${path}.points`,
+          "points_invalid",
+          "Los puntos deben ser un entero entre 1 y 100.",
+        );
+      } else {
+        maxPoints += criterion.points;
+      }
+    } else if (mode === "rubric") {
+      if (!Array.isArray(criterion.levels) || criterion.levels.length < 2) {
+        pushDiagnostic(
+          errors,
+          `${path}.levels`,
+          "rubric_levels_invalid",
+          "Cada criterio de rúbrica requiere al menos dos niveles.",
+        );
+        continue;
+      }
+
+      let previousPoints = -1;
+      const levelLabels = [];
+      for (
+        let levelIndex = 0;
+        levelIndex < Math.min(criterion.levels.length, 6);
+        levelIndex += 1
+      ) {
+        const level = criterion.levels[levelIndex];
+        const levelPath = `${path}.levels[${levelIndex}]`;
+        if (!isRecord(level)) {
+          pushDiagnostic(
+            errors,
+            levelPath,
+            "invalid_input",
+            "Cada nivel debe ser un objeto.",
+          );
+          continue;
+        }
+        const levelLabel = isNonemptyString(level.label)
+          ? level.label.trim()
+          : "";
+        if (!levelLabel || containsUnsafeContent(levelLabel)) {
+          pushDiagnostic(
+            errors,
+            `${levelPath}.label`,
+            "label_invalid",
+            "El nivel requiere una etiqueta segura.",
+          );
+        } else {
+          levelLabels.push(levelLabel);
+        }
+        if (
+          !Number.isInteger(level.points) ||
+          level.points < 0 ||
+          level.points > 100 ||
+          level.points < previousPoints
+        ) {
+          pushDiagnostic(
+            errors,
+            `${levelPath}.points`,
+            "points_invalid",
+            "Los niveles deben usar puntos enteros no negativos en orden creciente.",
+          );
+        } else {
+          previousPoints = level.points;
+        }
+      }
+      if (criterion.levels.length > 6) {
+        pushDiagnostic(
+          errors,
+          `${path}.levels`,
+          "limit_exceeded",
+          "Cada criterio admite como máximo seis niveles.",
+        );
+      }
+      if (new Set(levelLabels).size !== levelLabels.length) {
+        pushDiagnostic(
+          errors,
+          `${path}.levels`,
+          "levels_not_distinct",
+          "Las etiquetas de los niveles deben ser distintas.",
+        );
+      }
+      const lastLevel = criterion.levels[criterion.levels.length - 1];
+      if (isRecord(lastLevel) && Number.isInteger(lastLevel.points)) {
+        maxPoints += Math.max(0, lastLevel.points);
+      }
+    } else if (
+      criterion.required !== undefined &&
+      typeof criterion.required !== "boolean"
+    ) {
+      pushDiagnostic(
+        errors,
+        `${path}.required`,
+        "boolean_invalid",
+        "required debe ser booleano cuando se incluya.",
+      );
+    }
+  }
+
+  if (new Set(ids).size !== ids.length) {
+    pushDiagnostic(
+      errors,
+      "evaluationPlan.criteria",
+      "duplicate_id",
+      "Los identificadores de criterio deben ser únicos.",
+    );
+  }
+  if (new Set(labels).size !== labels.length) {
+    pushDiagnostic(
+      errors,
+      "evaluationPlan.criteria",
+      "duplicate_label",
+      "Las etiquetas de criterio deben ser únicas.",
+    );
+  }
+  if (mode === "rubric" || mode === "answer_key") {
+    warnings.push(
+      diagnostic(
+        "evaluationPlan",
+        "human_review_required",
+        "La puntuación es provisional y requiere revisión docente.",
+      ),
+    );
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+    maxPoints: mode === "checklist" ? null : maxPoints,
+  };
+}
+
 function validateProposal(proposal, context) {
   const errors = [];
   const warnings = [];
@@ -157,6 +479,12 @@ function validateProposal(proposal, context) {
   function add(field, code, message) {
     if (errors.length < LIMITS.validationMessages) {
       errors.push(diagnostic(field, code, message));
+    }
+  }
+
+  function warn(field, code, message) {
+    if (warnings.length < LIMITS.validationMessages) {
+      warnings.push(diagnostic(field, code, message));
     }
   }
 
@@ -214,7 +542,6 @@ function validateProposal(proposal, context) {
   textField(proposal.kind, "kind", LIMITS.kind);
   textField(proposal.title, "title", LIMITS.title);
   textField(proposal.objective, "objective", LIMITS.objective);
-  textField(proposal.referenceId, "referenceId", LIMITS.referenceId);
 
   if (
     requestValid &&
@@ -228,37 +555,189 @@ function validateProposal(proposal, context) {
     );
   }
 
-  if (
-    isNonemptyString(proposal.kind) &&
-    isNonemptyString(context.workflow) &&
-    proposal.kind.trim() !== context.workflow.trim()
-  ) {
-    add(
-      "kind",
-      "invalid_input",
-      "El tipo de propuesta no corresponde al workflow del contexto.",
-    );
+  if (isNonemptyString(proposal.kind) && isNonemptyString(context.workflow)) {
+    const workflow = canonicalWorkflow(context.workflow);
+    const kind = proposal.kind.trim().toLowerCase();
+    const compatibility = coherentKinds(workflow);
+
+    if (compatibility.accepted) {
+      if (!compatibility.accepted.has(kind)) {
+        add(
+          "kind",
+          "workflow_kind_mismatch",
+          "El tipo de propuesta no corresponde al workflow del contexto.",
+        );
+      } else if (compatibility.generic === kind) {
+        warn(
+          "kind",
+          "generic_kind_for_workflow",
+          `Para ${workflow}, se recomienda declarar un kind específico.`,
+        );
+      }
+    } else if (kind !== workflow) {
+      add(
+        "kind",
+        "workflow_kind_mismatch",
+        "El tipo de propuesta no corresponde al workflow del contexto.",
+      );
+    }
   }
 
   const contextReferenceId =
     isRecord(context.reference) && isNonemptyString(context.reference.id)
       ? context.reference.id.trim()
       : null;
+  const proposalReferenceId =
+    isNonemptyString(proposal.referenceId) ? proposal.referenceId.trim() : null;
+  const alignmentStatus =
+    isNonemptyString(proposal.alignmentStatus)
+      ? proposal.alignmentStatus.trim()
+      : contextReferenceId
+        ? "verified"
+        : null;
 
-  if (!contextReferenceId) {
-    add(
-      "referenceId",
-      "reference_unknown",
-      "El contexto no contiene una referencia curricular verificada.",
-    );
-  } else if (
-    isNonemptyString(proposal.referenceId) &&
-    proposal.referenceId.trim() !== contextReferenceId
+  if (
+    proposalReferenceId !== null &&
+    proposalReferenceId.length > LIMITS.referenceId
   ) {
     add(
       "referenceId",
+      "limit_exceeded",
+      `El campo excede el límite de ${LIMITS.referenceId} caracteres.`,
+    );
+  } else if (
+    proposalReferenceId !== null &&
+    containsUnsafeContent(proposalReferenceId)
+  ) {
+    add(
+      "referenceId",
+      "unsafe_content",
+      "El campo contiene HTML, una URL o código no permitido.",
+    );
+  }
+
+  if (!ALIGNMENT_STATUSES.has(alignmentStatus)) {
+    add(
+      "alignmentStatus",
+      "alignment_status_invalid",
+      "La alineación debe ser verified o unverified_requires_review.",
+    );
+  }
+
+  if (contextReferenceId) {
+    if (proposalReferenceId !== contextReferenceId) {
+      add(
+        "referenceId",
+        "reference_unknown",
+        "La referencia no coincide con la referencia verificada del contexto.",
+      );
+    }
+    if (alignmentStatus === "unverified_requires_review") {
+      warn(
+        "alignmentStatus",
+        "alignment_unverified",
+        "Existe una referencia verificada en el contexto, pero el intento no la acredita.",
+      );
+    }
+  } else if (alignmentStatus === "unverified_requires_review") {
+    if (proposalReferenceId !== null) {
+      add(
+        "referenceId",
+        "reference_unknown",
+        "Sin una referencia verificada en el contexto, referenceId debe ser null.",
+      );
+    }
+    warn(
+      "reference",
+      "alignment_requires_review",
+      "La propuesta puede continuar, pero su alineación curricular requiere revisión.",
+    );
+  } else {
+    add(
+      "alignmentStatus",
       "reference_unknown",
-      "La referencia no coincide con la referencia verificada del contexto.",
+      "No se puede declarar alineación verificada sin una referencia del contexto.",
+    );
+  }
+
+  const includeActivity =
+    typeof proposal.includeActivity === "boolean"
+      ? proposal.includeActivity
+      : typeof context.includeActivity === "boolean"
+        ? context.includeActivity
+        : true;
+
+  if (
+    proposal.includeActivity !== undefined &&
+    typeof proposal.includeActivity !== "boolean"
+  ) {
+    add(
+      "includeActivity",
+      "boolean_invalid",
+      "includeActivity debe ser booleano.",
+    );
+  }
+
+  const nestedComponent = isRecord(proposal.component)
+    ? proposal.component
+    : null;
+  const effectiveComponentType =
+    isNonemptyString(proposal.componentType)
+      ? proposal.componentType
+      : isNonemptyString(nestedComponent?.type)
+        ? nestedComponent.type
+        : "";
+  const hasComponentType = isNonemptyString(effectiveComponentType);
+  if (hasComponentType) {
+    const componentType = effectiveComponentType.trim();
+    if (componentType.length > 80) {
+      add(
+        "componentType",
+        "limit_exceeded",
+        "El tipo de componente excede 80 caracteres.",
+      );
+    } else if (!COMPONENT_TYPE_TOKEN.test(componentType)) {
+      add(
+        "componentType",
+        "component_type_invalid",
+        "El tipo de componente debe ser un token local estable.",
+      );
+    }
+    const nestedParameters =
+      isRecord(nestedComponent) && isRecord(nestedComponent.parameters)
+        ? nestedComponent.parameters
+        : null;
+    if (!isRecord(proposal.componentParameters) && !nestedParameters) {
+      add(
+        "componentParameters",
+        "invalid_input",
+        "componentParameters debe ser un objeto cuando se declara un componente.",
+      );
+    }
+  } else if (proposal.componentParameters !== undefined) {
+    add(
+      "componentParameters",
+      "component_type_required",
+      "componentParameters requiere componentType.",
+    );
+  }
+
+  if (
+    includeActivity === false &&
+    Array.isArray(proposal.questions) &&
+    proposal.questions.length > 0
+  ) {
+    add(
+      "questions",
+      "activity_not_requested",
+      "La solicitud no incluye actividad; questions debe quedar vacío.",
+    );
+  }
+  if (includeActivity === false && hasComponentType) {
+    add(
+      "componentType",
+      "activity_not_requested",
+      "La solicitud no incluye actividad; no debe declarar un componente.",
     );
   }
 
@@ -435,6 +914,16 @@ function validateProposal(proposal, context) {
     }
   }
 
+  if (proposal.evaluationPlan !== undefined) {
+    const evaluation = validateEvaluationPlan(proposal.evaluationPlan);
+    for (const item of evaluation.errors) {
+      if (!exhausted()) errors.push(item);
+    }
+    for (const item of evaluation.warnings) {
+      if (warnings.length < LIMITS.validationMessages) warnings.push(item);
+    }
+  }
+
   return {
     valid: errors.length === 0,
     errors,
@@ -524,14 +1013,30 @@ function createAdaptedProposal(originalProposal, options) {
     );
   }
 
+  const hasTypedComponent =
+    isNonemptyString(original.componentType) ||
+    (isRecord(original.component) &&
+      isNonemptyString(original.component.type));
+  if (
+    original.includeActivity !== false &&
+    !hasTypedComponent &&
+    Array.isArray(original.questions) &&
+    original.questions.length < 3
+  ) {
+    return failure(
+      "invalid_original",
+      "La adaptación de una actividad abierta con preguntas requiere al menos tres preguntas.",
+    );
+  }
+
   if (
     !Array.isArray(original.segments) ||
-    original.segments.length < MIN_SEGMENTS ||
+    original.segments.length < MIN_ADAPTATION_SEGMENTS ||
     original.segments.length > LIMITS.segmentCount
   ) {
     return failure(
       "invalid_original",
-      `La propuesta original debe tener entre ${MIN_SEGMENTS} y ${LIMITS.segmentCount} segmentos.`,
+      `La propuesta original debe tener entre ${MIN_ADAPTATION_SEGMENTS} y ${LIMITS.segmentCount} segmentos.`,
     );
   }
 
@@ -618,7 +1123,8 @@ function createAdaptedProposal(originalProposal, options) {
     requestId: proposal.requestId,
     workflow: "lesson_activity",
     durationMinutes,
-    reference: { id: proposal.referenceId },
+    includeActivity: proposal.includeActivity,
+    reference: proposal.referenceId ? { id: proposal.referenceId } : null,
   });
 
   if (!validation.valid) {
@@ -953,5 +1459,6 @@ export {
   createInitialState,
   submitProposal,
   transitionToExported,
+  validateEvaluationPlan,
   validateProposal,
 };

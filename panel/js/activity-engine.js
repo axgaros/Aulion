@@ -2922,6 +2922,217 @@ function renderActivityHtml(input, engine = defaultEngine) {
   return { ok: true, html };
 }
 
+const PARAMETERIZED_MATH_OPERATIONS = Object.freeze([
+  "addition",
+  "subtraction",
+  "multiplication",
+  "division",
+]);
+
+const MATH_OPERATION_LABELS = Object.freeze({
+  addition: "sumas",
+  subtraction: "restas",
+  multiplication: "multiplicaciones",
+  division: "divisiones",
+});
+
+const MATH_OPERATION_SYMBOLS = Object.freeze({
+  addition: "+",
+  subtraction: "−",
+  multiplication: "×",
+  division: "÷",
+});
+
+function seededRandom(seed) {
+  let state = hashText(seed) || 1;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+function integerBetween(source, min, max) {
+  return min + Math.floor(source() * (max - min + 1));
+}
+
+function buildParameterizedMathActivity(input) {
+  const errors = [];
+  const record = ensureRecord(input, "input", errors);
+  const operation = readEnum(
+    record.operation,
+    "operation",
+    errors,
+    PARAMETERIZED_MATH_OPERATIONS,
+    "multiplication",
+  );
+  const questionCount = readInteger(
+    record.questionCount,
+    "questionCount",
+    errors,
+    { min: 1, max: 20, fallback: 4 },
+  );
+  const minOperand = readInteger(
+    record.minOperand,
+    "minOperand",
+    errors,
+    { min: 0, max: 1000, fallback: 1 },
+  );
+  const maxOperand = readInteger(
+    record.maxOperand,
+    "maxOperand",
+    errors,
+    { min: 0, max: 1000, fallback: 10 },
+  );
+  const pointsPerQuestion = readInteger(
+    record.pointsPerQuestion,
+    "pointsPerQuestion",
+    errors,
+    { min: 1, max: 10, fallback: 1 },
+  );
+  const seed = readText(record.seed, "seed", errors, {
+    max: 120,
+    fallback: "aulion-matematicas",
+  });
+
+  if (maxOperand < minOperand) {
+    addIssue(
+      errors,
+      "maxOperand",
+      "range_invalid",
+      "maxOperand debe ser mayor o igual que minOperand.",
+    );
+  }
+  if (operation === "division" && minOperand < 1) {
+    addIssue(
+      errors,
+      "minOperand",
+      "division_by_zero",
+      "Las divisiones requieren operandos mayores que cero.",
+    );
+  }
+  if (errors.length > 0) return invalidActivity(errors);
+
+  const random = seededRandom(`${seed}:${operation}`);
+  const prompts = new Set();
+  const questions = [];
+
+  for (
+    let attempt = 0;
+    attempt < questionCount * 80 && questions.length < questionCount;
+    attempt += 1
+  ) {
+    let left = integerBetween(random, minOperand, maxOperand);
+    let right = integerBetween(random, minOperand, maxOperand);
+
+    if (operation === "subtraction" && right > left) {
+      [left, right] = [right, left];
+    }
+    if (operation === "division" && right === 0) {
+      right = 1;
+    }
+
+    let result;
+    let dividend = left;
+    let divisor = right;
+    if (operation === "addition") {
+      result = left + right;
+    } else if (operation === "subtraction") {
+      result = left - right;
+    } else if (operation === "multiplication") {
+      result = left * right;
+    } else {
+      dividend = left * right;
+      divisor = right;
+      result = left;
+    }
+
+    const prompt =
+      operation === "division"
+        ? `¿Cuánto es ${dividend} ÷ ${divisor}?`
+        : `¿Cuánto es ${left} ${MATH_OPERATION_SYMBOLS[operation]} ${right}?`;
+    if (prompts.has(prompt)) continue;
+    prompts.add(prompt);
+
+    const distractors = [];
+    for (const delta of [1, -1, 2, -2, 3, -3, 10, -10]) {
+      const candidate = result + delta;
+      if (
+        Number.isInteger(candidate) &&
+        candidate >= 0 &&
+        candidate !== result &&
+        !distractors.includes(candidate)
+      ) {
+        distractors.push(candidate);
+      }
+      if (distractors.length === 3) break;
+    }
+    if (distractors.length < 3) {
+      return invalidActivity([
+        {
+          field: "operation",
+          code: "generation_exhausted",
+          message: "No se pudieron construir cuatro opciones distintas.",
+        },
+      ]);
+    }
+
+    const id = `q${questions.length + 1}`;
+    const optionValues = deterministicOrder(
+      [String(result), ...distractors.map(String)],
+      `${seed}:${id}:options`,
+    );
+    const expression =
+      operation === "division"
+        ? `${dividend} ÷ ${divisor} = ${result}`
+        : `${left} ${MATH_OPERATION_SYMBOLS[operation]} ${right} = ${result}`;
+
+    questions.push({
+      id,
+      prompt,
+      options: optionValues,
+      answer: optionValues.indexOf(String(result)),
+      points: pointsPerQuestion,
+      explanation: `El cálculo es ${expression}.`,
+    });
+  }
+
+  if (questions.length !== questionCount) {
+    return invalidActivity([
+      {
+        field: "questionCount",
+        code: "generation_exhausted",
+        message:
+          "El rango no permite generar la cantidad solicitada de ejercicios distintos.",
+      },
+    ]);
+  }
+
+  const activity = {
+    type: "assessment",
+    title: `Práctica de ${MATH_OPERATION_LABELS[operation]}`,
+    goal: `Resolver ${MATH_OPERATION_LABELS[operation]} con procedimiento verificable.`,
+    instructions:
+      "Resuelve cada ejercicio y comprueba tu procedimiento antes de revisar la clave.",
+    parameters: { questions },
+  };
+  const prepared = defaultEngine.prepare(activity);
+  if (!prepared.ok) return prepared;
+
+  return {
+    ok: true,
+    provider: "deterministic",
+    activity: prepared.activity,
+    answerKey: questions.map(({ id, answer, options, explanation }) => ({
+      questionId: id,
+      correctIndex: answer,
+      correctValue: options[answer],
+      explanation,
+    })),
+    totalPoints: questionCount * pointsPerQuestion,
+    isOfficialGrade: false,
+  };
+}
+
 const defaultEngine = createActivityEngine();
 
 function registerActivityType(definition, options) {
@@ -2966,7 +3177,9 @@ function printableActivity(input) {
 
 export {
   ACTIVITY_TYPE_NAMES,
+  PARAMETERIZED_MATH_OPERATIONS,
   ActivityRegistry,
+  buildParameterizedMathActivity,
   createActivityEngine,
   compareFractions,
   defineActivityType,
