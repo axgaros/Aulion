@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Aulion</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./app.css">
+  </head>
+  <body>
+    <div id="aulion-root" class="aulion-root" aria-busy="true">
+      <div class="aulion-shell">
+        <header class="panel-header">
+          <div class="brand-lockup">
+            <img class="brand-mark" src="./icon.svg" alt="" width="28" height="28">
+            <div>
+              <h1 id="aulion-title">Aulion</h1>
+              <p>Preparación docente con revisión humana</p>
+            </div>
+          </div>
+          <span class="state-badge" data-tone="neutral">Esperando estado</span>
+        </header>
+
+        <p
+          id="aulion-status"
+          class="status-banner"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          Esperando el estado real del panel.
+        </p>
+
+        <main class="workspace" aria-label="Trabajo de la solicitud">
+          <div class="workspace-primary">
+            <section id="aulion-context" class="panel-card" aria-labelledby="aulion-context-heading">
+              <h2 id="aulion-context-heading">Contexto</h2>
+              <p class="empty-copy">El contexto de la solicitud se mostrará cuando el host lo entregue.</p>
+            </section>
+
+            <section id="aulion-request" class="panel-card" aria-labelledby="aulion-request-heading">
+              <h2 id="aulion-request-heading">Solicitud</h2>
+              <p class="empty-copy">Esperando el texto de la solicitud activa.</p>
+            </section>
+          </div>
+
+          <div class="workspace-secondary">
+            <section id="aulion-proposal" class="panel-card" aria-labelledby="aulion-proposal-heading">
+              <h2 id="aulion-proposal-heading">Propuesta</h2>
+              <p class="empty-copy">La propuesta aparecerá solo cuando el estado real la reciba.</p>
+            </section>
+
+            <section id="aulion-validation" class="panel-card" aria-labelledby="aulion-validation-heading">
+              <h2 id="aulion-validation-heading">Validación</h2>
+              <p class="empty-copy">Aún no se ha recibido un diagnóstico de validación.</p>
+            </section>
+
+            <section id="aulion-errors" class="panel-card panel-card--diagnostic" aria-labelledby="aulion-errors-heading">
+              <h2 id="aulion-errors-heading">Errores</h2>
+              <p class="empty-copy">Sin diagnóstico disponible para mostrar.</p>
+            </section>
+          </div>
+        </main>
+
+        <footer id="aulion-actions" class="action-bar" aria-labelledby="aulion-actions-heading">
+          <div>
+            <h2 id="aulion-actions-heading" class="section-kicker">Revisión y guardado</h2>
+            <p class="action-help">Los controles aparecerán solo cuando el estado real los permita.</p>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <script src="/__deska/sdk.js"></script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
