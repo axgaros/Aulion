@@ -158,10 +158,27 @@ export function createDeskaAdapter(client = getDefaultClient()) {
     return client.files.save(blob, name);
   }
 
+  async function putFile(file) {
+    if (!client.files || typeof client.files.put !== "function") {
+      throw new TypeError("Deska client must provide files.put(file)");
+    }
+
+    if (
+      file === null ||
+      typeof file !== "object" ||
+      Array.isArray(file)
+    ) {
+      throw new TypeError("file must be a Blob or File");
+    }
+
+    return client.files.put(file);
+  }
+
   return Object.freeze({
     registerAgentActions,
     respond,
     saveBlob,
+    putFile,
   });
 }
 
