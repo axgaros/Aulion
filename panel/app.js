@@ -1,0 +1,278 @@
+import {
+  createInitialState,
+  approveProposal,
+  submitProposal,
+  transitionToExported,
+} from "./js/core.js";
+import { createDeskaAdapter } from "./js/deska-adapter.js";
+import { createStorageApi } from "./js/storage.js";
+import { mount } from "./js/ui.js";
+import {
+  renderActivityHtml,
+  renderAnswerKey,
+  renderPrintableSheet,
+} from "./js/export.js";
+
+const REQUEST_ID = "D0-SYN-F5-FRAC-001";
+const REQUEST_TEXT =
+  "Mañana tengo 30 minutos para reforzar fracciones en quinto, papel y proyector. Haz una clase y una actividad interactiva e imprimible con clave.";
+const REFERENCE = Object.freeze({
+  id: "aulion-sep-f5-q5-fracciones-equivalentes",
+  pdaText:
+    "Resuelve situaciones problemáticas que implican comparar y ordenar fracciones a partir de construir fracciones equivalentes al multiplicar o dividir al numerador y al denominador por un mismo número.",
+  locator: "PDF p. 49 / impresa p. 49, columna Quinto grado, contenido Estudio de los números",
+  sha256:
+    "EB1F3B146E45B34A715F310EDE78F016B25D991EC32EB8E43AC69A7755F7FB90",
+});
+
+const CONTEXT = Object.freeze({
+  requestId: REQUEST_ID,
+  contextId: "D0-SYN-CONTEXT-001",
+  workflow: "lesson_activity",
+  topic: "Fracciones equivalentes, comparación y orden",
+  phase: 5,
+  grade: 5,
+  field: "Saberes y Pensamiento Científico",
+  durationMinutes: 30,
+  resources: ["papel", "proyector", "pizarra"],
+  preferences: [
+    "actividad interactiva",
+    "ficha imprimible",
+    "clave separada",
+  ],
+  reference: REFERENCE,
+  revision: "r0",
+});
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function makeError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
+function requireInputText(input, field) {
+  if (!isRecord(input) || typeof input[field] !== "string" || !input[field].trim()) {
+    throw makeError("invalid_input", `${field} must be a non-empty string`);
+  }
+
+  return input[field].trim();
+}
+
+function attemptFor(state, input) {
+  if (!isRecord(input)) {
+    throw makeError("invalid_input", "input must be an object");
+  }
+
+  const requestId = requireInputText(input, "requestId");
+  const attemptId = requireInputText(input, "attemptId");
+
+  if (requestId !== state.requestId) {
+    throw makeError("request_not_found", "requestId does not match the active request");
+  }
+
+  const attempt = state.attempts.find((item) => item.attemptId === attemptId);
+  if (!attempt) {
+    throw makeError("invalid_input", "attemptId is unknown");
+  }
+
+  return attempt;
+}
+
+function snapshot(state) {
+  return {
+    ...state,
+    request: {
+      requestId: REQUEST_ID,
+      text: REQUEST_TEXT,
+    },
+    requestText: REQUEST_TEXT,
+    validation: {
+      state: state.state,
+      revision: state.revision,
+      errors: state.errors ?? [],
+      warnings: state.warnings ?? [],
+    },
+  };
+}
+
+function filename(revision, suffix) {
+  const safeRevision = String(revision).replace(/[^a-z0-9_-]/gi, "-");
+  return `aulion-${safeRevision}-${suffix}.html`;
+}
+
+export async function createAulionApp(deska, root, options = {}) {
+  if (!deska || !root) {
+    throw new TypeError("createAulionApp requires Deska and a root element");
+  }
+
+  const adapter = createDeskaAdapter(deska);
+  const storage = createStorageApi(deska);
+  const listeners = new Set();
+  let state = null;
+  let mounted = null;
+
+  const notify = () => {
+    const value = snapshot(state);
+    for (const listener of listeners) {
+      listener(value);
+    }
+  };
+
+  const persist = async () => {
+    await storage.withWriteQueue(() => storage.saveState(state));
+    notify();
+  };
+
+  const ensureState = async () => {
+    if (state) return state;
+
+    const stored = await storage.loadState();
+    state =
+      isRecord(stored) && stored.requestId === REQUEST_ID
+        ? stored
+        : createInitialState(CONTEXT);
+
+    if (!isRecord(stored) || stored.requestId !== REQUEST_ID) {
+      await persist();
+    }
+
+    return state;
+  };
+
+  const executeSave = async (render, suffix) => {
+    await ensureState();
+
+    if (!["APPROVED", "EXPORTED"].includes(state.state)) {
+      return { ok: false, message: "La propuesta todavía no está aprobada." };
+    }
+
+    const html = render(state);
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const saved = await adapter.saveBlob(blob, filename(state.revision, suffix));
+
+    if (!saved) {
+      return {
+        ok: false,
+        cancelled: true,
+        message: "El guardado fue cancelado; la revisión no se marca como exportada.",
+      };
+    }
+
+    const transition = transitionToExported(state, state.revision);
+    if (!transition.ok) {
+      return { ok: false, message: transition.message ?? "No se pudo actualizar el estado." };
+    }
+
+    state = transition.state;
+    await persist();
+    return { ok: true, saved: true, message: "Archivo guardado." };
+  };
+
+  const handlers = {
+    async get_teacher_context(input) {
+      const requestId = requireInputText(input, "requestId");
+      await ensureState();
+
+      if (requestId !== state.requestId) {
+        throw makeError("request_not_found", "requestId does not match the active request");
+      }
+
+      return {
+        ...state.context,
+        requestId: state.requestId,
+        revision: state.revision,
+      };
+    },
+
+    async submit_activity(input) {
+      await ensureState();
+      const result = submitProposal(state, input, state.context);
+
+      if (!result.ok) {
+        throw makeError(result.code, result.message);
+      }
+
+      state = result.state;
+      await persist();
+      return {
+        ok: true,
+        revision: result.revision,
+        attemptId: result.attemptId,
+      };
+    },
+
+    async get_activity_status(input) {
+      await ensureState();
+      const attempt = attemptFor(state, input);
+
+      return {
+        requestId: state.requestId,
+        attemptId: attempt.attemptId,
+        revision: attempt.revision,
+        state: attempt.state,
+        errors: attempt.errors ?? [],
+        warnings: attempt.warnings ?? [],
+      };
+    },
+  };
+
+  adapter.registerAgentActions(handlers);
+  await deska.ready();
+  await ensureState();
+
+  const ports = {
+    getState: () => snapshot(state),
+    subscribe(listener) {
+      if (typeof listener !== "function") {
+        throw new TypeError("listener must be a function");
+      }
+
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    onReview: async () => ({
+      ok: true,
+      message: "La propuesta puede revisarse antes de aprobarla.",
+    }),
+    async onApprove(current) {
+      await ensureState();
+      const revision = current?.revision ?? current?.validation?.revision;
+      const result = approveProposal(state, revision);
+
+      if (!result.ok) {
+        return { ok: false, message: result.message };
+      }
+
+      state = result.state;
+      await persist();
+      return { ok: true, message: "Propuesta aprobada por el docente." };
+    },
+    onSaveHtml: () => executeSave(renderActivityHtml, "actividad"),
+    onSaveWorksheet: () => executeSave(renderPrintableSheet, "ficha"),
+    onSaveAnswerKey: () => executeSave(renderAnswerKey, "clave"),
+  };
+
+  const mountView = typeof options.mount === "function" ? options.mount : mount;
+  mounted = mountView(root, ports);
+  return Object.freeze({
+    destroy() {
+      mounted?.destroy();
+      listeners.clear();
+    },
+    getState: () => snapshot(state),
+  });
+}
+
+if (typeof window !== "undefined" && globalThis.deska) {
+  const root = document.getElementById("aulion-root");
+  createAulionApp(globalThis.deska, root).catch((error) => {
+    const status = document.getElementById("aulion-status");
+    if (status) {
+      status.textContent = `No se pudo iniciar Aulion: ${error.message}`;
+      status.dataset.tone = "danger";
+    }
+    root?.setAttribute("aria-busy", "false");
+  });
+}

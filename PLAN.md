@@ -13,7 +13,7 @@
 | M0 | PASS | Repo, decisiones, modelos, roles, límite de concurrencia y delegación real comprobados. |
 | M1 | PASS | Deska 2.10.0; SDK/acciones, agente Flash, permisos, instancia oculta, persistencia y visión comprobados. Evidencia en `audit/M1_DESKTOP.md`. |
 | M2 | PASS | Contrato `aulion-p0` revisión 3, tres acciones, estados, límites, interfaces y D0 congelados; ver `audit/M2_CONTRACT.md`. |
-| M3 | IN PROGRESS | Depende de contratos congelados M2; construir trayectoria vertical P0. |
+| M3 | IN PROGRESS | Código y pruebas Node integrados; carga visual y llamada MCP en Deska requieren operación manual del propietario. Ver `audit/M3_BUILD.md`. |
 | M4 | PENDING | Depende de trayectoria vertical estable M3. |
 | M5 | PENDING | Depende del commit estable D0 y spikes aplicables. |
 | M6 | PENDING | DS-04 audita por hitos; regresión final obligatoria. |
@@ -41,6 +41,10 @@
 | M1-UX | DS-03 | PASS | Patrón Community Panel y pantalla D0 documentados desde repo oficial. |
 | M1-QA | DS-04 | PASS | Matriz en `audit/M1_PREP.md` y evidencia runtime en `audit/M1_DESKTOP.md`. |
 | M2-CONTRACT | DS-00 | PASS | Contrato legible por máquina, interfaces, fixture/propuesta D0 y verificador reproducible. |
+| M3-DESK | DS-01 | PASS | Manifiesto, adaptador, storage y oferta; prueba con cliente simulado 9/9. Runtime Desktop pendiente de M3. |
+| M3-CORE | DS-02 | BUILD/PASS | Validación, estados, exportadores offline y skill; pruebas 32/32. |
+| M3-UI | DS-03 | BUILD/PASS | Community Panel y estados reales; auditoría estática y montaje Node PASS. |
+| M3-INTEGRATION | DS-00 | BUILD | `app.js` compone los tres frentes; prueba vertical Node 2/2 y verificador estático M3 PASS. |
 
 ## Contratos P0 congelados
 
@@ -61,6 +65,8 @@
 
 La autorización temporal otorgada para finalizar M1 quedó revocada al completar `audit/M1_DESKTOP.md`. DS-00 y todos los subagentes no pueden usar Computer Use ni controlar mouse, teclado, escritorio, ventanas o aplicaciones, salvo una nueva autorización expresa del propietario. Las operaciones gráficas indispensables se documentarán como instrucciones manuales.
 
+Prueba manual pendiente de M3: en Deska Desktop 2.10.0, cargar `C:\Users\axelg\Documents\Aulion\panel`, abrir una tarea local con una cuenta DeepSeek Flash y pedirle que lea `skills/aulion/SKILL.md`, use `get_teacher_context`, `submit_activity` y `get_activity_status`, y verificar que la propuesta queda validada en la UI y que los archivos HTML/ficha/clave se guardan localmente. No publicar en Marketplace.
+
 ## Bitácora
 
 | Fecha/hora | Evento | Evidencia |
@@ -75,3 +81,4 @@ La autorización temporal otorgada para finalizar M1 quedó revocada al completa
 | 2026-12-11 | M1 PASS en Deska Desktop. | Versión 2.10.0; acciones MCP reales, agente DeepSeek Flash high, instancia oculta, persistencia, inválidos, permisos y visión en `audit/M1_DESKTOP.md`. |
 | 2026-12-11 | Computer Use revocado. | Prohibición permanente registrada en `AGENTS.md`, `PLAN.md` y perfiles DS-00 a DS-04. |
 | 2026-12-11 | M2 PASS. | Contrato `aulion-p0` revisión 3, tres acciones, nueve estados, propuesta D0 y `node scripts\check-m2.mjs` en `audit/M2_CONTRACT.md`. |
+| 2026-12-11 | M3 BUILD. | Trayectoria vertical integrada en Node; `tests/unit/*.test.mjs` 43/43 y `scripts/check-m3.mjs` PASS; runtime Deska pendiente de operación manual. |
