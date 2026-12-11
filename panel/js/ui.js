@@ -1,3 +1,5 @@
+import { listActivityTypes } from "./activity-engine.js";
+
 const STATE_LABELS = Object.freeze({
   DRAFT: "Borrador",
   REQUESTED: "Solicitada",
@@ -1761,6 +1763,15 @@ function buildPreparationPanel(documentRef, workspace, options, selectedActivity
       value: listText(workspace.profile.resources).join(", "),
       help: "Separa los recursos con comas.",
     }),
+    makeSelect(documentRef, {
+      label: "Tipo de componente",
+      name: "componentType",
+      value: selectedActivity?.componentType ?? "",
+      options: [
+        { value: "", label: "Automático según el objetivo" },
+        ...listActivityTypes().map((type) => ({ value: type, label: type })),
+      ],
+    }),
   );
 
   const actions = makeElement(documentRef, "div", "form-actions");
@@ -3260,6 +3271,7 @@ export function mount(root, ports = {}) {
       objective: formData.objective || "",
       durationMinutes: numericValue(formData.durationMinutes, 30),
       resources: splitList(formData.resources),
+      componentType: formData.componentType || "",
     };
     if (activity) {
       payload.activityId = entityId(activity);

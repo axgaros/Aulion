@@ -156,6 +156,13 @@
               "type": "string",
               "maxLength": 120
             },
+            "componentType": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "componentParameters": {
+              "type": "object"
+            },
             "segments": {
               "type": "array",
               "maxItems": 6,

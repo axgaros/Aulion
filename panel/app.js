@@ -22,6 +22,10 @@ import { createDeskaAdapter } from "./js/deska-adapter.js";
 import { createStorageApi } from "./js/storage.js";
 import { prepareAgentOffer } from "./js/agent.js";
 import {
+  listActivityTypes,
+  prepareActivity,
+} from "./js/activity-engine.js";
+import {
   renderActivityHtml,
   renderAnswerKey,
   renderPrintableSheet,
@@ -125,6 +129,18 @@ function findReference(topic) {
   return null;
 }
 
+function validateTypedComponent(proposal) {
+  if (!proposal.componentType) return null;
+  const prepared = prepareActivity({
+    type: proposal.componentType,
+    title: proposal.title,
+    goal: proposal.objective,
+    instructions: "Realiza la actividad y explica tu razonamiento.",
+    parameters: proposal.componentParameters,
+  });
+  return prepared.ok ? null : prepared;
+}
+
 function filename(request, revision, suffix) {
   const safeRequest = request.requestId.replace(/[^a-z0-9_-]/gi, "-");
   const safeRevision = revision.replace(/[^a-z0-9_-]/gi, "-");
@@ -185,6 +201,10 @@ function upsertValidActivity(workspace, request, workflowState, revision) {
               title: proposal.title,
               objective: proposal.objective,
               referenceId: proposal.referenceId,
+              componentType: proposal.componentType || item.componentType,
+              parameters: isRecord(proposal.componentParameters)
+                ? proposal.componentParameters
+                : item.parameters,
               revisionIds: [...item.revisionIds, revisionRecord.id],
             }
           : item,
@@ -197,8 +217,10 @@ function upsertValidActivity(workspace, request, workflowState, revision) {
           objective: proposal.objective,
           subjectId: request.subjectId ?? null,
           referenceId: proposal.referenceId,
-          componentType: "assessment",
-          parameters: {},
+          componentType: proposal.componentType || "assessment",
+          parameters: isRecord(proposal.componentParameters)
+            ? proposal.componentParameters
+            : {},
           revisionIds: [revisionRecord.id],
           createdAt: new Date().toISOString(),
         },
@@ -206,6 +228,11 @@ function upsertValidActivity(workspace, request, workflowState, revision) {
 
   return {
     ...workspace,
+    requests: workspace.requests.map((item) =>
+      item.requestId === request.requestId
+        ? { ...item, activityId }
+        : item,
+    ),
     activities: nextActivities,
     revisions: [...workspace.revisions, revisionRecord],
   };
@@ -329,6 +356,22 @@ export async function createAulionApp(deska, root, options = {}) {
       await commit((domain) => {
         const request = domain.requests.find((item) => item.requestId === requestId);
         if (!request) throw makeError("not_found", "Solicitud no encontrada.");
+        if (
+          request.preferredComponentType &&
+          input.componentType !== request.preferredComponentType
+        ) {
+          throw makeError(
+            "conflict",
+            `La solicitud exige componentType=${request.preferredComponentType}.`,
+          );
+        }
+        const typedValidation = validateTypedComponent(input);
+        if (typedValidation) {
+          throw makeError(
+            "invalid_input",
+            typedValidation.errors?.[0]?.message ?? "Parámetros de actividad inválidos.",
+          );
+        }
         const state = workflowFor(request);
         const result = submitProposal(state, input, requestContext(request));
         if (!result.ok) throw makeError(result.code, result.message);
@@ -489,12 +532,27 @@ export async function createAulionApp(deska, root, options = {}) {
           reference,
         });
         if (!result.ok) throw makeError(result.code, result.message);
-        request = result.request;
-        return result.domain;
+        request = {
+          ...result.request,
+          preferredComponentType: form.componentType || null,
+        };
+        return {
+          ...result.domain,
+          requests: result.domain.requests.map((item) =>
+            item.requestId === request.requestId ? request : item,
+          ),
+        };
       });
       await prepareOffer(
         request,
-        `Prepara la solicitud ${request.requestId}. Devuelve una propuesta estructurada completa; no apruebes ni exportes.`,
+        [
+          `Prepara la solicitud ${request.requestId}. Devuelve una propuesta estructurada completa; no apruebes ni exportes.`,
+          `Puedes elegir componentType entre: ${listActivityTypes().join(", ")}.`,
+          request.preferredComponentType
+            ? `Usa componentType=${request.preferredComponentType}.`
+            : "Selecciona el componentType que mejor corresponda al objetivo.",
+          "Incluye componentParameters planos según la skill; no generes HTML ni JavaScript libre.",
+        ].join("\n"),
       );
       return {
         ok: true,

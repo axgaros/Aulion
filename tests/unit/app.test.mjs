@@ -289,6 +289,43 @@ test("vision does not upload before consent and uploads once when offered", asyn
   app.destroy();
 });
 
+test("collective reinforcement creates a child request without student diagnosis", async () => {
+  const fake = createFakeDeska(seedSnapshot());
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  await fake.call("valid", "submit_activity", clone(proposal));
+  const activity = view.getPorts().getState().domain.activities[0];
+
+  const result = await view.getPorts().onReinforceActivity(
+    activity.id,
+    "El grupo confundió denominadores en dos ejemplos.",
+  );
+  const state = view.getPorts().getState();
+  assert.equal(result.ok, true);
+  assert.equal(state.domain.requests.at(-1).workflow, "reinforcement");
+  assert.match(fake.offers[0].text, /observación colectiva/i);
+  assert.match(fake.offers[0].text, /No diagnostiques alumnos/i);
+  app.destroy();
+});
+
+test("practice evaluation prepares criteria-driven work but no official grade", async () => {
+  const fake = createFakeDeska(seedSnapshot());
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  await fake.call("valid", "submit_activity", clone(proposal));
+  const activity = view.getPorts().getState().domain.activities[0];
+
+  const result = await view.getPorts().onEvaluateActivity(
+    activity.id,
+    "Explica la comparación y usa productos cruzados.",
+  );
+  const state = view.getPorts().getState();
+  assert.equal(result.ok, true);
+  assert.equal(state.domain.requests.at(-1).workflow, "evaluation");
+  assert.match(fake.offers[0].text, /No uses notas oficiales/i);
+  app.destroy();
+});
+
 test("read-back confirms a durable write when set does not settle", async () => {
   const fake = createFakeDeska(seedSnapshot(), { hangingSet: true });
   const view = mountRecorder();

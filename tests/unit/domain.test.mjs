@@ -92,6 +92,7 @@ test("request child keeps parent, exact duration and original", () => {
   assert.equal(child.ok, true);
   assert.equal(child.request.durationMinutes, 20);
   assert.equal(child.request.parentRequestId, parent.request.requestId);
+  assert.notEqual(child.request.contextId, parent.request.contextId);
   assert.equal(child.domain.requests[0].durationMinutes, 30);
 });
 

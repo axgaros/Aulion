@@ -1,6 +1,6 @@
 # Aulion P0 - contrato congelado
 
-**Contrato:** `aulion-p0`, revision 4
+**Contrato:** `aulion-p0`, revision 5
 **Fecha:** 2026-12-11  
 **Autoridad externa:** Deska Desktop 2.10.0, manifiesto schema 1 y SDK 8.  
 **Contrato legible por maquina:** `contracts/p0.contract.json`.
@@ -36,6 +36,7 @@ La salida no incluye nombres de alumnos, notas oficiales, credenciales ni rutas 
 Entrada: `{requestId, attemptId, baseRevision, kind, title, objective, referenceId, segments, questions}`.
 
 - `kind` vale `lesson_activity`.
+- `componentType` y `componentParameters` son opcionales, compatibles y validados contra el registro de actividades. No habilitan acciones MCP nuevas.
 - Se aceptan 2-6 segmentos y 3-5 preguntas.
 - Cada segmento usa `{label, minutes, instruction, resource}` y la suma de minutos no excede la duracion solicitada.
 - Cada pregunta usa `{question, optionA, optionB, optionC, optionD, correctOption, explanation, points}`; las cuatro opciones son no vacias y distintas; `correctOption` pertenece a `A`-`D`.

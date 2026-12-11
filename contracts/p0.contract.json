@@ -1,6 +1,6 @@
 {
   "contract": "aulion-p0",
-  "revision": 4,
+  "revision": 5,
   "status": "frozen",
   "panelId": "aulion",
   "manifestVersion": "0.1.0",
@@ -187,6 +187,13 @@
           "referenceId": {
             "type": "string",
             "maxLength": 120
+          },
+          "componentType": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "componentParameters": {
+            "type": "object"
           },
           "segments": {
             "type": "array",

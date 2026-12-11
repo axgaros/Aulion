@@ -330,14 +330,16 @@ export function createRequest(domain, input, options = {}) {
 export function createChildRequest(domain, parentRequestId, input, options = {}) {
   const parent = domain.requests.find((item) => item.requestId === parentRequestId);
   if (!parent) return { ok: false, code: "not_found", message: "Solicitud original no encontrada.", domain };
+  const { contextId: _parentContextId, ...parentFields } = parent;
   return createRequest(
     domain,
     {
-      ...parent,
+      ...parentFields,
       ...input,
       parentRequestId,
       confirmed: true,
       reference: parent.reference,
+      contextId: input?.contextId,
     },
     options,
   );
