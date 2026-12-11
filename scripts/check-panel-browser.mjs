@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 
@@ -273,6 +273,19 @@ async function evaluate(expression) {
   return result.result.value;
 }
 
+async function capture(name) {
+  const screenshot = await send("Page.captureScreenshot", {
+    format: "png",
+    fromSurface: true,
+  });
+  const directory = resolve("audit", "r6-visual");
+  await mkdir(directory, { recursive: true });
+  await writeFile(
+    join(directory, name),
+    Buffer.from(screenshot.data, "base64"),
+  );
+}
+
 try {
   await send("Page.enable");
   await send("Runtime.enable");
@@ -480,6 +493,28 @@ try {
   assert(adaptation.text.includes("adaptada a 20 min"), "adaptation offer is not 20 minutes");
   assert(adaptation.files.length === 0, "adaptation unexpectedly attached a file");
 
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 900,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")]
+      .find((item) => item.textContent.trim() === "Evaluaciones");
+    button?.click();
+    return Boolean(button);
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  await capture("r6-evaluations-light-900.png");
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")]
+      .find((item) => item.textContent.trim() === "Inicio");
+    button?.click();
+    return Boolean(button);
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+
   const responsive = [];
   for (const width of [360, 600, 900]) {
     await send("Emulation.setDeviceMetricsOverride", {
@@ -489,6 +524,7 @@ try {
       mobile: false,
     });
     await new Promise((resolve) => setTimeout(resolve, 80));
+    await capture(`r6-home-light-${width}.png`);
     responsive.push(await evaluate(`({
       width: ${width},
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
