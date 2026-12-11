@@ -6,6 +6,9 @@ const ACTION_NAMES = Object.freeze([
 
 const ERROR_CODES = new Set([
   "invalid_input",
+  "conflict",
+  "not_found",
+  "failed",
   "request_not_found",
   "stale_revision",
   "attempt_conflict",
@@ -15,6 +18,9 @@ const ERROR_CODES = new Set([
 
 const WIRE_ERRORS = Object.freeze({
   invalid_input: "invalid_input",
+  conflict: "conflict",
+  not_found: "not_found",
+  failed: "failed",
   request_not_found: "not_found",
   reference_not_found: "not_found",
   stale_revision: "conflict",
@@ -58,7 +64,9 @@ function assertHandlers(handlers) {
 
 function errorPayload(error) {
   const code =
-    error && typeof error === "object" && ERROR_CODES.has(error.code)
+    error &&
+    typeof error === "object" &&
+    ERROR_CODES.has(error.code)
       ? WIRE_ERRORS[error.code]
       : "failed";
 
@@ -67,6 +75,35 @@ function errorPayload(error) {
 
 function isPayload(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeResponse(action, payload) {
+  if (!isPayload(payload)) {
+    return { ok: false, error: "failed" };
+  }
+
+  if (payload.ok === false) {
+    const code =
+      typeof payload.error === "string" && WIRE_ERRORS[payload.error]
+        ? WIRE_ERRORS[payload.error]
+        : "failed";
+    return { ok: false, error: code };
+  }
+
+  if (action === "submit_activity") {
+    if (
+      payload.ok !== true ||
+      typeof payload.revision !== "string" ||
+      payload.revision.trim().length === 0 ||
+      payload.revision.length > 20
+    ) {
+      return { ok: false, error: "failed" };
+    }
+
+    return { ok: true, revision: payload.revision };
+  }
+
+  return payload;
 }
 
 export function createDeskaAdapter(client = getDefaultClient()) {
@@ -138,9 +175,7 @@ export function createDeskaAdapter(client = getDefaultClient()) {
         }
       }
 
-      if (!isPayload(payload)) {
-        payload = { ok: false, error: "internal_error" };
-      }
+      payload = normalizeResponse(action, payload);
 
       try {
         await respond(callId, payload);
@@ -183,11 +218,24 @@ export function createDeskaAdapter(client = getDefaultClient()) {
     return client.files.put(file);
   }
 
+  async function removeFile(fileId) {
+    if (typeof fileId !== "string" || fileId.trim().length === 0) {
+      throw new TypeError("fileId must be a non-empty string");
+    }
+
+    if (!client.files || typeof client.files.remove !== "function") {
+      throw new TypeError("Deska client must provide files.remove(fileId)");
+    }
+
+    return client.files.remove(fileId.trim());
+  }
+
   return Object.freeze({
     registerAgentActions,
     respond,
     saveBlob,
     putFile,
+    removeFile,
   });
 }
 
@@ -211,4 +259,8 @@ export function respond(callId, payload) {
 
 export function saveBlob(blob, name) {
   return getDefaultAdapter().saveBlob(blob, name);
+}
+
+export function removeFile(fileId) {
+  return getDefaultAdapter().removeFile(fileId);
 }

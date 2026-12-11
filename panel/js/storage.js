@@ -1,7 +1,127 @@
 export const STORAGE_KEY = "aulion.p0";
 export const RECOVERY_KEY = "aulion.p0.recovery";
+export const SNAPSHOT_SCHEMA_VERSION = 2;
+
+export const SNAPSHOT_LIMITS = Object.freeze({
+  requests: 10,
+  attemptsPerRequest: 5,
+  collectionRecords: 100,
+  diagnostics: 20,
+  identifierLength: 80,
+});
+
 const DEFAULT_WRITE_TIMEOUT_MS = 2000;
 const DEFAULT_CONFIRM_TIMEOUT_MS = 3000;
+const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
+const COLLECTION_NAMES = Object.freeze([
+  "subjects",
+  "groups",
+  "units",
+  "classes",
+  "activities",
+  "materials",
+  "revisions",
+  "requests",
+  "exportRecords",
+]);
+const SNAPSHOT_KEYS = Object.freeze([
+  "schemaVersion",
+  "profile",
+  ...COLLECTION_NAMES,
+  "activeRequestId",
+]);
+const P0_STATES = new Set([
+  "DRAFT",
+  "REQUESTED",
+  "PROPOSED",
+  "VALIDATED",
+  "APPROVED",
+  "EXPORTED",
+  "INVALID",
+  "CANCELLED",
+  "ERROR",
+]);
+const EXPORT_KINDS = new Set(["activity", "worksheet", "key", "plan"]);
+const EXPORT_STATES = new Set(["pending", "saved", "cancelled", "failed"]);
+const COLLECTION_ID_FIELDS = Object.freeze({
+  subjects: "id",
+  groups: "id",
+  units: "id",
+  classes: "id",
+  activities: "id",
+  materials: "id",
+  revisions: "id",
+  requests: "requestId",
+});
+const ENTITY_FIELDS = Object.freeze({
+  subjects: ["name", "field", "color", "createdAt"],
+  groups: ["name", "grade", "createdAt"],
+  units: ["subjectId", "title", "referenceIds"],
+  classes: [
+    "title",
+    "subjectId",
+    "groupIds",
+    "unitId",
+    "durationMinutes",
+    "resources",
+    "requestIds",
+    "activityIds",
+    "state",
+  ],
+  activities: [
+    "title",
+    "objective",
+    "subjectId",
+    "referenceId",
+    "componentType",
+    "parameters",
+    "revisionIds",
+  ],
+  materials: [
+    "activityId",
+    "revision",
+    "kind",
+    "state",
+    "createdAt",
+  ],
+  revisions: [
+    "activityId",
+    "requestId",
+    "attemptId",
+    "parentRevisionId",
+    "state",
+    "proposal",
+    "changes",
+    "createdAt",
+  ],
+  exportRecords: [
+    "requestId",
+    "revision",
+    "kind",
+    "state",
+    "createdAt",
+  ],
+});
+
+function makeError(code, message, details) {
+  return Object.assign(new Error(message), { code, details });
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isNonemptyText(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isIdentifier(value) {
+  return typeof value === "string" && IDENTIFIER_PATTERN.test(value);
+}
+
+function cloneJson(value) {
+  return JSON.parse(JSON.stringify(value));
+}
 
 function getDefaultClient() {
   const client = globalThis.deska;
@@ -31,9 +151,9 @@ function withTimeout(promise, timeoutMs, label) {
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => {
       reject(
-        Object.assign(
-          new Error(`${label} did not settle within ${timeoutMs} ms`),
-          { code: "internal_error" },
+        makeError(
+          "internal_error",
+          `${label} did not settle within ${timeoutMs} ms`,
         ),
       );
     }, timeoutMs);
@@ -52,10 +172,677 @@ function sameStoredValue(left, right) {
   }
 }
 
+function addError(errors, field, code, message) {
+  errors.push({ field, code, message });
+}
+
+function inspectJsonValue(value, field, errors, seen = new WeakSet(), depth = 0) {
+  if (depth > 32) {
+    addError(errors, field, "json_too_deep", "El valor excede la profundidad segura.");
+    return;
+  }
+
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean"
+  ) {
+    return;
+  }
+
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      addError(errors, field, "not_json_safe", "El número debe ser finito.");
+    }
+    return;
+  }
+
+  if (
+    value === undefined ||
+    typeof value === "function" ||
+    typeof value === "symbol" ||
+    typeof value === "bigint"
+  ) {
+    addError(errors, field, "not_json_safe", "El valor no es serializable como JSON.");
+    return;
+  }
+
+  if (
+    (typeof Blob !== "undefined" && value instanceof Blob) ||
+    value instanceof ArrayBuffer ||
+    ArrayBuffer.isView(value)
+  ) {
+    addError(
+      errors,
+      field,
+      "blob_not_allowed",
+      "Los blobs deben permanecer fuera del snapshot JSON.",
+    );
+    return;
+  }
+
+  if (seen.has(value)) {
+    addError(errors, field, "cyclic_value", "El snapshot no puede contener ciclos.");
+    return;
+  }
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      inspectJsonValue(item, `${field}[${index}]`, errors, seen, depth + 1);
+    });
+    seen.delete(value);
+    return;
+  }
+
+  if (!isRecord(value)) {
+    addError(errors, field, "not_json_safe", "El snapshot solo admite objetos JSON.");
+    seen.delete(value);
+    return;
+  }
+
+  for (const [key, item] of Object.entries(value)) {
+    inspectJsonValue(item, field ? `${field}.${key}` : key, errors, seen, depth + 1);
+  }
+  seen.delete(value);
+}
+
+function validateProfile(profile, errors) {
+  if (profile === null) {
+    return;
+  }
+
+  if (!isRecord(profile)) {
+    addError(errors, "profile", "invalid_structure", "profile debe ser objeto o null.");
+    return;
+  }
+
+  if (!isIdentifier(profile.id)) {
+    addError(errors, "profile.id", "invalid_identifier", "profile.id no es un token válido.");
+  }
+
+  for (const fieldName of ["grade", "phase", "defaultMinutes"]) {
+    const value = profile[fieldName];
+    if (value !== null && !Number.isInteger(value)) {
+      addError(
+        errors,
+        `profile.${fieldName}`,
+        "invalid_structure",
+        `${fieldName} debe ser entero o null.`,
+      );
+    }
+  }
+
+  if (profile.field !== null && typeof profile.field !== "string") {
+    addError(errors, "profile.field", "invalid_structure", "field debe ser texto o null.");
+  }
+
+  for (const fieldName of ["resources", "preferences"]) {
+    if (!Array.isArray(profile[fieldName])) {
+      addError(
+        errors,
+        `profile.${fieldName}`,
+        "invalid_structure",
+        `${fieldName} debe ser un arreglo.`,
+      );
+    }
+  }
+
+  if (typeof profile.origin !== "string") {
+    addError(errors, "profile.origin", "invalid_structure", "origin debe ser texto.");
+  }
+
+  if (typeof profile.confirmed !== "boolean") {
+    addError(
+      errors,
+      "profile.confirmed",
+      "invalid_structure",
+      "confirmed debe ser booleano.",
+    );
+  }
+}
+
+function validateCollection(name, records, errors) {
+  if (!Array.isArray(records)) {
+    addError(errors, name, "invalid_structure", `${name} debe ser un arreglo.`);
+    return;
+  }
+
+  if (records.length > SNAPSHOT_LIMITS.collectionRecords) {
+    addError(
+      errors,
+      name,
+      "limit_exceeded",
+      `${name} excede ${SNAPSHOT_LIMITS.collectionRecords} registros.`,
+    );
+  }
+
+  const idField = COLLECTION_ID_FIELDS[name];
+  const seenIds = new Set();
+  const requiredFields = ENTITY_FIELDS[name] ?? [];
+
+  records.forEach((record, index) => {
+    const field = `${name}[${index}]`;
+    if (!isRecord(record)) {
+      addError(errors, field, "invalid_structure", "Cada registro debe ser un objeto.");
+      return;
+    }
+
+    if (idField) {
+      const id = record[idField];
+      if (!isIdentifier(id)) {
+        addError(
+          errors,
+          `${field}.${idField}`,
+          "invalid_identifier",
+          `${idField} no es un token local válido.`,
+        );
+      } else if (seenIds.has(id)) {
+        addError(errors, `${field}.${idField}`, "duplicate_id", `${idField} está duplicado.`);
+      } else {
+        seenIds.add(id);
+      }
+    }
+
+    for (const requiredField of requiredFields) {
+      if (!Object.hasOwn(record, requiredField)) {
+        addError(
+          errors,
+          `${field}.${requiredField}`,
+          "invalid_structure",
+          `Falta ${requiredField}.`,
+        );
+      }
+    }
+
+    if (name === "exportRecords") {
+      if (!EXPORT_KINDS.has(record.kind)) {
+        addError(
+          errors,
+          `${field}.kind`,
+          "invalid_structure",
+          "El ledger usa un tipo de exportación desconocido.",
+        );
+      }
+      if (!EXPORT_STATES.has(record.state)) {
+        addError(
+          errors,
+          `${field}.state`,
+          "invalid_structure",
+          "El ledger usa un estado de exportación desconocido.",
+        );
+      }
+    }
+  });
+}
+
+function validateRequest(request, index, errors) {
+  const field = `requests[${index}]`;
+  const required = [
+    "requestId",
+    "contextId",
+    "workflow",
+    "topic",
+    "phase",
+    "grade",
+    "field",
+    "durationMinutes",
+    "resources",
+    "preferences",
+    "reference",
+    "revision",
+    "parentRequestId",
+    "classId",
+    "activityId",
+    "requestText",
+    "confirmed",
+    "createdAt",
+    "attempts",
+  ];
+
+  for (const key of required) {
+    if (!Object.hasOwn(request, key)) {
+      addError(errors, `${field}.${key}`, "invalid_structure", `Falta ${key}.`);
+    }
+  }
+
+  if (!Array.isArray(request.attempts)) {
+    addError(errors, `${field}.attempts`, "invalid_structure", "attempts debe ser un arreglo.");
+  } else {
+    if (request.attempts.length > SNAPSHOT_LIMITS.attemptsPerRequest) {
+      addError(
+        errors,
+        `${field}.attempts`,
+        "limit_exceeded",
+        `Cada solicitud admite ${SNAPSHOT_LIMITS.attemptsPerRequest} intentos.`,
+      );
+    }
+
+    const attempts = new Set();
+    request.attempts.forEach((attempt, attemptIndex) => {
+      const attemptField = `${field}.attempts[${attemptIndex}]`;
+      if (!isRecord(attempt)) {
+        addError(errors, attemptField, "invalid_structure", "El intento debe ser un objeto.");
+        return;
+      }
+
+      if (!isIdentifier(attempt.attemptId)) {
+        addError(
+          errors,
+          `${attemptField}.attemptId`,
+          "invalid_identifier",
+          "attemptId no es un token local válido.",
+        );
+      } else if (attempts.has(attempt.attemptId)) {
+        addError(
+          errors,
+          `${attemptField}.attemptId`,
+          "duplicate_id",
+          "attemptId está duplicado en la solicitud.",
+        );
+      } else {
+        attempts.add(attempt.attemptId);
+      }
+
+      if (!isNonemptyText(attempt.revision)) {
+        addError(
+          errors,
+          `${attemptField}.revision`,
+          "invalid_structure",
+          "revision debe ser texto no vacío.",
+        );
+      }
+
+      if (!P0_STATES.has(attempt.state)) {
+        addError(
+          errors,
+          `${attemptField}.state`,
+          "invalid_state",
+          "El intento usa un estado P0 desconocido.",
+        );
+      }
+    });
+  }
+
+  for (const key of ["errors", "warnings"]) {
+    if (request[key] !== undefined) {
+      if (!Array.isArray(request[key])) {
+        addError(errors, `${field}.${key}`, "invalid_structure", `${key} debe ser un arreglo.`);
+      } else if (request[key].length > SNAPSHOT_LIMITS.diagnostics) {
+        addError(
+          errors,
+          `${field}.${key}`,
+          "limit_exceeded",
+          `${key} excede ${SNAPSHOT_LIMITS.diagnostics} diagnósticos.`,
+        );
+      }
+    }
+  }
+
+  if (!isRecord(request.reference)) {
+    addError(errors, `${field}.reference`, "invalid_structure", "reference debe ser objeto.");
+  }
+
+  for (const key of ["contextId", "workflow", "topic", "field", "requestText", "createdAt"]) {
+    if (typeof request[key] !== "string") {
+      addError(errors, `${field}.${key}`, "invalid_structure", `${key} debe ser texto.`);
+    }
+  }
+
+  for (const key of ["phase", "grade", "durationMinutes"]) {
+    if (request[key] !== null && !Number.isInteger(request[key])) {
+      addError(
+        errors,
+        `${field}.${key}`,
+        "invalid_structure",
+        `${key} debe ser entero o null.`,
+      );
+    }
+  }
+
+  for (const key of ["resources", "preferences"]) {
+    if (!Array.isArray(request[key])) {
+      addError(errors, `${field}.${key}`, "invalid_structure", `${key} debe ser un arreglo.`);
+    }
+  }
+
+  for (const key of ["parentRequestId", "classId", "activityId"]) {
+    if (request[key] !== null && !isIdentifier(request[key])) {
+      addError(
+        errors,
+        `${field}.${key}`,
+        "invalid_identifier",
+        `${key} debe ser un token o null.`,
+      );
+    }
+  }
+
+  if (!isNonemptyText(request.revision) || request.revision.length > 20) {
+    addError(
+      errors,
+      `${field}.revision`,
+      "invalid_structure",
+      "revision debe ser texto no vacío de hasta 20 caracteres.",
+    );
+  }
+
+  if (request.state !== undefined && !P0_STATES.has(request.state)) {
+    addError(
+      errors,
+      `${field}.state`,
+      "invalid_state",
+      "La solicitud usa un estado P0 desconocido.",
+    );
+  }
+
+  if (typeof request.confirmed !== "boolean") {
+    addError(errors, `${field}.confirmed`, "invalid_structure", "confirmed debe ser booleano.");
+  }
+}
+
+export function validateSnapshot(value) {
+  const errors = [];
+
+  if (!isRecord(value)) {
+    return {
+      ok: false,
+      errors: [{
+        field: "snapshot",
+        code: "invalid_structure",
+        message: "El snapshot debe ser un objeto.",
+      }],
+    };
+  }
+
+  if (value.schemaVersion !== SNAPSHOT_SCHEMA_VERSION) {
+    addError(
+      errors,
+      "schemaVersion",
+      "unsupported_version",
+      `Se esperaba schemaVersion ${SNAPSHOT_SCHEMA_VERSION}.`,
+    );
+  }
+
+  for (const key of SNAPSHOT_KEYS) {
+    if (!Object.hasOwn(value, key)) {
+      addError(errors, key, "invalid_structure", `Falta ${key}.`);
+    }
+  }
+
+  for (const key of Object.keys(value)) {
+    if (!SNAPSHOT_KEYS.includes(key)) {
+      addError(errors, key, "unknown_field", "El snapshot contiene un campo no admitido.");
+    }
+  }
+
+  validateProfile(value.profile, errors);
+
+  for (const name of COLLECTION_NAMES) {
+    validateCollection(name, value[name], errors);
+  }
+
+  if (Array.isArray(value.requests)) {
+    if (value.requests.length > SNAPSHOT_LIMITS.requests) {
+      addError(
+        errors,
+        "requests",
+        "limit_exceeded",
+        `requests excede ${SNAPSHOT_LIMITS.requests} solicitudes.`,
+      );
+    }
+
+    value.requests.forEach((request, index) => {
+      if (isRecord(request)) {
+        validateRequest(request, index, errors);
+      }
+    });
+  }
+
+  if (value.activeRequestId !== null) {
+    if (!isIdentifier(value.activeRequestId)) {
+      addError(
+        errors,
+        "activeRequestId",
+        "invalid_identifier",
+        "activeRequestId debe ser un token o null.",
+      );
+    } else if (
+      Array.isArray(value.requests) &&
+      !value.requests.some((request) => request?.requestId === value.activeRequestId)
+    ) {
+      addError(
+        errors,
+        "activeRequestId",
+        "not_found",
+        "activeRequestId no existe en requests.",
+      );
+    }
+  }
+
+  inspectJsonValue(value, "snapshot", errors);
+
+  return {
+    ok: errors.length === 0,
+    errors: errors.slice(0, SNAPSHOT_LIMITS.diagnostics),
+  };
+}
+
+export function assertValidSnapshot(value) {
+  const validation = validateSnapshot(value);
+  if (!validation.ok) {
+    throw makeError(
+      "invalid_input",
+      `Snapshot inválido: ${validation.errors[0]?.message ?? "estructura desconocida"}`,
+      validation.errors,
+    );
+  }
+
+  return value;
+}
+
+export function createEmptySnapshot() {
+  return {
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    profile: null,
+    subjects: [],
+    groups: [],
+    units: [],
+    classes: [],
+    activities: [],
+    materials: [],
+    revisions: [],
+    requests: [],
+    activeRequestId: null,
+    exportRecords: [],
+  };
+}
+
+function migrateLegacySnapshot(legacy, options = {}) {
+  if (
+    !isRecord(legacy) ||
+    legacy.stateVersion !== 1 ||
+    !isRecord(legacy.context) ||
+    !isNonemptyText(legacy.requestId)
+  ) {
+    throw makeError(
+      "invalid_input",
+      "El estado P0 no contiene la estructura mínima necesaria para migrar.",
+    );
+  }
+
+  const attempts = Array.isArray(legacy.attempts) ? legacy.attempts : [];
+  if (attempts.length > SNAPSHOT_LIMITS.attemptsPerRequest) {
+    throw makeError(
+      "limit_exceeded",
+      `La solicitud legada excede ${SNAPSHOT_LIMITS.attemptsPerRequest} intentos.`,
+    );
+  }
+
+  if (!attempts.every((attempt) => (
+    isRecord(attempt) &&
+    isIdentifier(attempt.attemptId) &&
+    isNonemptyText(attempt.revision) &&
+    P0_STATES.has(attempt.state)
+  ))) {
+    throw makeError("invalid_input", "La solicitud legada contiene intentos inválidos.");
+  }
+
+  const requestId = legacy.requestId.trim();
+  const context = legacy.context;
+  const reference = isRecord(context.reference) ? cloneJson(context.reference) : null;
+  const createdAt =
+    typeof options.now === "string" && options.now.length > 0
+      ? options.now
+      : new Date().toISOString();
+  const profileId = `legacy-profile-${requestId}`.slice(
+    0,
+    SNAPSHOT_LIMITS.identifierLength,
+  );
+  const subjectId = isNonemptyText(context.field)
+    ? `legacy-subject-${requestId}`.slice(0, SNAPSHOT_LIMITS.identifierLength)
+    : null;
+  const validAttempt = [...attempts]
+    .reverse()
+    .find((attempt) => attempt.state === "VALIDATED" && isRecord(attempt.proposal));
+  const activityId = validAttempt
+    ? `legacy-activity-${requestId}`.slice(0, SNAPSHOT_LIMITS.identifierLength)
+    : null;
+  const profile = {
+    id: profileId,
+    grade: Number.isInteger(context.grade) ? context.grade : null,
+    phase: Number.isInteger(context.phase) ? context.phase : null,
+    field: typeof context.field === "string" ? context.field : null,
+    defaultMinutes:
+      Number.isInteger(context.durationMinutes) ? context.durationMinutes : null,
+    resources: Array.isArray(context.resources) ? cloneJson(context.resources) : [],
+    preferences: Array.isArray(context.preferences) ? cloneJson(context.preferences) : [],
+    origin: "legacy",
+    confirmed: false,
+  };
+  const subjects =
+    subjectId === null
+      ? []
+      : [{
+          id: subjectId,
+          name: profile.field,
+          field: profile.field,
+          color: "wine",
+          createdAt,
+        }];
+  const revisions = attempts.map((attempt, index) => ({
+    id: `legacy-revision-${index + 1}`,
+    activityId,
+    requestId,
+    attemptId: attempt.attemptId,
+    parentRevisionId: null,
+    state: attempt.state,
+    proposal: isRecord(attempt.proposal) ? cloneJson(attempt.proposal) : null,
+    changes: [],
+    createdAt,
+  }));
+  const activities = validAttempt
+    ? [{
+        id: activityId,
+        title:
+          isNonemptyText(validAttempt.proposal.title)
+            ? validAttempt.proposal.title
+            : "Actividad legada",
+        objective:
+          isNonemptyText(validAttempt.proposal.objective)
+            ? validAttempt.proposal.objective
+            : "",
+        subjectId,
+        referenceId:
+          isNonemptyText(validAttempt.proposal.referenceId)
+            ? validAttempt.proposal.referenceId
+            : reference?.id ?? "",
+        componentType: "lesson_activity",
+        parameters: {},
+        revisionIds: revisions.map((revision) => revision.id),
+      }]
+    : [];
+  const request = {
+    requestId,
+    contextId:
+      isNonemptyText(context.contextId)
+        ? context.contextId
+        : `legacy-context-${requestId}`,
+    workflow:
+      isNonemptyText(context.workflow)
+        ? context.workflow
+        : isNonemptyText(legacy.workflow)
+          ? legacy.workflow
+          : "lesson_activity",
+    topic: isNonemptyText(context.topic) ? context.topic : "",
+    phase: Number.isInteger(context.phase) ? context.phase : null,
+    grade: Number.isInteger(context.grade) ? context.grade : null,
+    field: typeof context.field === "string" ? context.field : "",
+    durationMinutes:
+      Number.isInteger(context.durationMinutes) ? context.durationMinutes : null,
+    resources: Array.isArray(context.resources) ? cloneJson(context.resources) : [],
+    preferences: Array.isArray(context.preferences) ? cloneJson(context.preferences) : [],
+    reference,
+    revision: "r0",
+    parentRequestId: null,
+    classId: null,
+    activityId,
+    requestText:
+      typeof legacy.requestText === "string"
+        ? legacy.requestText
+        : typeof context.requestText === "string"
+          ? context.requestText
+          : "",
+    confirmed: false,
+    createdAt,
+    state: "REQUESTED",
+    errors: [],
+    warnings: [],
+    attempts: cloneJson(attempts),
+    readOnly: true,
+    acceptsAgentResponses: false,
+    legacyEvidence: {
+      source: "aulion.p0",
+      stateVersion: 1,
+      revision: typeof legacy.revision === "string" ? legacy.revision : null,
+      state: typeof legacy.state === "string" ? legacy.state : null,
+      approvedRevision:
+        typeof legacy.approvedRevision === "string"
+          ? legacy.approvedRevision
+          : null,
+      exportedRevision:
+        typeof legacy.exportedRevision === "string"
+          ? legacy.exportedRevision
+          : null,
+    },
+  };
+
+  const snapshot = {
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    profile,
+    subjects,
+    groups: [],
+    units: [],
+    classes: [],
+    activities,
+    materials: [],
+    revisions,
+    requests: [request],
+    activeRequestId: requestId,
+    exportRecords: [],
+  };
+
+  assertValidSnapshot(snapshot);
+  return snapshot;
+}
+
+export { migrateLegacySnapshot };
+
 export function createStorageApi(client = getDefaultClient(), options = {}) {
   assertClient(client);
 
   let writeTail = Promise.resolve();
+  let currentRequestId = null;
+  const legacyCompatibility = options.legacyCompatibility !== false;
   const writeTimeoutMs =
     Number.isInteger(options.writeTimeoutMs) && options.writeTimeoutMs > 0
       ? options.writeTimeoutMs
@@ -64,29 +851,21 @@ export function createStorageApi(client = getDefaultClient(), options = {}) {
     Number.isInteger(options.confirmTimeoutMs) && options.confirmTimeoutMs > 0
       ? options.confirmTimeoutMs
       : DEFAULT_CONFIRM_TIMEOUT_MS;
+  const now = typeof options.now === "function" ? options.now : () => new Date().toISOString();
 
-  async function loadState() {
-    const state = await client.storage.get(STORAGE_KEY);
-    return state ?? null;
-  }
-
-  async function saveState(state) {
-    if (state === undefined) {
-      throw new TypeError("state must not be undefined");
-    }
-
-    const write = client.storage.set(STORAGE_KEY, state);
+  async function writeValue(key, value, label) {
+    const write = client.storage.set(key, value);
     try {
-      await withTimeout(write, writeTimeoutMs, "storage.set");
+      await withTimeout(write, writeTimeoutMs, label);
       return;
     } catch (error) {
-      if (error?.message?.startsWith("storage.set did not settle")) {
+      if (error?.message?.startsWith(`${label} did not settle`)) {
         const observed = await withTimeout(
-          client.storage.get(STORAGE_KEY),
+          client.storage.get(key),
           confirmTimeoutMs,
-          "storage.get confirmation",
+          `${label} confirmation`,
         );
-        if (sameStoredValue(observed, state)) {
+        if (sameStoredValue(observed, value)) {
           return;
         }
       }
@@ -94,8 +873,20 @@ export function createStorageApi(client = getDefaultClient(), options = {}) {
     }
   }
 
-  async function loadRecovery() {
-    return client.storage.get(RECOVERY_KEY);
+  async function readValue(key, label) {
+    return withTimeout(client.storage.get(key), confirmTimeoutMs, label);
+  }
+
+  function assertValidRecoveryValue(value) {
+    const errors = [];
+    inspectJsonValue(value, "recovery", errors);
+    if (errors.length > 0) {
+      throw makeError(
+        "invalid_input",
+        "El valor de recuperación debe ser JSON seguro.",
+        errors.slice(0, SNAPSHOT_LIMITS.diagnostics),
+      );
+    }
   }
 
   async function saveRecovery(value) {
@@ -103,15 +894,201 @@ export function createStorageApi(client = getDefaultClient(), options = {}) {
       throw new TypeError("recovery value must not be undefined");
     }
 
-    await client.storage.set(RECOVERY_KEY, value);
+    assertValidRecoveryValue(value);
+    await writeValue(RECOVERY_KEY, cloneJson(value), "storage.set recovery");
   }
 
-  function withWriteQueue(task) {
+  async function archiveRecovery(reason, previous, details = {}) {
+    const existing = await readValue(RECOVERY_KEY, "storage.get recovery");
+
+    const priorEntries =
+      isRecord(existing) && Array.isArray(existing.entries)
+        ? cloneJson(existing.entries)
+        : existing === null || existing === undefined
+          ? []
+          : [cloneJson(existing)];
+    const record = {
+      reason,
+      previous: cloneJson(previous),
+      details: cloneJson(details),
+      createdAt: now(),
+    };
+    const archive = {
+      schemaVersion: 1,
+      ...record,
+      entries: [...priorEntries, record],
+    };
+
+    await saveRecovery(archive);
+    return archive;
+  }
+
+  async function persistSnapshot(state) {
+    if (legacyCompatibility && !Object.hasOwn(state, "schemaVersion")) {
+      const errors = [];
+      inspectJsonValue(state, "legacy_state", errors);
+      if (errors.length > 0) {
+        throw makeError(
+          "invalid_input",
+          "El estado P0 transitorio debe ser JSON seguro.",
+          errors.slice(0, SNAPSHOT_LIMITS.diagnostics),
+        );
+      }
+
+      const stored = cloneJson(state);
+      await writeValue(STORAGE_KEY, stored, "storage.set");
+      return stored;
+    }
+
+    assertValidSnapshot(state);
+    const stored = cloneJson(state);
+    await writeValue(STORAGE_KEY, stored, "storage.set");
+    return stored;
+  }
+
+  async function loadState() {
+    const stored = await readValue(STORAGE_KEY, "storage.get");
+
+    if (stored === null || stored === undefined) {
+      const empty = createEmptySnapshot();
+      await persistSnapshot(empty);
+      return cloneJson(empty);
+    }
+
+    if (stored?.schemaVersion === SNAPSHOT_SCHEMA_VERSION) {
+      const validation = validateSnapshot(stored);
+      if (validation.ok) {
+        return cloneJson(stored);
+      }
+
+      await archiveRecovery("invalid_snapshot", stored, {
+        errors: validation.errors,
+      });
+      const empty = createEmptySnapshot();
+      await persistSnapshot(empty);
+      return empty;
+    }
+
+    if (stored?.stateVersion === 1) {
+      try {
+        const migrated = migrateLegacySnapshot(stored, { now: now() });
+        await archiveRecovery("legacy_migration", stored, {
+          from: "stateVersion:1",
+          to: `schemaVersion:${SNAPSHOT_SCHEMA_VERSION}`,
+        });
+        await persistSnapshot(migrated);
+        return migrated;
+      } catch (error) {
+        if (legacyCompatibility) {
+          return cloneJson(stored);
+        }
+
+        await archiveRecovery("invalid_legacy_snapshot", stored, {
+          errors: error?.details ?? [{
+            field: "snapshot",
+            code: error?.code ?? "invalid_input",
+            message: error?.message ?? "Migración fallida.",
+          }],
+        });
+        const empty = createEmptySnapshot();
+        await persistSnapshot(empty);
+        return empty;
+      }
+    }
+
+    if (legacyCompatibility && isRecord(stored)) {
+      return cloneJson(stored);
+    }
+
+    await archiveRecovery("invalid_snapshot", stored, {
+      errors: [{
+        field: "schemaVersion",
+        code: "unsupported_version",
+        message: "El valor almacenado no usa un snapshot admitido.",
+      }],
+    });
+    const empty = createEmptySnapshot();
+    await persistSnapshot(empty);
+    return empty;
+  }
+
+  function findRequest(state, requestId) {
+    if (!isRecord(state) || !Array.isArray(state.requests)) {
+      throw makeError("not_found", "El snapshot no contiene solicitudes.");
+    }
+
+    const resolvedRequestId = requestId ?? state.activeRequestId;
+    if (!isIdentifier(resolvedRequestId)) {
+      throw makeError("not_found", "No hay una solicitud activa válida.");
+    }
+
+    const request = state.requests.find(
+      (candidate) => candidate?.requestId === resolvedRequestId,
+    );
+    if (!request) {
+      throw makeError("not_found", `No existe la solicitud ${resolvedRequestId}.`);
+    }
+
+    return request;
+  }
+
+  function assertExpectedRevision(state, control) {
+    if (!control || control.expectedRevision === undefined) {
+      return;
+    }
+
+    const request = findRequest(state, control.requestId);
+    if (request.revision !== control.expectedRevision) {
+      throw makeError(
+        "stale_revision",
+        `La revisión esperada ${control.expectedRevision} no es la vigente.`,
+        {
+          requestId: request.requestId,
+          expectedRevision: control.expectedRevision,
+          currentRevision: request.revision,
+        },
+      );
+    }
+  }
+
+  function validateWriteControl(control) {
+    if (control === undefined) {
+      return {};
+    }
+
+    if (!isRecord(control)) {
+      throw new TypeError("write control must be an object");
+    }
+
+    if (
+      control.expectedRevision !== undefined &&
+      !isNonemptyText(control.expectedRevision)
+    ) {
+      throw makeError("invalid_input", "expectedRevision debe ser texto no vacío.");
+    }
+
+    if (control.requestId !== undefined && !isIdentifier(control.requestId)) {
+      throw makeError("invalid_input", "requestId no es un token válido.");
+    }
+
+    return control;
+  }
+
+  function withWriteQueue(task, control) {
     if (typeof task !== "function") {
       throw new TypeError("task must be a function");
     }
 
-    const run = writeTail.then(() => task());
+    const writeControl = validateWriteControl(control);
+    const run = writeTail.then(async () => {
+      if (writeControl.expectedRevision === undefined) {
+        return task();
+      }
+
+      const current = await loadState();
+      assertExpectedRevision(current, writeControl);
+      return task(current);
+    });
     writeTail = run.then(
       () => undefined,
       () => undefined,
@@ -120,12 +1097,65 @@ export function createStorageApi(client = getDefaultClient(), options = {}) {
     return run;
   }
 
+  async function saveState(state, control) {
+    if (state === undefined) {
+      throw new TypeError("state must not be undefined");
+    }
+
+    const writeControl = validateWriteControl(control);
+    const performWrite = async () => {
+      if (writeControl.expectedRevision !== undefined) {
+        const current = await loadState();
+        assertExpectedRevision(current, writeControl);
+      }
+      await persistSnapshot(state);
+    };
+
+    if (writeControl.expectedRevision === undefined) {
+      await performWrite();
+      return;
+    }
+
+    await withWriteQueue(performWrite);
+  }
+
+  async function commitState(mutator, control) {
+    if (typeof mutator !== "function") {
+      throw new TypeError("mutator must be a function");
+    }
+
+    const writeControl = validateWriteControl(control);
+    const queueControl = { ...writeControl };
+    if (queueControl.requestId === undefined && currentRequestId !== null) {
+      queueControl.requestId = currentRequestId;
+    }
+
+    return withWriteQueue(async (current) => {
+      const next = await mutator(cloneJson(current));
+      await persistSnapshot(next);
+      return next;
+    }, queueControl);
+  }
+
+  async function loadRecovery() {
+    return readValue(RECOVERY_KEY, "storage.get recovery");
+  }
+
+  function setCurrentRequestId(requestId) {
+    if (requestId !== null && !isIdentifier(requestId)) {
+      throw makeError("invalid_input", "requestId no es un token válido.");
+    }
+    currentRequestId = requestId;
+  }
+
   return Object.freeze({
     loadState,
     saveState,
+    commitState,
     loadRecovery,
     saveRecovery,
     withWriteQueue,
+    setCurrentRequestId,
   });
 }
 
@@ -143,10 +1173,10 @@ export function loadState() {
   return getDefaultStorage().loadState();
 }
 
-export function saveState(state) {
-  return getDefaultStorage().saveState(state);
+export function saveState(state, control) {
+  return getDefaultStorage().saveState(state, control);
 }
 
-export function withWriteQueue(task) {
-  return getDefaultStorage().withWriteQueue(task);
+export function withWriteQueue(task, control) {
+  return getDefaultStorage().withWriteQueue(task, control);
 }

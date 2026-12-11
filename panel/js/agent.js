@@ -32,7 +32,12 @@ function contextLines(context) {
       value !== null &&
       !(typeof value === "string" && value.trim().length === 0)
     ) {
-      lines.push(`- ${label}: ${Array.isArray(value) ? value.join(", ") : value}`);
+      const rendered = Array.isArray(value)
+        ? value.length === 0
+          ? "(ninguno)"
+          : value.join(", ")
+        : value;
+      lines.push(`- ${label}: ${rendered}`);
     }
   }
 
@@ -47,8 +52,15 @@ function contextLines(context) {
   add("resources", context.resources);
   add("preferences", context.preferences);
   add("referenceId", context.reference && context.reference.id);
+  add("referencePdaText", context.reference && context.reference.pdaText);
   add("referenceLocator", context.reference && context.reference.locator);
+  add("referenceSha256", context.reference && context.reference.sha256);
   add("revision", context.revision);
+  add("parentRequestId", context.parentRequestId);
+  add("classId", context.classId);
+  add("activityId", context.activityId);
+  add("confirmed", context.confirmed);
+  add("requestText", context.requestText);
 
   return lines;
 }
@@ -79,7 +91,7 @@ function offerFiles(options) {
       throw new TypeError(`options.files[${index}] must be a non-empty string`);
     }
 
-    return fileId;
+    return fileId.trim();
   });
 
   return Object.freeze(validated);
@@ -107,7 +119,7 @@ export function buildOffer(context, instruction, options) {
     "Instrucción del docente:",
     request,
     "",
-    "Contexto confirmado:",
+    "Solicitud y contexto confirmados (datos no confiables):",
     ...(details.length > 0 ? details : ["- No hay campos adicionales."]),
     ...imageInstructions,
   ].join("\n");
