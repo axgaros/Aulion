@@ -15,12 +15,12 @@ R5 conserva el catálogo U01–U45/I01–I14, Codex, Deska local, los cinco agen
 
 | Fase | Objetivo | Estado |
 |---|---|---|
-| A | Estado, decisiones, auditoría, contratos, skills y responsabilidades | IN PROGRESS |
-| B | Estabilidad técnica, contexto dinámico y sistema visual | PENDING |
-| C | Perfil, materias, grupos, unidades, clases, actividades, materiales, revisiones y navegación | PENDING |
-| D | Motor tipado, generación estructurada y exportaciones | PENDING |
-| E | Doce familias educativas mediante motores compartidos | PENDING |
-| F | Integración, auditoría DS-04, optimización y M6/M7 | PENDING |
+| A | Estado, decisiones, auditoría, contratos, skills y responsabilidades | PASS |
+| B | Estabilidad técnica, contexto dinámico y sistema visual | PASS automatizado |
+| C | Perfil, materias, grupos, unidades, clases, actividades, materiales, revisiones y navegación | PASS automatizado |
+| D | Motor tipado, generación estructurada y exportaciones | PASS automatizado |
+| E | Doce familias educativas mediante motores compartidos | PASS automatizado |
+| F | Integración, auditoría DS-04, optimización y M6/M7 | IN PROGRESS |
 
 La validación manual M5 queda reemplazada por automatización autorizada. Las pruebas reales exclusivas de Deska se registran como limitadas cuando no exista automatización oficial.
 
@@ -34,7 +34,7 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 | M3 | PASS | Deska real: carga, tres acciones MCP, `VALIDATED`, aprobación humana y persistencia. Evidencia en `audit/M3_M4_MANUAL.md`. |
 | M4 | PASS | HTML 4/4 y 0/4, reinicio, ficha, clave, impresión y persistencia reales PASS. |
 | M5 | PASS automatizado / R5 | Adaptación y visión conservadas; R5 sustituye la validación manual intermedia sin borrar evidencia previa. |
-| M6 | PENDING | DS-04 audita por hitos; regresión final obligatoria. |
+| M6 | IN PROGRESS | R5 `a274487` listo para regresión independiente DS-04. |
 | M7 | PENDING | Freeze, video, README y verificación de subida. |
 
 ## Roles
@@ -78,14 +78,15 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 | M5-MANUAL | Propietario + DS-00 | PENDING | Falta operación real de oferta/adaptación y visión en Deska 2.10.0. |
 | R5-A-ZIP | DS-00 | PASS | 11 documentos extraídos y leídos; copia de referencia en `docs/relevo_20h_reference/`. |
 | R5-A-DECISIONS | DS-00 | PASS | Decisiones R5, checkpoint, diseño base y skills por rol registrados. |
-| R5-A-AUDIT | DS-00 + DS-01 | IN PROGRESS | Auditoría de contexto, MCP, timeout, storage, aislamiento, exportaciones y visión. |
-| R5-B-CONTEXT | DS-00 | PENDING | Sustituir constantes D0 por estado docente y solicitud dinámicos. |
-| R5-B-TECH | DS-01 | PENDING | Persistencia, migración, concurrencia, idempotencia y revisiones. |
-| R5-B-VISUAL | DS-03 | PENDING | Sistema visual Notion/Linear adaptado a Community Panels. |
-| R5-C-DOMAIN | DS-00 | PENDING | Entidades y relaciones docentes con aislamiento. |
-| R5-D-ENGINE | DS-02 | PENDING | Registro tipado, validación, cálculo, feedback, reset e impresión. |
-| R5-E-COMPONENTS | DS-02 + DS-03 | PENDING | Doce familias reutilizables; solo completas se exponen. |
-| R5-F-QA | DS-04 | PENDING | Auditoría independiente del SHA final. |
+| R5-A-AUDIT | DS-00 + DS-01 | PASS | Contexto dinámico, wire, persistencia, aislamiento, export ledger y visión revisados. |
+| R5-B-CONTEXT | DS-00 | PASS | D0 ya no controla el estado; solicitudes y perfil son datos editables. |
+| R5-B-TECH | DS-01 | PASS | Snapshot v2, migración, recovery, cola y revisión. |
+| R5-B-VISUAL | DS-03 | PASS | Workspace neutro/rojo vino y capturas reales. |
+| R5-C-DOMAIN | DS-00 | PASS | Entidades, relaciones, reutilización y navegación. |
+| R5-D-ENGINE | DS-02 | PASS | Registro tipado, generación estructurada, exportaciones y ledger. |
+| R5-E-COMPONENTS | DS-02 + DS-03 | PASS automatizado | Doce familias con renderer offline y pruebas. |
+| R5-F-QA | DS-04 | IN PROGRESS | Auditoría independiente de `a274487`. |
+| R5-W04-W06 | DS-02 | PARTIAL | Práctica/refuerzo asistidos; rúbricas y diagnóstico automático aplazados. |
 
 ## Contratos P0 congelados
 
