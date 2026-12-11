@@ -71,7 +71,7 @@ process.stdout.write(
       fixture: "PASS",
       questions: fixture.questions.length,
       totalPoints,
-      runtime: "NOT RUN — requires Deska Desktop",
+      runtimeEvidence: "PASS in audit/M1_DESKTOP.md (Deska Desktop 2.10.0)",
     },
     null,
     2,

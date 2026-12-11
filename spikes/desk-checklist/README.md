@@ -4,7 +4,7 @@ Este paquete reproduce el ejemplo aislado de la documentación oficial de MCP pa
 
 No es parte del producto Aulion. Sirve para demostrar un puente real antes del contrato M2.
 
-## Carga y prueba manual
+## Carga y prueba reproducibles
 
 1. Abrir Deska Desktop 2.9.0 o posterior.
 2. Entrar en **Build a panel** y elegir **Load a folder**.
@@ -21,4 +21,4 @@ No es parte del producto Aulion. Sirve para demostrar un puente real antes del c
 10. Verificar en el registro nativo que el agente usó `panels_connected` y `panel_action`, que el elemento cambió en la interfaz y que una lectura pausó el turno para aprobación.
 11. Repetir con MCP desactivado y con entradas inválidas; registrar rechazos sin mutación.
 
-Todos los resultados de runtime siguen pendientes hasta adjuntar versión visible, agente, modelo, capturas y respuestas reales.
+La ejecución de referencia terminó el 2026-12-11 con Deska 2.10.0. Los resultados, versión, agente, modelo, respuestas reales y limitaciones están en `audit/M1_DESKTOP.md`. Este README conserva el procedimiento para repetir el spike mediante operación convencional o manual; no autoriza Computer Use.

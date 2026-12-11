@@ -12,8 +12,8 @@
 |---|---|---|
 | M0 | PASS | Repo, decisiones, modelos, roles, límite de concurrencia y delegación real comprobados. |
 | M1 | PASS | Deska 2.10.0; SDK/acciones, agente Flash, permisos, instancia oculta, persistencia y visión comprobados. Evidencia en `audit/M1_DESKTOP.md`. |
-| M2 | IN PROGRESS | M1 desbloqueó contratos; congelar esquemas, interfaces, estados y demo D0. |
-| M3 | PENDING | Depende de contratos congelados M2. |
+| M2 | PASS | Contrato `aulion-p0` revisión 3, tres acciones, estados, límites, interfaces y D0 congelados; ver `audit/M2_CONTRACT.md`. |
+| M3 | IN PROGRESS | Depende de contratos congelados M2; construir trayectoria vertical P0. |
 | M4 | PENDING | Depende de trayectoria vertical estable M3. |
 | M5 | PENDING | Depende del commit estable D0 y spikes aplicables. |
 | M6 | PENDING | DS-04 audita por hitos; regresión final obligatoria. |
@@ -35,19 +35,20 @@
 |---|---|---|---|
 | M0-CONFIG | DS-00 | PASS | `node scripts\check-codex-config.mjs` resuelve modelo `deepseek-flash`, proveedor `deepseek`, cinco perfiles y catálogo Flash/Pro esperado. |
 | M0-DELEGATE | DS-00 | PASS | Sesión real DS-04 con `deepseek-flash`/`high` ejecutada; devolvió auditoría y detectó una contradicción corregida. |
-| M1-SPIKE-PREP | DS-01 | PASS | Paquete aislado Desk Checklist creado desde el contrato oficial; falta la prueba de runtime. |
+| M1-SPIKE-PREP | DS-01 | PASS | Paquete aislado Desk Checklist y prueba de runtime completados; evidencia en `audit/M1_DESKTOP.md`. |
 | M1-DESKTOP | Propietario + DS-01 | PASS | Deska 2.10.0; agente OpenCode/DeepSeek Flash high; lectura/escritura, permisos, instancia oculta, persistencia y visión reales. |
 | M1-SEP | DS-02 | PASS | Fase 5 p. 49, columna quinto grado y hash oficial verificados; fixture `SYN-F5-FRAC-001` creado. |
 | M1-UX | DS-03 | PASS | Patrón Community Panel y pantalla D0 documentados desde repo oficial. |
 | M1-QA | DS-04 | PASS | Matriz en `audit/M1_PREP.md` y evidencia runtime en `audit/M1_DESKTOP.md`. |
+| M2-CONTRACT | DS-00 | PASS | Contrato legible por máquina, interfaces, fixture/propuesta D0 y verificador reproducible. |
 
-## Contratos P0 propuestos
+## Contratos P0 congelados
 
 - `get_teacher_context` (`read`): perfil docente mínimo y contexto de la solicitud activa.
 - `submit_activity` (`write`): guarda una propuesta versionada, valida y devuelve errores; no aprueba.
 - `get_activity_status` (`read`): devuelve revisión, estado, errores y advertencias.
 - Aprobación, exportación y estados visibles son acciones humanas locales.
-- La propuesta usa objetos planos y límites compatibles con Deska; el schema oficial se confirma en M1/M2.
+- Contrato: `contracts/P0_INTERFACES.md` y `contracts/p0.contract.json`; verificación `node scripts\check-m2.mjs`.
 
 ## Bloqueos y operaciones humanas
 
@@ -73,3 +74,4 @@ La autorización temporal otorgada para finalizar M1 quedó revocada al completa
 | 2026-12-10 | Instalador oficial de Deska preparado. | `%TEMP%\aulion-deska-installer-20261210\Deska-Setup.exe`; firma Authenticode válida. No ejecutado. |
 | 2026-12-11 | M1 PASS en Deska Desktop. | Versión 2.10.0; acciones MCP reales, agente DeepSeek Flash high, instancia oculta, persistencia, inválidos, permisos y visión en `audit/M1_DESKTOP.md`. |
 | 2026-12-11 | Computer Use revocado. | Prohibición permanente registrada en `AGENTS.md`, `PLAN.md` y perfiles DS-00 a DS-04. |
+| 2026-12-11 | M2 PASS. | Contrato `aulion-p0` revisión 3, tres acciones, nueve estados, propuesta D0 y `node scripts\check-m2.mjs` en `audit/M2_CONTRACT.md`. |

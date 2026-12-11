@@ -1,0 +1,86 @@
+# Aulion P0 - contrato congelado
+
+**Contrato:** `aulion-p0`, revision 3  
+**Fecha:** 2026-12-11  
+**Autoridad externa:** Deska Desktop 2.10.0, manifiesto schema 1 y SDK 8.  
+**Contrato legible por maquina:** `contracts/p0.contract.json`.
+
+Este contrato no crea servidor MCP ni acciones generales. Expone unicamente las tres acciones P0 que el agente necesita para leer contexto, registrar una propuesta y recuperar su diagnostico.
+
+## Reglas comunes
+
+- El panel usa `/__deska/sdk.js` y registra `agent.action` antes de `await deska.ready()`.
+- La persistencia usa `deska.storage` bajo `aulion.p0`; no usa red, localStorage, IndexedDB ni archivos arbitrarios.
+- Las escrituras se serializan dentro de la instancia. Una instancia y una escritura P0 por MVP; no se promete atomicidad entre instancias.
+- Todo texto de agente se valida como dato no confiable. Los strings deben tener contenido despues de `trim()`, aunque el schema externo acepte cadena vacia.
+- Una propuesta registrada no esta validada, aprobada ni exportada. Solo una accion humana local puede aprobarla.
+- Los errores de transporte o schema se responden con `ok:false` y uno de los codigos congelados. La invalidez educativa se guarda como intento `INVALID` y se lee por `get_activity_status`.
+
+## Estados
+
+`DRAFT -> REQUESTED -> PROPOSED -> VALIDATED -> APPROVED -> EXPORTED`
+
+`INVALID` permite un nuevo intento. `CANCELLED` y `ERROR` conservan el ultimo material validado. No se permiten transiciones a `APPROVED` o `EXPORTED` desde una accion MCP.
+
+## Acciones
+
+### `get_teacher_context`
+
+Entrada: `{requestId}`.  
+Salida: identidad local de contexto y solicitud, tema, fase, grado, campo, duracion, recursos, preferencias, referencia curricular y revision actual.
+
+La salida no incluye nombres de alumnos, notas oficiales, credenciales ni rutas privadas. Para D0 devuelve la referencia `aulion-sep-f5-q5-fracciones-equivalentes`.
+
+### `submit_activity`
+
+Entrada: `{requestId, attemptId, baseRevision, kind, title, objective, referenceId, segments, questions}`.
+
+- `kind` vale `lesson_activity`.
+- Se aceptan 2-6 segmentos y 3-5 preguntas.
+- Cada segmento usa `{label, minutes, instruction, resource}` y la suma de minutos no excede la duracion solicitada.
+- Cada pregunta usa `{question, optionA, optionB, optionC, optionD, correctOption, explanation, points}`; las cuatro opciones son no vacias y distintas; `correctOption` pertenece a `A`-`D`.
+- Un `attemptId` repetido con el mismo contenido devuelve la misma revision. El mismo ID con contenido distinto devuelve `attempt_conflict`.
+- Un `baseRevision` obsoleto devuelve `stale_revision` sin pisar otro intento.
+- La respuesta exitosa del handler es `{ok:true, revision, attemptId}`. El host puede rechazar antes por schema; esa validacion no proviene del panel.
+
+### `get_activity_status`
+
+Entrada: `{requestId, attemptId}`.  
+Salida: `{requestId, attemptId, revision, state, errors, warnings}`. Cada diagnostico usa `{field, code, message}` y esta acotado a 20 entradas.
+
+## Interfaces de modulos
+
+| Modulo | Dueno | Interfaz publica |
+|---|---|---|
+| `panel/js/core.js` | DS-02 | `createInitialState(context)`, `validateProposal(proposal, context)`, `approveProposal(state, revision)`, `transitionToExported(state, revision)` |
+| `panel/js/export.js` | DS-02 | `renderActivityHtml(approvedState)`, `renderPrintableSheet(approvedState)`, `renderAnswerKey(approvedState)`; funciones puras y texto escapado |
+| `panel/js/deska-adapter.js` | DS-01 | `registerAgentActions(handlers)`, `respond(callId, payload)`, `saveBlob(blob, name)` sobre SDK 8 |
+| `panel/js/storage.js` | DS-01 | `loadState()`, `saveState(state)`, `withWriteQueue(task)` sobre `deska.storage` |
+| `panel/js/agent.js` | DS-01 | `buildOffer(context, instruction)`; prepara `deska.agent.offer`, nunca inicia una tarea |
+| `panel/js/ui.js` | DS-03 | `mount(root, ports)`; renderiza solo estado real y delega aprobacion/exportacion |
+| `panel/app.js` | DS-00 | composicion, listener antes de `ready`, arranque y manejo de errores |
+
+Las firmas son limites de integracion. Los objetos completos y sus limites estan en el contrato JSON; ningun modulo puede anadir acciones MCP o usar APIs no documentadas.
+
+## Validacion semantica cerrada
+
+- `trim()` vacio: error `required_nonempty`.
+- Referencia distinta del contexto: error `reference_unknown`.
+- Mas de 6 segmentos o 5 preguntas: error `limit_exceeded`.
+- Suma de minutos mayor que la duracion: error `minutes_exceeded`.
+- Opciones repetidas: error `options_not_distinct`.
+- Clave fuera de `A`-`D`: error `correct_option_invalid`.
+- Puntos no enteros o fuera de 1-10: error `points_invalid`.
+- URLs, esquemas de script o contenido HTML generado por el agente: error `unsafe_content`.
+
+## D0 congelado
+
+Solicitud: "Manana tengo 30 minutos para reforzar fracciones en quinto, papel y proyector. Haz una clase y una actividad interactiva e imprimible con clave".
+
+Referencia: SEP Fase 5, PDF e impresa p. 49, columna Quinto grado, SHA-256 `EB1F3B146E45B34A715F310EDE78F016B25D991EC32EB8E43AC69A7755F7FB90`.
+
+Fixture aprobado: `examples/syn-f5-frac-001.json`, cuatro preguntas sinteticas. La propuesta D0 completa esta en `examples/proposal-syn-f5-frac-001.json`; no contiene datos personales ni notas oficiales.
+
+## Gate M2
+
+`node scripts\check-m2.mjs` debe comprobar el contrato, sus tres acciones, estados, interfaces, limites y propuesta D0. M2 pasa solo cuando ese verificador no falla y no existe otro manifiesto o contrato P0 contradictorio.

@@ -1,0 +1,411 @@
+{
+  "contract": "aulion-p0",
+  "revision": 3,
+  "status": "frozen",
+  "panelId": "aulion",
+  "manifestVersion": "0.1.0",
+  "sdk": 8,
+  "storageKey": "aulion.p0",
+  "workflow": "lesson_activity",
+  "requestId": "D0-SYN-F5-FRAC-001",
+  "attemptId": "SYN-F5-FRAC-001-A1",
+  "limits": {
+    "title": 120,
+    "objective": 500,
+    "referenceId": 120,
+    "segmentCount": 6,
+    "segmentMinutes": 60,
+    "segmentText": 500,
+    "resourceText": 120,
+    "questionCount": 5,
+    "questionText": 300,
+    "optionText": 160,
+    "explanation": 500,
+    "points": 10,
+    "validationMessages": 20,
+    "identifier": 80
+  },
+  "states": [
+    "DRAFT",
+    "REQUESTED",
+    "PROPOSED",
+    "VALIDATED",
+    "APPROVED",
+    "EXPORTED",
+    "INVALID",
+    "CANCELLED",
+    "ERROR"
+  ],
+  "errors": [
+    "invalid_input",
+    "request_not_found",
+    "stale_revision",
+    "attempt_conflict",
+    "reference_not_found",
+    "internal_error"
+  ],
+  "actions": {
+    "get_teacher_context": {
+      "kind": "read",
+      "description": "Devuelve el contexto docente local acotado y la referencia curricular de la solicitud activa.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "contextId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "workflow": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "phase": {
+            "type": "integer"
+          },
+          "grade": {
+            "type": "integer"
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "durationMinutes": {
+            "type": "integer"
+          },
+          "resources": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          "preferences": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "reference": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "pdaText": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "locator": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "sha256": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "id",
+              "pdaText",
+              "locator",
+              "sha256"
+            ]
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "requestId",
+          "contextId",
+          "workflow",
+          "topic",
+          "phase",
+          "grade",
+          "field",
+          "durationMinutes",
+          "resources",
+          "preferences",
+          "reference",
+          "revision"
+        ]
+      }
+    },
+    "submit_activity": {
+      "kind": "write",
+      "description": "Registra un intento versionado de clase y actividad. Un intento registrado no equivale a una propuesta validada ni aprobada.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "attemptId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "baseRevision": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "referenceId": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "segments": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "minutes": {
+                  "type": "integer"
+                },
+                "instruction": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "resource": {
+                  "type": "string",
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "label",
+                "minutes",
+                "instruction",
+                "resource"
+              ]
+            }
+          },
+          "questions": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "optionA": {
+                  "type": "string",
+                  "maxLength": 160
+                },
+                "optionB": {
+                  "type": "string",
+                  "maxLength": 160
+                },
+                "optionC": {
+                  "type": "string",
+                  "maxLength": 160
+                },
+                "optionD": {
+                  "type": "string",
+                  "maxLength": 160
+                },
+                "correctOption": {
+                  "type": "string",
+                  "maxLength": 1
+                },
+                "explanation": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "points": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "question",
+                "optionA",
+                "optionB",
+                "optionC",
+                "optionD",
+                "correctOption",
+                "explanation",
+                "points"
+              ]
+            }
+          }
+        },
+        "required": [
+          "requestId",
+          "attemptId",
+          "baseRevision",
+          "kind",
+          "title",
+          "objective",
+          "referenceId",
+          "segments",
+          "questions"
+        ]
+      },
+      "success": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "attemptId": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "ok",
+          "revision",
+          "attemptId"
+        ]
+      }
+    },
+    "get_activity_status": {
+      "kind": "read",
+      "description": "Devuelve el estado de validacion acotado de un intento registrado y los diagnosticos necesarios para corregirlo.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "attemptId": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "requestId",
+          "attemptId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "attemptId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "errors": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "maxLength": 160
+                },
+                "code": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "field",
+                "code",
+                "message"
+              ]
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "maxLength": 160
+                },
+                "code": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "field",
+                "code",
+                "message"
+              ]
+            }
+          }
+        },
+        "required": [
+          "requestId",
+          "attemptId",
+          "revision",
+          "state",
+          "errors",
+          "warnings"
+        ]
+      }
+    }
+  }
+}
