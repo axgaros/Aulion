@@ -30,6 +30,17 @@ const ACTION_PORTS = Object.freeze({
   saveAnswerKey: "onSaveAnswerKey",
 });
 
+const VIEW_DEFINITIONS = Object.freeze([
+  Object.freeze({ id: "home", label: "Inicio", icon: "home" }),
+  Object.freeze({ id: "classes", label: "Mis clases", icon: "classes" }),
+  Object.freeze({ id: "activities", label: "Actividades", icon: "activities" }),
+  Object.freeze({ id: "materials", label: "Materiales", icon: "materials" }),
+  Object.freeze({ id: "subjects", label: "Materias", icon: "subjects" }),
+  Object.freeze({ id: "groups", label: "Grupos", icon: "groups" }),
+  Object.freeze({ id: "preferences", label: "Preferencias", icon: "preferences" }),
+]);
+
+const VIEW_BY_ID = new Map(VIEW_DEFINITIONS.map((view) => [view.id, view]));
 const REVIEW_STATES = new Set(["PROPOSED", "VALIDATED", "INVALID", "ERROR", "CANCELLED"]);
 const EXPORT_STATES = new Set(["APPROVED", "EXPORTED"]);
 const ADAPTATION_STATES = new Set(["PROPOSED", "VALIDATED", "APPROVED", "EXPORTED"]);
@@ -53,15 +64,30 @@ export const UI_STATIC_IDS = Object.freeze([
 export const UI_PORT_NAMES = Object.freeze([
   "getState",
   "subscribe",
+  "onNavigate",
+  "onSearch",
+  "onFilter",
+  "onSaveProfile",
+  "onCreateSubject",
+  "onCreateGroup",
+  "onCreateUnit",
+  "onCreateClass",
+  "onPrepareRequest",
+  "onAdaptActivity",
+  "onReinforceActivity",
+  "onEvaluateActivity",
   "onReview",
   "onApprove",
-  "onSaveHtml",
+  "onSelectActivity",
+  "onSaveActivity",
   "onSaveWorksheet",
   "onSaveAnswerKey",
-  "onOfferAdaptation",
+  "onSavePlan",
+  "onOfferImage",
   "onSelectImage",
   "onRemoveImage",
-  "onOfferImage",
+  "onOfferAdaptation",
+  "onSaveHtml",
 ]);
 
 function isRecord(value) {
@@ -101,9 +127,35 @@ function firstRecord(...values) {
   return null;
 }
 
+function listRecords(value, limit = 100) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter(isRecord).slice(0, limit);
+}
+
+function listText(values, limit = 20) {
+  if (!Array.isArray(values)) {
+    return [];
+  }
+
+  return values
+    .map((value) => asText(value, 240))
+    .filter(Boolean)
+    .slice(0, limit);
+}
+
+function splitList(value, limit = 20) {
+  return asText(value, 1000)
+    .split(",")
+    .map((item) => item.trim().slice(0, 120))
+    .filter(Boolean)
+    .slice(0, limit);
+}
+
 function normalizeState(value) {
-  const state = asText(value, 40).toUpperCase();
-  return state || "";
+  return asText(value, 40).toUpperCase();
 }
 
 function normalizeOption(value) {
@@ -129,14 +181,12 @@ function normalizeDiagnostics(...sources) {
       if (!message && !field && !code) {
         continue;
       }
-
       if (seen.has(key)) {
         continue;
       }
 
       seen.add(key);
       diagnostics.push({ field, code, message });
-
       if (diagnostics.length === MAX_DIAGNOSTICS) {
         return diagnostics;
       }
@@ -164,7 +214,7 @@ function getContextValue(context, proposal, ...keys) {
   return "";
 }
 
-function normalizeSnapshot(raw) {
+function normalizeLegacySnapshot(raw) {
   const outer = isRecord(raw) ? raw : {};
   const source = firstRecord(outer.snapshot) ?? outer;
   const stateEnvelope = firstRecord(source.state);
@@ -246,7 +296,6 @@ function normalizeSnapshot(raw) {
   );
 
   return {
-    raw,
     context,
     request,
     requestText,
@@ -262,83 +311,152 @@ function normalizeSnapshot(raw) {
   };
 }
 
-function hasProposal(view) {
-  return Boolean(view.proposal && Object.keys(view.proposal).length > 0);
+function looksLikeR5(source, envelope) {
+  return (
+    source.schemaVersion === 2
+    || isRecord(envelope.domain)
+    || Array.isArray(source.subjects)
+    || Array.isArray(source.classes)
+    || Array.isArray(source.activities)
+    || Array.isArray(source.materials)
+  );
 }
 
-function getCapabilities(view, ports) {
-  const hasPort = (action) => typeof ports[ACTION_PORTS[action]] === "function";
-  const proposalReady = hasProposal(view);
-  const revisionReady = Boolean(view.revision);
+function normalizeWorkspace(raw) {
+  const envelope = isRecord(raw) ? raw : {};
+  const source = firstRecord(envelope.snapshot) ?? envelope;
+  const domain = firstRecord(
+    envelope.domain,
+    source.domain,
+    source.schemaVersion === 2 ? source : null,
+  ) ?? source;
+  const legacy = normalizeLegacySnapshot(raw);
+  const isR5 = looksLikeR5(source, envelope);
+  const selectedViewValue = asText(
+    envelope.selectedView,
+    source.selectedView,
+  );
+  const selectedView = VIEW_BY_ID.has(selectedViewValue) ? selectedViewValue : "home";
+  const selection = firstRecord(
+    envelope.selection,
+    source.selection,
+    envelope.selected,
+  ) ?? {};
+  const filters = firstRecord(envelope.filters, source.filters, domain.filters) ?? {};
+  const activeRequestId = firstText(
+    domain.activeRequestId,
+    source.activeRequestId,
+    envelope.activeRequestId,
+  );
+  const requests = listRecords(domain.requests ?? source.requests);
+  const activeRequest = activeRequestId
+    ? requests.find((item) => firstText(item.id, item.requestId) === activeRequestId) ?? null
+    : null;
 
-  return Object.freeze({
-    review: hasPort("review") && proposalReady && REVIEW_STATES.has(view.state),
-    approve: hasPort("approve") && proposalReady && revisionReady && view.state === "VALIDATED",
-    saveHtml: hasPort("saveHtml") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
-    saveWorksheet: hasPort("saveWorksheet") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
-    saveAnswerKey: hasPort("saveAnswerKey") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
-  });
+  return {
+    envelope,
+    source,
+    domain,
+    isR5,
+    isLegacy: !isR5 && Boolean(
+      legacy.state
+      || legacy.requestText
+      || legacy.proposal
+      || Object.keys(legacy.context).length > 0
+    ),
+    legacy,
+    profile: firstRecord(domain.profile, source.profile, envelope.profile) ?? {},
+    subjects: listRecords(domain.subjects ?? source.subjects),
+    groups: listRecords(domain.groups ?? source.groups),
+    units: listRecords(domain.units ?? source.units),
+    classes: listRecords(domain.classes ?? source.classes),
+    activities: listRecords(domain.activities ?? source.activities),
+    materials: listRecords(domain.materials ?? source.materials),
+    revisions: listRecords(domain.revisions ?? source.revisions),
+    requests,
+    activeRequest,
+    selectedView,
+    selection,
+    filters,
+    search: asText(envelope.search ?? source.search, 240),
+    busy: Boolean(envelope.busy ?? source.busy ?? legacy.busy),
+  };
 }
 
-function getTone(state, errors, actionError) {
-  if (actionError || state === "INVALID" || state === "ERROR" || errors.length > 0) {
+function entityId(entity, index = 0) {
+  return firstText(entity?.id, entity?.requestId, entity?.activityId, `item-${index + 1}`);
+}
+
+function entityTitle(entity, fallback = "Sin título") {
+  return firstText(
+    entity?.title,
+    entity?.name,
+    entity?.topic,
+    entity?.label,
+    fallback,
+  );
+}
+
+function findById(items, id) {
+  return items.find((item, index) => entityId(item, index) === id) ?? null;
+}
+
+function subjectFor(workspace, subjectId) {
+  return workspace.subjects.find((subject, index) => (
+    entityId(subject, index) === subjectId
+    || firstText(subject.id, subject.name) === subjectId
+  )) ?? null;
+}
+
+function groupNames(workspace, ids) {
+  const source = listText(ids, 12);
+  return source
+    .map((id) => groupFor(workspace, id)?.name ?? id)
+    .filter(Boolean);
+}
+
+function groupFor(workspace, groupId) {
+  return workspace.groups.find((group, index) => (
+    entityId(group, index) === groupId
+    || firstText(group.id, group.name) === groupId
+  )) ?? null;
+}
+
+function unitFor(workspace, unitId) {
+  return workspace.units.find((unit, index) => (
+    entityId(unit, index) === unitId
+    || firstText(unit.id, unit.title) === unitId
+  )) ?? null;
+}
+
+function revisionFor(workspace, revisionIdentifier) {
+  const value = asText(revisionIdentifier, 80);
+  return workspace.revisions.find((revision, index) => (
+    firstText(revision.id, revision.revision, String(index + 1)) === value
+    || firstText(revision.revision) === value
+  )) ?? null;
+}
+
+function stateTone(state, hasErrors = false) {
+  const normalized = normalizeState(state);
+  if (hasErrors || normalized === "INVALID" || normalized === "ERROR" || normalized === "FAILED") {
     return "danger";
   }
-
-  if (state === "VALIDATED" || state === "APPROVED" || state === "EXPORTED") {
-    return "accent";
+  if (["VALIDATED", "APPROVED", "EXPORTED", "SAVED", "READY"].includes(normalized)) {
+    return "success";
   }
-
-  if (state === "CANCELLED") {
+  if (["CANCELLED", "PENDING", "DRAFT"].includes(normalized)) {
     return "warning";
   }
-
+  if (["PROPOSED", "REQUESTED"].includes(normalized)) {
+    return "info";
+  }
   return "neutral";
 }
 
-function getStateMessage(view, options) {
-  if (options.actionError) {
-    return options.actionError;
-  }
-
-  if (options.pendingAction) {
-    return `${ACTION_LABELS[options.pendingAction]} está en curso. El estado se volverá a leer al terminar.`;
-  }
-
-  if (options.loading) {
-    return "Leyendo el estado real del panel.";
-  }
-
-  if (options.stateReadError) {
-    return `No se pudo leer el estado real: ${options.stateReadError}`;
-  }
-
-  if (!options.sourceAvailable) {
-    return "No hay una fuente de estado conectada. No se mostrarán datos simulados.";
-  }
-
-  switch (view.state) {
-    case "DRAFT":
-      return "Borrador local. No hay una propuesta recibida.";
-    case "REQUESTED":
-      return "Solicitud preparada. Esto no indica que una tarea haya iniciado.";
-    case "PROPOSED":
-      return "Propuesta recibida. Todavía no está validada ni aprobada.";
-    case "VALIDATED":
-      return "Validación completa. La aprobación sigue pendiente de una persona.";
-    case "APPROVED":
-      return "Propuesta aprobada por una persona. Solo se habilitan los formatos disponibles.";
-    case "EXPORTED":
-      return "El estado confirma una exportación. Esto no implica publicación.";
-    case "INVALID":
-      return "La propuesta es inválida. Revisa los errores y vuelve a registrar un intento.";
-    case "CANCELLED":
-      return "La solicitud fue cancelada. No se aprueba ni exporta automáticamente.";
-    case "ERROR":
-      return "El estado reporta un error. Conserva el último material válido y revisa el diagnóstico.";
-    default:
-      return "Esperando el estado real del panel.";
-  }
+function stateLabel(value) {
+  const state = normalizeState(value);
+  return STATE_LABELS[state] ?? (asText(value, 80) || "Sin estado");
 }
 
 function makeElement(documentRef, tagName, className = "", text = "") {
@@ -369,33 +487,37 @@ function makeSection(documentRef, id, title, className = "panel-card") {
   return section;
 }
 
-function appendEmpty(documentRef, parent, text) {
-  parent.append(makeElement(documentRef, "p", "empty-copy", text));
+function appendEmpty(documentRef, parent, text, title = "") {
+  const empty = makeElement(documentRef, "div", "empty-state");
+  if (title) {
+    empty.append(makeElement(documentRef, "strong", "", title));
+  }
+  empty.append(makeElement(documentRef, "p", "", text));
+  parent.append(empty);
 }
 
-function formatFileSize(bytes) {
-  const size = Number(bytes);
-  if (!Number.isFinite(size) || size < 0) {
-    return "";
-  }
-
-  if (size < 1024 * 1024) {
-    return `${Math.max(1, Math.round(size / 1024))} KB`;
-  }
-
-  return `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+function makeBadge(documentRef, text, tone = "neutral", className = "status-pill") {
+  const badge = makeElement(documentRef, "span", className, text);
+  badge.dataset.tone = tone;
+  return badge;
 }
 
-function getImageFileId(result) {
-  if (typeof result === "string") {
-    return asText(result, 200);
+function makeMetaRow(documentRef, entries) {
+  const row = makeElement(documentRef, "div", "meta-row");
+  for (const entry of entries) {
+    if (isRecord(entry)) {
+      const text = firstText(entry.text);
+      if (text) {
+        row.append(makeBadge(documentRef, text, entry.tone ?? "neutral", "meta-chip"));
+      }
+    } else {
+      const text = firstText(entry);
+      if (text) {
+        row.append(makeElement(documentRef, "span", "meta-chip", text));
+      }
+    }
   }
-
-  if (!isRecord(result)) {
-    return "";
-  }
-
-  return firstText(result.fileId, result.id, result.file?.id);
+  return row;
 }
 
 function appendDefinition(documentRef, list, label, value) {
@@ -403,21 +525,10 @@ function appendDefinition(documentRef, list, label, value) {
   if (!text) {
     return;
   }
-
   list.append(
     makeElement(documentRef, "dt", "", label),
     makeElement(documentRef, "dd", "", text),
   );
-}
-
-function listText(values) {
-  if (!Array.isArray(values)) {
-    return [];
-  }
-
-  return values
-    .map((value) => asText(value, 240))
-    .filter(Boolean);
 }
 
 function appendListBlock(documentRef, parent, title, values) {
@@ -436,6 +547,108 @@ function appendListBlock(documentRef, parent, title, values) {
   parent.append(block);
 }
 
+function formatFileSize(bytes) {
+  const size = Number(bytes);
+  if (!Number.isFinite(size) || size < 0) {
+    return "";
+  }
+  if (size < 1024 * 1024) {
+    return `${Math.max(1, Math.round(size / 1024))} KB`;
+  }
+  return `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+function getImageFileId(result) {
+  if (typeof result === "string") {
+    return asText(result, 200);
+  }
+  if (!isRecord(result)) {
+    return "";
+  }
+  return firstText(result.fileId, result.id, result.file?.id);
+}
+
+function hasFieldDiagnostic(errors, fieldName) {
+  return errors.some((error) => (
+    error.field === fieldName
+    || error.field.startsWith(`${fieldName}.`)
+    || error.field.startsWith(`${fieldName}[`)
+  ));
+}
+
+function hasProposal(view) {
+  return Boolean(view.proposal && Object.keys(view.proposal).length > 0);
+}
+
+function getLegacyCapabilities(view, ports) {
+  const hasPort = (action) => typeof ports[ACTION_PORTS[action]] === "function";
+  const proposalReady = hasProposal(view);
+  const revisionReady = Boolean(view.revision);
+
+  return Object.freeze({
+    review: hasPort("review") && proposalReady && REVIEW_STATES.has(view.state),
+    approve: hasPort("approve") && proposalReady && revisionReady && view.state === "VALIDATED",
+    saveHtml: hasPort("saveHtml") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
+    saveWorksheet: hasPort("saveWorksheet") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
+    saveAnswerKey: hasPort("saveAnswerKey") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
+  });
+}
+
+function getLegacyTone(view, actionError) {
+  if (actionError || view.state === "INVALID" || view.state === "ERROR" || view.errors.length > 0) {
+    return "danger";
+  }
+  if (["VALIDATED", "APPROVED", "EXPORTED"].includes(view.state)) {
+    return "accent";
+  }
+  if (view.state === "CANCELLED") {
+    return "warning";
+  }
+  return "neutral";
+}
+
+function getLegacyStateMessage(view, options) {
+  if (options.actionError) {
+    return options.actionError;
+  }
+  if (options.pendingAction) {
+    const label = ACTION_LABELS[options.pendingAction] ?? "La acción";
+    return `${label} está en curso. El estado se volverá a leer al terminar.`;
+  }
+  if (options.loading) {
+    return "Leyendo el estado real del panel.";
+  }
+  if (options.stateReadError) {
+    return `No se pudo leer el estado real: ${options.stateReadError}`;
+  }
+  if (!options.sourceAvailable) {
+    return "No hay una fuente de estado conectada. No se muestran datos simulados.";
+  }
+
+  switch (view.state) {
+    case "DRAFT":
+      return "Borrador local. No hay una propuesta recibida.";
+    case "REQUESTED":
+      return "Solicitud preparada. Esto no indica que una tarea haya iniciado.";
+    case "PROPOSED":
+      return "Propuesta recibida. Todavía no está validada ni aprobada.";
+    case "VALIDATED":
+      return "Validación completa. La aprobación sigue pendiente de una persona.";
+    case "APPROVED":
+      return "Propuesta aprobada por una persona. Solo se habilitan los formatos disponibles.";
+    case "EXPORTED":
+      return "El estado confirma una exportación. Esto no implica publicación.";
+    case "INVALID":
+      return "La propuesta es inválida. Revisa los errores y vuelve a registrar un intento.";
+    case "CANCELLED":
+      return "La solicitud fue cancelada. No se aprueba ni exporta automáticamente.";
+    case "ERROR":
+      return "El estado reporta un error. Conserva el último material válido y revisa el diagnóstico.";
+    default:
+      return "Esperando el estado real del panel.";
+  }
+}
+
 function buildContextSection(documentRef, view) {
   const section = makeSection(documentRef, "aulion-context", "Contexto");
   const context = view.context;
@@ -450,12 +663,7 @@ function buildContextSection(documentRef, view) {
 
   appendDefinition(documentRef, details, "Fase", phase);
   appendDefinition(documentRef, details, "Grado", grade);
-  appendDefinition(
-    documentRef,
-    details,
-    "Campo",
-    getContextValue(context, proposal, "field", "subject"),
-  );
+  appendDefinition(documentRef, details, "Campo", getContextValue(context, proposal, "field", "subject"));
   appendDefinition(
     documentRef,
     details,
@@ -489,30 +697,25 @@ function buildContextSection(documentRef, view) {
     : firstText(reference.locator);
 
   if (referenceId || reference.pdaText || locator || reference.sha256) {
-    const block = makeElement(documentRef, "div", "reference-block");
-    block.append(makeHeading(documentRef, 3, "Referencia curricular"));
-
+    const detailsElement = makeElement(documentRef, "details", "technical-details");
+    detailsElement.append(makeElement(documentRef, "summary", "", "Referencia curricular"));
     if (referenceId) {
       const idLine = makeElement(documentRef, "p");
       idLine.append(makeElement(documentRef, "code", "", referenceId));
-      block.append(idLine);
+      detailsElement.append(idLine);
     }
-
     if (reference.pdaText) {
-      block.append(makeElement(documentRef, "p", "", asText(reference.pdaText, 600)));
+      detailsElement.append(makeElement(documentRef, "p", "", asText(reference.pdaText, 600)));
     }
-
     if (locator) {
-      block.append(makeElement(documentRef, "p", "helper-copy", locator));
+      detailsElement.append(makeElement(documentRef, "p", "helper-copy", locator));
     }
-
     if (reference.sha256) {
       const hashLine = makeElement(documentRef, "p", "reference-hash");
       hashLine.append(makeElement(documentRef, "code", "", asText(reference.sha256, 64)));
-      block.append(hashLine);
+      detailsElement.append(hashLine);
     }
-
-    section.append(block);
+    section.append(detailsElement);
   }
 
   return section;
@@ -523,30 +726,17 @@ function buildRequestSection(documentRef, view) {
   const requestId = firstText(
     view.request.requestId,
     view.context.requestId,
-    view.raw?.requestId,
   );
 
   if (requestId) {
-    const meta = makeElement(documentRef, "div", "meta-row");
-    meta.append(makeElement(documentRef, "span", "meta-chip", requestId));
-    section.append(meta);
+    section.append(makeMetaRow(documentRef, [requestId]));
   }
-
   if (view.requestText) {
     section.append(makeElement(documentRef, "p", "request-text", view.requestText));
   } else {
     appendEmpty(documentRef, section, "Esperando el texto de la solicitud activa.");
   }
-
   return section;
-}
-
-function hasFieldDiagnostic(errors, fieldName) {
-  return errors.some((error) => (
-    error.field === fieldName
-    || error.field.startsWith(`${fieldName}.`)
-    || error.field.startsWith(`${fieldName}[`)
-  ));
 }
 
 function buildProposalSection(documentRef, view) {
@@ -554,7 +744,7 @@ function buildProposalSection(documentRef, view) {
   const proposal = view.proposal;
   const invalid = view.state === "INVALID"
     || view.state === "ERROR"
-    || (view.errors.length > 0 && view.state !== "APPROVED" && view.state !== "EXPORTED");
+    || (view.errors.length > 0 && !EXPORT_STATES.has(view.state));
 
   if (invalid) {
     section.setAttribute("aria-invalid", "true");
@@ -576,7 +766,6 @@ function buildProposalSection(documentRef, view) {
   if (title) {
     section.append(makeHeading(documentRef, 3, title, "aulion-proposal-title"));
   }
-
   if (proposal.objective) {
     section.append(makeElement(
       documentRef,
@@ -586,16 +775,16 @@ function buildProposalSection(documentRef, view) {
     ));
   }
 
-  const meta = makeElement(documentRef, "div", "meta-row");
-  if (view.proposalRevision) {
-    meta.append(makeElement(documentRef, "span", "meta-chip", `Revisión ${view.proposalRevision}`));
-  }
+  section.append(makeMetaRow(documentRef, [
+    view.proposalRevision ? `Revisión ${view.proposalRevision}` : "",
+    proposal.referenceId ? asText(proposal.referenceId, 120) : "",
+  ]));
 
   if (
-    view.state === "INVALID" &&
-    view.proposalRevision &&
-    view.revision &&
-    view.proposalRevision !== view.revision
+    view.state === "INVALID"
+    && view.proposalRevision
+    && view.revision
+    && view.proposalRevision !== view.revision
   ) {
     section.append(makeElement(
       documentRef,
@@ -604,24 +793,16 @@ function buildProposalSection(documentRef, view) {
       `Último material válido: revisión ${view.proposalRevision}. El intento actual es ${view.revision}.`,
     ));
   }
-  if (proposal.referenceId) {
-    meta.append(makeElement(documentRef, "span", "meta-chip", asText(proposal.referenceId, 120)));
-  }
-  if (meta.childElementCount > 0) {
-    section.append(meta);
-  }
 
   const segments = Array.isArray(proposal.segments) ? proposal.segments : [];
   if (segments.length > 0) {
     section.append(makeHeading(documentRef, 3, "Secuencia de clase"));
     const segmentList = makeElement(documentRef, "ol", "segment-list");
-
     segments.forEach((segment, index) => {
       const item = makeElement(documentRef, "li", "segment-item");
       if (hasFieldDiagnostic(view.errors, `segments.${index}`)) {
         item.setAttribute("aria-invalid", "true");
       }
-
       const heading = makeElement(documentRef, "div", "item-heading");
       heading.append(
         makeElement(documentRef, "strong", "", firstText(segment.label, `Segmento ${index + 1}`)),
@@ -633,11 +814,9 @@ function buildProposalSection(documentRef, view) {
         ),
       );
       item.append(heading);
-
       if (segment.instruction) {
         item.append(makeElement(documentRef, "p", "", asText(segment.instruction, 500)));
       }
-
       if (segment.resource) {
         item.append(makeElement(
           documentRef,
@@ -646,10 +825,8 @@ function buildProposalSection(documentRef, view) {
           `Recurso: ${asText(segment.resource, 120)}`,
         ));
       }
-
       segmentList.append(item);
     });
-
     section.append(segmentList);
   }
 
@@ -657,13 +834,11 @@ function buildProposalSection(documentRef, view) {
   if (questions.length > 0) {
     section.append(makeHeading(documentRef, 3, "Preguntas"));
     const questionList = makeElement(documentRef, "ol", "question-list");
-
     questions.forEach((question, index) => {
       const item = makeElement(documentRef, "li", "question-item");
       if (hasFieldDiagnostic(view.errors, `questions.${index}`)) {
         item.setAttribute("aria-invalid", "true");
       }
-
       const heading = makeElement(documentRef, "div", "item-heading");
       heading.append(
         makeElement(documentRef, "strong", "", firstText(question.question, `Pregunta ${index + 1}`)),
@@ -683,7 +858,6 @@ function buildProposalSection(documentRef, view) {
         ["C", question.optionC],
         ["D", question.optionD],
       ].filter(([, value]) => asText(value));
-
       if (options.length > 0) {
         const optionList = makeElement(documentRef, "ol", "option-list");
         for (const [option, value] of options) {
@@ -701,7 +875,6 @@ function buildProposalSection(documentRef, view) {
         }
         item.append(optionList);
       }
-
       if (question.explanation) {
         item.append(makeElement(
           documentRef,
@@ -710,25 +883,12 @@ function buildProposalSection(documentRef, view) {
           asText(question.explanation, 500),
         ));
       }
-
       questionList.append(item);
     });
-
     section.append(questionList);
   }
 
   return section;
-}
-
-function buildMetaChips(documentRef, entries) {
-  const row = makeElement(documentRef, "div", "meta-row");
-  for (const entry of entries) {
-    const text = firstText(entry);
-    if (text) {
-      row.append(makeElement(documentRef, "span", "meta-chip", text));
-    }
-  }
-  return row;
 }
 
 function buildValidationSection(documentRef, view) {
@@ -740,8 +900,8 @@ function buildValidationSection(documentRef, view) {
     return section;
   }
 
-  section.append(buildMetaChips(documentRef, [
-    view.state ? (STATE_LABELS[view.state] ?? view.state) : "",
+  section.append(makeMetaRow(documentRef, [
+    view.state ? stateLabel(view.state) : "",
     view.revision ? `Revisión ${view.revision}` : "",
     `${view.errors.length} ${view.errors.length === 1 ? "error" : "errores"}`,
     `${view.warnings.length} ${view.warnings.length === 1 ? "advertencia" : "advertencias"}`,
@@ -759,17 +919,14 @@ function buildValidationSection(documentRef, view) {
       documentRef,
       "p",
       "",
-      "El intento conserva los diagnósticos siguientes para una corrección dirigida.",
+      "El intento conserva los diagnósticos para una corrección dirigida.",
     ));
-  } else if (!view.state) {
-    appendEmpty(documentRef, section, "El diagnóstico llegó sin un estado reconocible.");
   }
 
   if (view.warnings.length > 0) {
     const warningBlock = makeElement(documentRef, "div", "warning-block");
     warningBlock.append(makeHeading(documentRef, 3, "Advertencias"));
     const list = makeElement(documentRef, "ul", "diagnostic-list");
-
     for (const warning of view.warnings) {
       const item = makeElement(documentRef, "li", "diagnostic-item");
       if (warning.field || warning.code) {
@@ -782,11 +939,9 @@ function buildValidationSection(documentRef, view) {
       item.append(documentRef.createTextNode(warning.message || "Advertencia sin detalle."));
       list.append(item);
     }
-
     warningBlock.append(list);
     section.append(warningBlock);
   }
-
   return section;
 }
 
@@ -812,7 +967,6 @@ function buildErrorsSection(documentRef, view) {
 
   const list = makeElement(documentRef, "ol", "diagnostic-list");
   list.id = "aulion-errors-list";
-
   for (const error of view.errors) {
     const item = makeElement(documentRef, "li", "diagnostic-item");
     if (error.field || error.code) {
@@ -825,7 +979,6 @@ function buildErrorsSection(documentRef, view) {
     item.append(documentRef.createTextNode(error.message || "Error sin detalle."));
     list.append(item);
   }
-
   section.append(list);
   return section;
 }
@@ -847,7 +1000,6 @@ function buildAdaptationBlock(documentRef, view, options) {
       "Solo prepara una oferta. No inicia la tarea: Deska pedirá confirmar Enviar a tarea.",
     ),
   );
-
   const actions = makeElement(documentRef, "div", "extension-actions");
   const button = makeElement(
     documentRef,
@@ -865,7 +1017,6 @@ function buildAdaptationBlock(documentRef, view, options) {
   });
   actions.append(button);
   block.append(actions);
-
   return block;
 }
 
@@ -902,22 +1053,24 @@ function buildImageBlock(documentRef, view, options) {
     input.type = "file";
     input.accept = "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
     input.disabled = controlsDisabled;
-    input.setAttribute("aria-describedby", helpId);
+    input.setAttribute("aria-describedby", options.imageError ? `${helpId} ${errorId}` : helpId);
+    input.dataset.focusKey = "image-input";
     if (options.imageError) {
       input.setAttribute("aria-invalid", "true");
-      input.setAttribute("aria-describedby", `${helpId} ${errorId}`);
     }
     input.addEventListener("change", () => {
-      const file = input.files?.[0] ?? null;
-      void options.onImageFile(file);
+      void options.onImageFile(input.files?.[0] ?? null);
     });
-    const help = makeElement(
-      documentRef,
-      "p",
-      "helper-copy",
-      "Se aceptan image/png, image/jpeg e image/webp de hasta 10 MB.",
+    field.append(
+      label,
+      input,
+      makeElement(
+        documentRef,
+        "p",
+        "helper-copy",
+        "Se aceptan image/png, image/jpeg e image/webp de hasta 10 MB.",
+      ),
     );
-    field.append(label, input, help);
     form.append(field);
   } else {
     const selected = makeElement(documentRef, "div", "image-selection");
@@ -926,14 +1079,14 @@ function buildImageBlock(documentRef, view, options) {
     preview.src = selection.previewUrl;
     preview.alt = `Vista previa local de ${selection.name}`;
     frame.append(preview);
-
-    const fileMeta = makeElement(documentRef, "div", "file-meta");
-    fileMeta.append(
-      makeElement(documentRef, "span", "", selection.name),
-      makeElement(documentRef, "span", "", selection.type),
-      makeElement(documentRef, "span", "", formatFileSize(selection.size)),
+    selected.append(
+      frame,
+      makeMetaRow(documentRef, [
+        selection.name,
+        selection.type,
+        formatFileSize(selection.size),
+      ]),
     );
-    selected.append(frame, fileMeta);
     form.append(selected);
 
     const removeActions = makeElement(documentRef, "div", "extension-actions");
@@ -945,6 +1098,7 @@ function buildImageBlock(documentRef, view, options) {
     );
     removeButton.type = "button";
     removeButton.dataset.extensionAction = "removeImage";
+    removeButton.dataset.focusKey = "remove-image";
     removeButton.disabled = controlsDisabled;
     removeButton.addEventListener("click", () => {
       void options.onRemoveImage();
@@ -990,6 +1144,7 @@ function buildImageBlock(documentRef, view, options) {
     );
     offerButton.type = "button";
     offerButton.dataset.extensionAction = "offerImage";
+    offerButton.dataset.focusKey = "offer-image";
     offerButton.disabled = Boolean(
       !options.imageConsent
       || options.imageError
@@ -1004,11 +1159,6 @@ function buildImageBlock(documentRef, view, options) {
     form.append(offerActions);
   }
 
-  if (!selection) {
-    form.querySelector("input")?.setAttribute("aria-describedby", options.imageError
-      ? `${helpId} ${errorId}`
-      : helpId);
-  }
   const help = makeElement(
     documentRef,
     "p",
@@ -1054,23 +1204,20 @@ function buildExtensionsSection(documentRef, view, ports, options) {
   const section = makeSection(documentRef, "aulion-extensions", "Ampliaciones");
   section.setAttribute("aria-busy", options.pendingAction ? "true" : "false");
   const grid = makeElement(documentRef, "div", "extension-grid");
-
   if (adaptationAvailable) {
     grid.append(buildAdaptationBlock(documentRef, view, options));
   }
   if (imageAvailable) {
     grid.append(buildImageBlock(documentRef, view, options));
   }
-
   section.append(grid);
   return section;
 }
 
-function buildActionButton(documentRef, action, capabilities, pendingAction, onAction) {
+function buildLegacyActionButton(documentRef, action, capabilities, pendingAction, onAction) {
   if (!capabilities[action]) {
     return null;
   }
-
   const button = makeElement(
     documentRef,
     "button",
@@ -1079,20 +1226,18 @@ function buildActionButton(documentRef, action, capabilities, pendingAction, onA
   );
   button.type = "button";
   button.dataset.action = action;
+  button.dataset.focusKey = `legacy-${action}`;
   button.disabled = Boolean(pendingAction);
-
   if (action === "approve") {
     button.dataset.variant = "primary";
   }
-
   button.addEventListener("click", () => {
     void onAction(action);
   });
-
   return button;
 }
 
-function buildActionsSection(documentRef, view, ports, options) {
+function buildLegacyActionsSection(documentRef, view, ports, options) {
   const section = makeElement(documentRef, "footer", "action-bar");
   section.id = "aulion-actions";
   section.setAttribute("aria-labelledby", "aulion-actions-heading");
@@ -1112,13 +1257,13 @@ function buildActionsSection(documentRef, view, ports, options) {
   );
   section.append(intro);
 
-  const capabilities = getCapabilities(view, ports);
+  const capabilities = getLegacyCapabilities(view, ports);
   const clusters = makeElement(documentRef, "div", "action-cluster");
   const reviewGroup = makeElement(documentRef, "div", "action-group");
   const exportGroup = makeElement(documentRef, "div", "action-group");
 
   for (const action of ["review", "approve"]) {
-    const button = buildActionButton(
+    const button = buildLegacyActionButton(
       documentRef,
       action,
       capabilities,
@@ -1129,9 +1274,8 @@ function buildActionsSection(documentRef, view, ports, options) {
       reviewGroup.append(button);
     }
   }
-
   for (const action of ["saveHtml", "saveWorksheet", "saveAnswerKey"]) {
-    const button = buildActionButton(
+    const button = buildLegacyActionButton(
       documentRef,
       action,
       capabilities,
@@ -1142,87 +1286,1573 @@ function buildActionsSection(documentRef, view, ports, options) {
       exportGroup.append(button);
     }
   }
-
   if (reviewGroup.childElementCount > 0) {
     clusters.append(reviewGroup);
   }
   if (exportGroup.childElementCount > 0) {
     clusters.append(exportGroup);
   }
-
   if (clusters.childElementCount > 0) {
     section.append(clusters);
   } else {
     intro.querySelector(".action-help").textContent =
       "No hay controles humanos habilitados por el estado real.";
   }
-
   return section;
 }
 
-function buildShell(documentRef, view, ports, options) {
-  const shell = makeElement(documentRef, "div", "aulion-shell");
-  const header = makeElement(documentRef, "header", "panel-header");
+function buildLegacyWorkspace(documentRef, view, ports, options) {
+  const wrapper = makeElement(documentRef, "div", "legacy-workspace");
+  wrapper.append(
+    buildContextSection(documentRef, view),
+    buildRequestSection(documentRef, view),
+    buildProposalSection(documentRef, view),
+  );
+  const extensions = buildExtensionsSection(documentRef, view, ports, options);
+  if (extensions) {
+    wrapper.append(extensions);
+  }
+  wrapper.append(
+    buildValidationSection(documentRef, view),
+    buildErrorsSection(documentRef, view),
+  );
+  return wrapper;
+}
+
+function getWorkspaceTone(workspace, options) {
+  if (options.actionError || options.stateReadError || workspace.legacy.errors.length > 0) {
+    return "danger";
+  }
+  if (workspace.isLegacy) {
+    return getLegacyTone(workspace.legacy, options.actionError);
+  }
+  if (options.pendingAction || workspace.busy) {
+    return "info";
+  }
+  return workspace.isR5 ? "success" : "neutral";
+}
+
+function getWorkspaceStatus(workspace, options) {
+  if (options.actionError) {
+    return options.actionError;
+  }
+  if (options.pendingAction) {
+    return `${options.pendingLabel || "La acción"} está en curso. El espacio se actualizará al terminar.`;
+  }
+  if (options.loading) {
+    return "Leyendo el espacio docente local.";
+  }
+  if (options.stateReadError) {
+    return `No se pudo leer el estado real: ${options.stateReadError}`;
+  }
+  if (!options.sourceAvailable) {
+    return "No hay una fuente de estado conectada. No se muestran datos simulados.";
+  }
+  if (workspace.isLegacy) {
+    return getLegacyStateMessage(workspace.legacy, options);
+  }
+  if (workspace.isR5) {
+    const confirmed = workspace.profile.confirmed === true
+      ? "Perfil confirmado"
+      : "Perfil por confirmar";
+    return `Espacio local disponible. ${confirmed}. Las acciones se habilitan únicamente cuando su callback está conectado.`;
+  }
+  return "Esperando un snapshot docente R5 o el flujo D0 compatible.";
+}
+
+function makeNavButton(documentRef, view, selectedView, options, canNavigate) {
+  const button = makeElement(documentRef, "button", "nav-control");
+  button.type = "button";
+  button.dataset.navView = view.id;
+  button.dataset.focusKey = `nav-${view.id}`;
+  button.disabled = !canNavigate;
+  if (!canNavigate) {
+    button.setAttribute("aria-disabled", "true");
+  }
+  if (view.id === selectedView) {
+    button.setAttribute("aria-current", "page");
+  }
+  button.append(
+    makeElement(documentRef, "span", `nav-glyph nav-glyph--${view.icon}`, ""),
+    makeElement(documentRef, "span", "", view.label),
+  );
+  button.firstElementChild.setAttribute("aria-hidden", "true");
+  if (canNavigate) {
+    button.addEventListener("click", () => {
+      void options.onNavigate(view.id);
+    });
+  }
+  return button;
+}
+
+function buildSidebar(documentRef, workspace, options) {
+  const sidebar = makeElement(documentRef, "aside", "workspace-sidebar");
+  sidebar.setAttribute("aria-label", "Navegación principal");
+  const canNavigate = typeof options.ports.onNavigate === "function";
+
   const brand = makeElement(documentRef, "div", "brand-lockup");
   const mark = makeElement(documentRef, "img", "brand-mark");
   mark.src = "./icon.svg";
   mark.alt = "";
   mark.width = 28;
   mark.height = 28;
-
   const brandText = makeElement(documentRef, "div");
   brandText.append(
     makeHeading(documentRef, 1, "Aulion", "aulion-title"),
-    makeElement(documentRef, "p", "", "Preparación docente con revisión humana"),
+    makeElement(documentRef, "p", "", "Espacio docente local"),
   );
   brand.append(mark, brandText);
+  sidebar.append(brand);
 
-  const tone = getTone(view.state, view.errors, options.actionError);
-  const badge = makeElement(
+  const nav = makeElement(documentRef, "nav", "primary-nav");
+  nav.setAttribute("aria-label", "Secciones");
+  const list = makeElement(documentRef, "ul");
+  for (const view of VIEW_DEFINITIONS) {
+    const item = makeElement(documentRef, "li");
+    item.append(makeNavButton(documentRef, view, options.selectedView, options, canNavigate));
+    list.append(item);
+  }
+  nav.append(list);
+  sidebar.append(nav);
+
+  if (workspace.subjects.length > 0) {
+    const tree = makeElement(documentRef, "div", "sidebar-tree");
+    tree.append(makeElement(documentRef, "p", "sidebar-section-label", "Materias"));
+    for (const subject of workspace.subjects.slice(0, 7)) {
+      const subjectId = firstText(subject.id, subject.name);
+      const row = makeElement(documentRef, "div", "tree-subject");
+      const subjectClasses = workspace.classes.filter((entry) => firstText(entry.subjectId) === subjectId).length;
+      row.append(
+        makeElement(documentRef, "span", "", entityTitle(subject, "Materia")),
+        makeElement(documentRef, "small", "", String(subjectClasses)),
+      );
+      tree.append(row);
+    }
+    sidebar.append(tree);
+  }
+
+  if (isRecord(workspace.profile) && Object.keys(workspace.profile).length > 0) {
+    const profile = makeElement(documentRef, "div", "sidebar-profile");
+    const grade = firstText(workspace.profile.grade);
+    const phase = firstText(workspace.profile.phase);
+    const field = firstText(workspace.profile.field);
+    profile.append(
+      makeElement(documentRef, "p", "sidebar-profile-label", "Perfil docente"),
+      makeElement(
+        documentRef,
+        "p",
+        "sidebar-profile-value",
+        [
+          grade ? `${grade}.º grado` : "",
+          phase ? `Fase ${phase}` : "",
+          field,
+        ].filter(Boolean).join(" · ") || "Sin perfil confirmado",
+      ),
+    );
+    sidebar.append(profile);
+  }
+
+  return sidebar;
+}
+
+function buildTopbar(documentRef, workspace, options) {
+  const topbar = makeElement(documentRef, "header", "workspace-topbar");
+  const breadcrumb = makeElement(
     documentRef,
-    "span",
-    "state-badge",
-    STATE_LABELS[view.state] ?? (view.state || "Esperando estado"),
+    "p",
+    "breadcrumb",
+    `Aulion / ${VIEW_BY_ID.get(options.selectedView)?.label ?? "Inicio"}`,
   );
-  badge.dataset.tone = tone;
-  badge.setAttribute("aria-label", `Estado: ${badge.textContent}`);
-  header.append(brand, badge);
-  shell.append(header);
+  let badgeText = "Local";
+  if (options.pendingAction) {
+    badgeText = "Actualizando";
+  } else if (options.actionError || options.stateReadError) {
+    badgeText = "Atención";
+  } else if (workspace.isLegacy) {
+    badgeText = stateLabel(workspace.legacy.state);
+    if (workspace.legacy.state === "EXPORTED") {
+      badgeText = "Exportado";
+    }
+  } else if (workspace.busy) {
+    badgeText = "Actualizando";
+  }
+  const badge = makeBadge(
+    documentRef,
+    badgeText,
+    getWorkspaceTone(workspace, options),
+    "state-badge",
+  );
+  badge.setAttribute("aria-label", `Estado: ${badgeText}`);
+  if (workspace.isLegacy && workspace.legacy.state === "EXPORTED") {
+    badge.append(makeElement(
+      documentRef,
+      "span",
+      "visually-hidden",
+      " Exportación confirmada",
+    ));
+    badge.setAttribute("aria-label", "Estado: Exportación confirmada");
+  }
+  topbar.append(breadcrumb, badge);
+  return topbar;
+}
+
+function buildPageHeader(documentRef, kicker, title, description = "", actions = null) {
+  const header = makeElement(documentRef, "header", "page-header");
+  header.append(makeElement(documentRef, "p", "page-kicker", kicker));
+  const row = makeElement(documentRef, "div", "page-header-row");
+  const copy = makeElement(documentRef, "div");
+  copy.append(makeHeading(documentRef, 2, title, `${kicker.toLowerCase().replace(/\s+/g, "-")}-heading`));
+  if (description) {
+    copy.append(makeElement(documentRef, "p", "page-description", description));
+  }
+  row.append(copy);
+  if (actions) {
+    row.append(actions);
+  }
+  header.append(row);
+  return header;
+}
+
+function makeSelect(documentRef, {
+  label,
+  name,
+  value = "",
+  options = [],
+  filterKey = "",
+  focusKey = "",
+  onChange = null,
+  disabled = false,
+}) {
+  const field = makeElement(documentRef, "label", "select-field");
+  field.append(makeElement(documentRef, "span", "", label));
+  const select = makeElement(documentRef, "select");
+  select.name = name;
+  select.disabled = disabled;
+  if (focusKey) {
+    select.dataset.focusKey = focusKey;
+  }
+  for (const option of options) {
+    const optionElement = makeElement(documentRef, "option", "", option.label);
+    optionElement.value = option.value;
+    optionElement.selected = option.value === value;
+    select.append(optionElement);
+  }
+  if (filterKey) {
+    select.dataset.filterKey = filterKey;
+  }
+  if (onChange) {
+    select.addEventListener("change", () => onChange(select.value));
+  }
+  field.append(select);
+  return field;
+}
+
+function buildToolbar(documentRef, workspace, options, kind) {
+  const hasSearch = typeof options.ports.onSearch === "function";
+  const hasFilter = typeof options.ports.onFilter === "function";
+  if (!hasSearch && !hasFilter) {
+    return null;
+  }
+
+  const toolbar = makeElement(documentRef, "section", "toolbar");
+  toolbar.setAttribute("aria-label", "Búsqueda y filtros");
+
+  if (hasSearch) {
+    const form = makeElement(documentRef, "form", "search-form");
+    form.dataset.focusKey = "search-form";
+    const field = makeElement(documentRef, "div", "search-field");
+    const label = makeElement(documentRef, "label", "visually-hidden", "Buscar");
+    label.htmlFor = "aulion-search";
+    const input = makeElement(documentRef, "input");
+    input.id = "aulion-search";
+    input.name = "search";
+    input.type = "search";
+    input.value = options.search;
+    input.placeholder = "Buscar títulos, objetivos o etiquetas";
+    input.autocomplete = "off";
+    input.dataset.focusKey = "search-input";
+    field.append(label, input);
+    const submit = makeElement(documentRef, "button", "", "Buscar");
+    submit.type = "submit";
+    submit.dataset.variant = "quiet";
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void options.onSearch(input.value);
+    });
+    form.append(field, submit);
+    toolbar.append(form);
+  }
+
+  if (hasFilter) {
+    const filters = makeElement(documentRef, "div", "filter-row");
+    if (kind === "activities") {
+      const typeValue = firstText(options.filters.type);
+      filters.append(makeSelect(documentRef, {
+        label: "Tipo",
+        name: "type",
+        value: typeValue,
+        focusKey: "filter-type",
+        options: [
+          { value: "", label: "Todos los tipos" },
+          ...Array.from(new Set(workspace.activities.map((item) => firstText(item.componentType)).filter(Boolean)))
+            .map((value) => ({ value, label: value })),
+        ],
+        onChange: (value) => options.onFilter({ ...options.filters, type: value }),
+      }));
+    } else if (kind === "materials") {
+      filters.append(makeSelect(documentRef, {
+        label: "Formato",
+        name: "kind",
+        value: firstText(options.filters.kind),
+        focusKey: "filter-kind",
+        options: [
+          { value: "", label: "Todos los formatos" },
+          ...Array.from(new Set(workspace.materials.map((item) => firstText(item.kind)).filter(Boolean)))
+            .map((value) => ({ value, label: value })),
+        ],
+        onChange: (value) => options.onFilter({ ...options.filters, kind: value }),
+      }));
+    } else {
+      filters.append(makeSelect(documentRef, {
+        label: "Materia",
+        name: "subjectId",
+        value: firstText(options.filters.subjectId),
+        focusKey: "filter-subject",
+        options: [
+          { value: "", label: "Todas las materias" },
+          ...workspace.subjects.map((subject) => ({
+            value: firstText(subject.id, subject.name),
+            label: entityTitle(subject, "Materia"),
+          })),
+        ],
+        onChange: (value) => options.onFilter({ ...options.filters, subjectId: value }),
+      }));
+    }
+
+    filters.append(makeSelect(documentRef, {
+      label: "Estado",
+      name: "state",
+      value: firstText(options.filters.state),
+      focusKey: "filter-state",
+      options: [
+        { value: "", label: "Todos los estados" },
+        ...Array.from(new Set(
+          (kind === "activities" ? workspace.activities : workspace.classes)
+            .map((item) => firstText(item.state))
+            .filter(Boolean),
+        )).map((value) => ({ value, label: stateLabel(value) })),
+      ],
+      onChange: (value) => options.onFilter({ ...options.filters, state: value }),
+    }));
+    toolbar.append(filters);
+  }
+  return toolbar;
+}
+
+function makeFormField(documentRef, {
+  label,
+  name,
+  type = "text",
+  value = "",
+  placeholder = "",
+  help = "",
+  required = false,
+  wide = false,
+  focusKey = "",
+}) {
+  const field = makeElement(documentRef, "label", `form-field${wide ? " form-field--wide" : ""}`);
+  field.append(makeElement(documentRef, "span", "", label));
+  const input = makeElement(documentRef, "input");
+  input.name = name;
+  input.type = type;
+  input.value = value;
+  input.placeholder = placeholder;
+  input.required = required;
+  if (focusKey) {
+    input.dataset.focusKey = focusKey;
+  }
+  field.append(input);
+  if (help) {
+    field.append(makeElement(documentRef, "span", "field-help", help));
+  }
+  return field;
+}
+
+function makeTextareaField(documentRef, {
+  label,
+  name,
+  value = "",
+  placeholder = "",
+  help = "",
+  required = false,
+  wide = true,
+  focusKey = "",
+}) {
+  const field = makeElement(documentRef, "label", `form-field${wide ? " form-field--wide" : ""}`);
+  field.append(makeElement(documentRef, "span", "", label));
+  const input = makeElement(documentRef, "textarea");
+  input.name = name;
+  input.value = value;
+  input.placeholder = placeholder;
+  input.required = required;
+  if (focusKey) {
+    input.dataset.focusKey = focusKey;
+  }
+  field.append(input);
+  if (help) {
+    field.append(makeElement(documentRef, "span", "field-help", help));
+  }
+  return field;
+}
+
+function buildPreparationPanel(documentRef, workspace, options, selectedActivity = null) {
+  if (typeof options.ports.onPrepareRequest !== "function") {
+    return null;
+  }
+  const panel = makeElement(documentRef, "section", "panel-card form-panel");
+  panel.setAttribute("aria-labelledby", "prepare-heading");
+  panel.append(
+    makeHeading(documentRef, 2, selectedActivity ? "Preparar desde esta actividad" : "Preparar una clase", "prepare-heading"),
+    makeElement(
+      documentRef,
+      "p",
+      "helper-copy",
+      "Describe el resultado esperado. Aulion preparará una solicitud confirmada y una oferta para revisar en Deska.",
+    ),
+  );
+
+  const form = makeElement(documentRef, "form", "form-panel");
+  const grid = makeElement(documentRef, "div", "form-grid");
+  const duration = firstText(
+    selectedActivity?.durationMinutes,
+    workspace.profile.defaultMinutes,
+    "30",
+  );
+  grid.append(
+    makeTextareaField(documentRef, {
+      label: "Solicitud",
+      name: "requestText",
+      value: "",
+      placeholder: "Ej. Una clase breve sobre fracciones equivalentes con ficha y clave.",
+      required: true,
+      focusKey: "prepare-request",
+    }),
+    makeFormField(documentRef, {
+      label: "Tema",
+      name: "topic",
+      value: firstText(selectedActivity?.title, workspace.activeRequest?.requestText),
+      required: true,
+    }),
+    makeFormField(documentRef, {
+      label: "Objetivo",
+      name: "objective",
+      value: firstText(selectedActivity?.objective),
+    }),
+    makeFormField(documentRef, {
+      label: "Duración (min)",
+      name: "durationMinutes",
+      type: "number",
+      value: duration,
+      required: true,
+    }),
+    makeFormField(documentRef, {
+      label: "Recursos",
+      name: "resources",
+      value: listText(workspace.profile.resources).join(", "),
+      help: "Separa los recursos con comas.",
+    }),
+  );
+
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const submission = makeElement(documentRef, "button", "", "Preparar solicitud");
+  submission.type = "submit";
+  submission.dataset.variant = "primary";
+  submission.dataset.focusKey = "prepare-submit";
+  submission.disabled = Boolean(options.pendingAction || workspace.busy);
+  actions.append(submission);
+  form.append(grid, actions);
+  if (options.formError) {
+    form.prepend(makeElement(documentRef, "p", "form-error", options.formError));
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void options.onPrepareForm(form);
+  });
+  panel.append(form);
+  return panel;
+}
+
+function buildSummary(documentRef, workspace) {
+  const list = makeElement(documentRef, "dl", "summary-grid");
+  const entries = [
+    ["Clases", workspace.classes.length, "organizadas"],
+    ["Actividades", workspace.activities.length, "reutilizables"],
+    ["Materiales", workspace.materials.length, "derivados"],
+    ["Revisiones", workspace.revisions.length, "con procedencia"],
+  ];
+  for (const [label, value, note] of entries) {
+    const item = makeElement(documentRef, "div", "summary-item");
+    item.append(
+      makeElement(documentRef, "dt", "", label),
+      makeElement(documentRef, "dd", "", String(value)),
+      makeElement(documentRef, "span", "summary-note", note),
+    );
+    list.append(item);
+  }
+  return list;
+}
+
+function buildRecentCard(documentRef, workspace, type, entity, index) {
+  const card = makeElement(documentRef, "article", "recent-card");
+  card.append(
+    makeElement(documentRef, "p", "eyebrow", type),
+    makeHeading(documentRef, 3, entityTitle(entity)),
+  );
+  if (type === "Clase") {
+    const subject = subjectFor(workspace, firstText(entity.subjectId));
+    card.append(makeMetaRow(documentRef, [
+      subject ? entityTitle(subject) : "",
+      entity.durationMinutes ? `${asText(entity.durationMinutes, 6)} min` : "",
+      entity.state ? stateLabel(entity.state) : "",
+    ]));
+  } else if (type === "Actividad") {
+    card.append(makeMetaRow(documentRef, [
+      firstText(entity.componentType),
+      entity.objective ? asText(entity.objective, 160) : "",
+    ]));
+  } else {
+    card.append(makeMetaRow(documentRef, [
+      firstText(entity.kind),
+      entity.state ? stateLabel(entity.state) : `Revisión ${firstText(entity.revision, index + 1)}`,
+    ]));
+  }
+  return card;
+}
+
+function buildHome(documentRef, workspace, options) {
+  const content = makeElement(documentRef, "div", "workspace-content");
+  content.append(
+    buildPageHeader(
+      documentRef,
+      "Inicio",
+      workspace.isLegacy ? "Solicitud docente activa" : "Tu taller de clase continua",
+      workspace.isLegacy
+        ? "Revisa el contexto, la propuesta y su estado real. La aprobación y el guardado permanecen bajo control humano."
+        : "Prepara, adapta y reutiliza materiales desde un espacio local que conserva la relación entre clases, actividades y revisiones.",
+    ),
+  );
+
+  if (workspace.isLegacy) {
+    content.append(buildLegacyWorkspace(documentRef, workspace.legacy, options.ports, options));
+    return content;
+  }
+
+  const preparation = buildPreparationPanel(documentRef, workspace, options);
+  if (preparation) {
+    content.append(preparation);
+  }
+
+  content.append(buildSummary(documentRef, workspace));
+
+  const recents = makeElement(documentRef, "section", "panel-card");
+  const header = makeElement(documentRef, "div", "section-header");
+  header.append(
+    makeHeading(documentRef, 2, "Trabajo reciente"),
+    makeElement(documentRef, "span", "section-count", "Datos del snapshot local"),
+  );
+  recents.append(header);
+  const cards = [
+    ...workspace.classes.slice(0, 2).map((item, index) => ["Clase", item, index]),
+    ...workspace.activities.slice(0, 2).map((item, index) => ["Actividad", item, index]),
+    ...workspace.materials.slice(0, 2).map((item, index) => ["Material", item, index]),
+  ];
+  if (cards.length === 0) {
+    appendEmpty(
+      documentRef,
+      recents,
+      "Crea el primer perfil, materia, grupo o clase cuando los callbacks del workspace estén conectados.",
+      "El espacio está listo",
+    );
+  } else {
+    const grid = makeElement(documentRef, "div", "recent-grid");
+    for (const [type, entity, index] of cards) {
+      grid.append(buildRecentCard(documentRef, workspace, type, entity, index));
+    }
+    recents.append(grid);
+  }
+  content.append(recents);
+  return content;
+}
+
+function buildTechnicalDetails(documentRef, entity) {
+  const details = makeElement(documentRef, "details", "technical-details");
+  details.append(makeElement(documentRef, "summary", "", "Detalles técnicos"));
+  const list = makeElement(documentRef, "dl", "technical-grid");
+  appendDefinition(documentRef, list, "ID", firstText(entity.id));
+  appendDefinition(documentRef, list, "Solicitud", firstText(entity.requestId));
+  appendDefinition(documentRef, list, "Revisión", firstText(entity.revision));
+  appendDefinition(documentRef, list, "Procedencia", firstText(entity.origin));
+  appendDefinition(documentRef, list, "Actualizado", firstText(entity.updatedAt, entity.createdAt));
+  if (list.childElementCount > 0) {
+    details.append(list);
+  } else {
+    details.append(makeElement(documentRef, "p", "helper-copy", "Sin metadatos adicionales."));
+  }
+  return details;
+}
+
+function createEntityListButton(documentRef, selected, label, options) {
+  const button = makeElement(documentRef, "button", "entity-card-button");
+  button.type = "button";
+  button.disabled = !options;
+  if (!options) {
+    return button;
+  }
+  button.setAttribute("aria-pressed", selected ? "true" : "false");
+  button.dataset.focusKey = options.focusKey;
+  button.addEventListener("click", () => {
+    options.onSelect();
+  });
+  button.append(label);
+  return button;
+}
+
+function buildClasses(documentRef, workspace, options) {
+  const content = makeElement(documentRef, "div", "workspace-content");
+  content.append(buildPageHeader(
+    documentRef,
+    "Mis clases",
+    "Clases y unidades",
+    "Cada clase relaciona materia, grupo, unidad, tiempo y actividades reutilizables.",
+  ));
+  const toolbar = buildToolbar(documentRef, workspace, options, "classes");
+  if (toolbar) {
+    content.append(toolbar);
+  }
+  const selectedId = options.selectedClassId || entityId(workspace.classes[0] ?? {}, 0);
+  const selected = findById(workspace.classes, selectedId) ?? workspace.classes[0] ?? null;
+  const columns = makeElement(documentRef, "div", "content-columns");
+  const listPane = makeElement(documentRef, "section", "panel-card list-pane");
+  listPane.append(
+    makeHeading(documentRef, 2, "Clases"),
+    makeElement(documentRef, "p", "section-count", `${workspace.classes.length} en este espacio`),
+  );
+  if (workspace.classes.length === 0) {
+    appendEmpty(documentRef, listPane, "Aún no hay clases en el snapshot local.", "Sin clases");
+  } else {
+    const list = makeElement(documentRef, "div", "entity-list");
+    workspace.classes.forEach((classItem, index) => {
+      const id = entityId(classItem, index);
+      const card = makeElement(documentRef, "article", "list-item");
+      card.dataset.selected = id === entityId(selected ?? {}, 0) ? "true" : "false";
+      const label = makeElement(documentRef, "span");
+      label.append(
+        makeElement(documentRef, "span", "list-item-title", entityTitle(classItem)),
+        makeElement(
+          documentRef,
+          "span",
+          "list-item-detail",
+          [
+            subjectFor(workspace, firstText(classItem.subjectId))?.name,
+            firstText(classItem.durationMinutes) ? `${asText(classItem.durationMinutes, 6)} min` : "",
+          ].filter(Boolean).join(" · ") || "Sin materia o duración",
+        ),
+      );
+      card.append(label);
+      card.append(makeBadge(
+        documentRef,
+        stateLabel(classItem.state ?? "DRAFT"),
+        stateTone(classItem.state ?? "DRAFT"),
+      ));
+      if (typeof options.ports.onNavigate === "function") {
+        card.classList.add("entity-card");
+        card.dataset.selected = id === entityId(selected ?? {}, 0) ? "true" : "false";
+        const button = createEntityListButton(documentRef, id === entityId(selected ?? {}, 0), label, {
+          focusKey: `class-${id}`,
+          onSelect: () => options.onSelectClass(id),
+        });
+        card.replaceChildren(button);
+      }
+      list.append(card);
+    });
+    listPane.append(list);
+  }
+
+  const detail = makeElement(documentRef, "section", "panel-card detail-pane");
+  if (!selected) {
+    appendEmpty(documentRef, detail, "Selecciona una clase cuando exista en el snapshot.", "Sin detalle");
+  } else {
+    const subject = subjectFor(workspace, firstText(selected.subjectId));
+    const unit = unitFor(workspace, firstText(selected.unitId));
+    detail.append(
+      makeElement(documentRef, "p", "eyebrow", "Clase"),
+      makeHeading(documentRef, 2, entityTitle(selected), "class-detail-title"),
+      makeMetaRow(documentRef, [
+        selected.state ? stateLabel(selected.state) : "",
+        selected.durationMinutes ? `${asText(selected.durationMinutes, 6)} min` : "",
+        unit ? entityTitle(unit) : "",
+      ]),
+    );
+    const details = makeElement(documentRef, "dl", "technical-grid");
+    appendDefinition(documentRef, details, "Materia", subject ? entityTitle(subject) : firstText(selected.subjectId));
+    appendDefinition(documentRef, details, "Grupos", groupNames(workspace, selected.groupIds).join(", "));
+    appendDefinition(documentRef, details, "Actividades", listText(selected.activityIds).length);
+    appendDefinition(documentRef, details, "Solicitudes", listText(selected.requestIds).length);
+    detail.append(details);
+    detail.append(buildTechnicalDetails(documentRef, selected));
+  }
+  columns.append(listPane, detail);
+  content.append(columns);
+
+  if (typeof options.ports.onCreateClass === "function") {
+    content.append(buildClassForm(documentRef, workspace, options));
+  }
+  return content;
+}
+
+function buildActivityActionButtons(documentRef, activity, workspace, options) {
+  const id = entityId(activity);
+  const buttons = [];
+  const definitions = [
+    ["prepare", "Preparar", typeof options.ports.onPrepareRequest === "function"],
+    ["adapt", "Adaptar", typeof options.ports.onAdaptActivity === "function"],
+    ["reinforce", "Reforzar", typeof options.ports.onReinforceActivity === "function"],
+    ["evaluate", "Evaluar", typeof options.ports.onEvaluateActivity === "function"],
+  ];
+  for (const [action, label, available] of definitions) {
+    if (!available) {
+      continue;
+    }
+    const active = options.activeActionPanel === `${action}:${id}`;
+    const button = makeElement(
+      documentRef,
+      "button",
+      "",
+      label,
+    );
+    button.type = "button";
+    button.dataset.docAction = action;
+    button.dataset.activityId = id;
+    button.dataset.focusKey = `activity-action-${action}`;
+    button.setAttribute("aria-expanded", active ? "true" : "false");
+    if (active) {
+      button.dataset.active = "true";
+    }
+    button.addEventListener("click", () => {
+      options.onOpenAction(action, id);
+    });
+    buttons.push(button);
+  }
+  return buttons;
+}
+
+function buildActivityActionForm(documentRef, workspace, activity, options) {
+  const id = entityId(activity);
+  const active = options.activeActionPanel;
+  if (!active || (!active.endsWith(`:${id}`) && active !== `prepare:${id}`)) {
+    return null;
+  }
+  const action = active.slice(0, active.indexOf(":"));
+  const form = makeElement(documentRef, "form", "panel-card form-panel");
+  const grid = makeElement(documentRef, "div", "form-grid");
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const cancel = makeElement(documentRef, "button", "", "Cerrar");
+  cancel.type = "button";
+  cancel.dataset.variant = "quiet";
+  cancel.addEventListener("click", options.onCloseAction);
+  const submit = makeElement(documentRef, "button", "", "Continuar");
+  submit.type = "submit";
+  submit.dataset.variant = "primary";
+
+  if (action === "prepare") {
+    form.setAttribute("aria-label", "Preparar desde la actividad");
+    grid.append(
+      makeTextareaField(documentRef, {
+        label: "Solicitud",
+        name: "requestText",
+        placeholder: "Describe el ajuste o resultado que preparará la tarea.",
+        required: true,
+        focusKey: "prepare-request",
+      }),
+      makeFormField(documentRef, {
+        label: "Tema",
+        name: "topic",
+        value: entityTitle(activity),
+        required: true,
+      }),
+      makeFormField(documentRef, {
+        label: "Objetivo",
+        name: "objective",
+        value: firstText(activity.objective),
+      }),
+      makeFormField(documentRef, {
+        label: "Duración (min)",
+        name: "durationMinutes",
+        type: "number",
+        value: firstText(workspace.profile.defaultMinutes, "30"),
+        required: true,
+      }),
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void options.onPrepareForm(form, activity);
+    });
+  } else if (action === "adapt") {
+    form.setAttribute("aria-label", "Adaptar actividad");
+    form.append(
+      makeElement(
+        documentRef,
+        "p",
+        "helper-copy",
+        "La actividad original no se modifica. Se creará una solicitud hija con la duración exacta.",
+      ),
+    );
+    grid.append(makeFormField(documentRef, {
+      label: "Nueva duración (min)",
+      name: "durationMinutes",
+      type: "number",
+      value: firstText(activity.durationMinutes, workspace.profile.defaultMinutes, "20"),
+      required: true,
+      focusKey: "adapt-duration",
+    }));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void options.onAdaptForm(form, id);
+    });
+  } else if (action === "reinforce") {
+    form.setAttribute("aria-label", "Reforzar actividad");
+    grid.append(makeTextareaField(documentRef, {
+      label: "Observación colectiva",
+      name: "observation",
+      placeholder: "Describe una dificultad observada sin diagnósticos ni datos de alumnos.",
+      required: true,
+      focusKey: "reinforce-observation",
+    }));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void options.onReinforceForm(form, id);
+    });
+  } else if (action === "evaluate") {
+    form.setAttribute("aria-label", "Evaluar actividad");
+    grid.append(makeTextareaField(documentRef, {
+      label: "Criterios",
+      name: "criteria",
+      placeholder: "Enumera los criterios observables que debe considerar el motor de evaluación.",
+      required: true,
+      focusKey: "evaluate-criteria",
+    }));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void options.onEvaluateForm(form, id);
+    });
+  } else {
+    return null;
+  }
+
+  actions.append(cancel, submit);
+  form.append(grid, actions);
+  if (options.formError) {
+    form.prepend(makeElement(documentRef, "p", "form-error", options.formError));
+  }
+  return form;
+}
+
+function activityPreviewText(activity) {
+  const parameters = isRecord(activity.parameters) ? activity.parameters : {};
+  return firstText(
+    activity.objective,
+    parameters.preview,
+    parameters.summary,
+    activity.content,
+    "Sin vista previa textual disponible.",
+  );
+}
+
+function buildActivities(documentRef, workspace, options) {
+  const content = makeElement(documentRef, "div", "workspace-content");
+  content.append(buildPageHeader(
+    documentRef,
+    "Actividades",
+    "Actividades reutilizables",
+    "Una actividad puede existir sola y vincularse a varias clases sin duplicar su contenido.",
+  ));
+  const toolbar = buildToolbar(documentRef, workspace, options, "activities");
+  if (toolbar) {
+    content.append(toolbar);
+  }
+  const selectedId = options.selectedActivityId || entityId(workspace.activities[0] ?? {}, 0);
+  const selected = findById(workspace.activities, selectedId) ?? workspace.activities[0] ?? null;
+  const columns = makeElement(documentRef, "div", "content-columns");
+  const listPane = makeElement(documentRef, "section", "panel-card list-pane");
+  listPane.append(
+    makeHeading(documentRef, 2, "Biblioteca de actividades"),
+    makeElement(documentRef, "p", "section-count", `${workspace.activities.length} actividades`),
+  );
+  if (workspace.activities.length === 0) {
+    appendEmpty(documentRef, listPane, "Aún no hay actividades en el snapshot.", "Sin actividades");
+  } else {
+    const list = makeElement(documentRef, "div", "entity-list");
+    workspace.activities.forEach((activity, index) => {
+      const id = entityId(activity, index);
+      const isSelected = selected && entityId(selected, 0) === id;
+      const card = makeElement(documentRef, "article", "entity-card");
+      card.dataset.selected = isSelected ? "true" : "false";
+      const label = makeElement(documentRef, "span");
+      label.append(
+        makeElement(documentRef, "span", "entity-title", entityTitle(activity)),
+        makeElement(documentRef, "span", "entity-summary", activityPreviewText(activity)),
+        makeMetaRow(documentRef, [
+          firstText(activity.componentType),
+          `Revisión ${listText(activity.revisionIds).length ? "conectada" : "pendiente"}`,
+        ]),
+      );
+      const canSelect =
+        typeof options.ports.onSelectActivity === "function"
+        || typeof options.ports.onNavigate === "function";
+      card.append(createEntityListButton(documentRef, isSelected, label, canSelect ? {
+        focusKey: `activity-${id}`,
+        onSelect: () => options.onSelectActivity(id),
+      } : null));
+      list.append(card);
+    });
+    listPane.append(list);
+  }
+
+  const detail = makeElement(documentRef, "section", "panel-card detail-pane");
+  if (!selected) {
+    appendEmpty(documentRef, detail, "Crea o selecciona una actividad cuando exista en el snapshot.", "Sin detalle");
+  } else {
+    const subject = subjectFor(workspace, firstText(selected.subjectId));
+    const detailHeader = makeElement(documentRef, "div", "detail-header");
+    detailHeader.append(
+      makeElement(documentRef, "p", "eyebrow", "Actividad"),
+      makeHeading(documentRef, 2, entityTitle(selected), "activity-detail-title"),
+      makeElement(documentRef, "p", "detail-objective", activityPreviewText(selected)),
+      makeMetaRow(documentRef, [
+        firstText(selected.componentType),
+        subject ? entityTitle(subject) : "",
+        firstText(selected.referenceId),
+      ]),
+    );
+    detail.append(detailHeader);
+
+    const actionButtons = buildActivityActionButtons(documentRef, selected, workspace, options);
+    if (actionButtons.length > 0) {
+      const actionSection = makeElement(documentRef, "section", "detail-stack");
+      actionSection.append(
+        makeHeading(documentRef, 3, "Acciones docentes"),
+        makeElement(
+          documentRef,
+          "p",
+          "helper-copy",
+          "Preparar, adaptar, reforzar y evaluar aparecen solo cuando su callback real está conectado.",
+        ),
+      );
+      const actions = makeElement(documentRef, "div", "action-grid");
+      actions.append(...actionButtons);
+      actionSection.append(actions);
+      detail.append(actionSection);
+    } else {
+      detail.append(makeElement(
+        documentRef,
+        "p",
+        "helper-copy",
+        "No hay acciones docentes conectadas para esta actividad.",
+      ));
+    }
+
+    const actionForm = buildActivityActionForm(documentRef, workspace, selected, options);
+    if (actionForm) {
+      detail.append(actionForm);
+    }
+
+    const revisions = workspace.revisions.filter(
+      (revision) => firstText(revision.activityId) === entityId(selected),
+    );
+    if (revisions.length > 0) {
+      detail.append(makeHeading(documentRef, 3, "Revisiones"));
+      const list = makeElement(documentRef, "ul", "plain-list");
+      for (const revision of revisions) {
+        list.append(makeElement(
+          documentRef,
+          "li",
+          "",
+          `${firstText(revision.id, revision.revision, "Revisión")} · ${stateLabel(revision.state)}`,
+        ));
+      }
+      detail.append(list);
+    }
+    detail.append(buildTechnicalDetails(documentRef, selected));
+  }
+
+  columns.append(listPane, detail);
+  content.append(columns);
+  return content;
+}
+
+function materialPreview(material, revision, activity) {
+  const proposal = isRecord(revision?.proposal) ? revision.proposal : {};
+  const parameters = isRecord(activity?.parameters) ? activity.parameters : {};
+  return firstText(
+    material.preview,
+    material.summary,
+    proposal.objective,
+    proposal.title,
+    parameters.preview,
+    activity?.objective,
+    "Sin vista previa textual. Abre la actividad o revisión vinculada para revisar el contenido.",
+  );
+}
+
+function buildMaterials(documentRef, workspace, options) {
+  const content = makeElement(documentRef, "div", "workspace-content");
+  content.append(buildPageHeader(
+    documentRef,
+    "Materiales",
+    "Biblioteca de materiales",
+    "Vista de las revisiones aprobadas o disponibles. Los previews son texto local, no HTML ejecutado.",
+  ));
+  const toolbar = buildToolbar(documentRef, workspace, options, "materials");
+  if (toolbar) {
+    content.append(toolbar);
+  }
+
+  const panel = makeElement(documentRef, "section", "panel-card");
+  const header = makeElement(documentRef, "div", "section-header");
+  header.append(
+    makeHeading(documentRef, 2, "Materiales derivados"),
+    makeElement(documentRef, "span", "section-count", `${workspace.materials.length} registros`),
+  );
+  panel.append(header);
+
+  if (workspace.materials.length === 0) {
+    appendEmpty(
+      documentRef,
+      panel,
+      "Los materiales se mostrarán cuando una revisión produzca una actividad, ficha, clave o plan.",
+      "Biblioteca vacía",
+    );
+  } else {
+    const grid = makeElement(documentRef, "div", "library-grid");
+    workspace.materials.forEach((material, index) => {
+      const id = entityId(material, index);
+      const activity = findById(workspace.activities, firstText(material.activityId));
+      const revision = revisionFor(workspace, firstText(material.revision));
+      const card = makeElement(documentRef, "article", "material-card");
+      const top = makeElement(documentRef, "div", "entity-title-row");
+      const titleBlock = makeElement(documentRef, "div");
+      titleBlock.append(
+        makeHeading(documentRef, 3, entityTitle(material, firstText(material.kind, "Material"))),
+        makeMetaRow(documentRef, [
+          firstText(material.kind),
+          material.revision ? `Revisión ${asText(material.revision, 30)}` : "",
+        ]),
+      );
+      top.append(
+        titleBlock,
+        makeBadge(documentRef, stateLabel(material.state ?? revision?.state ?? "DRAFT"), stateTone(material.state ?? revision?.state)),
+      );
+
+      const preview = makeElement(documentRef, "div", "material-preview");
+      preview.append(makeElement(
+        documentRef,
+        "p",
+        "",
+        asText(materialPreview(material, revision, activity), 420),
+      ));
+
+      const footer = makeElement(documentRef, "div", "detail-stack");
+      if (typeof options.ports.onSelectActivity === "function" && activity) {
+        const button = makeElement(documentRef, "button", "", "Abrir actividad vinculada");
+        button.type = "button";
+        button.dataset.variant = "quiet";
+        button.dataset.focusKey = `material-open-${id}`;
+        button.addEventListener("click", () => {
+          options.onSelectActivity(entityId(activity));
+        });
+        footer.append(button);
+      }
+      const details = makeElement(documentRef, "details", "technical-details");
+      details.append(makeElement(documentRef, "summary", "", "Procedencia y revisión"));
+      const list = makeElement(documentRef, "dl", "technical-grid");
+      appendDefinition(documentRef, list, "Material", firstText(material.id, id));
+      appendDefinition(documentRef, list, "Actividad", activity ? entityTitle(activity) : firstText(material.activityId));
+      appendDefinition(documentRef, list, "Revisión", firstText(material.revision));
+      appendDefinition(documentRef, list, "Estado", stateLabel(material.state));
+      appendDefinition(documentRef, list, "Creado", firstText(material.createdAt));
+      details.append(list);
+      footer.append(details);
+      card.append(top, preview, footer);
+      grid.append(card);
+    });
+    panel.append(grid);
+  }
+  content.append(panel);
+  return content;
+}
+
+function buildSubjectForm(documentRef, options) {
+  const details = makeElement(documentRef, "details", "panel-card technical-details");
+  details.append(makeElement(documentRef, "summary", "", "Crear materia"));
+  const form = makeElement(documentRef, "form", "form-panel");
+  const grid = makeElement(documentRef, "div", "form-grid");
+  grid.append(
+    makeFormField(documentRef, {
+      label: "Nombre de la materia",
+      name: "name",
+      required: true,
+      focusKey: "subject-name",
+    }),
+    makeFormField(documentRef, {
+      label: "Campo formativo SEP",
+      name: "field",
+      help: "La materia organiza tu trabajo; no reemplaza el campo oficial.",
+    }),
+  );
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const button = makeElement(documentRef, "button", "", "Crear materia");
+  button.type = "submit";
+  button.dataset.variant = "primary";
+  actions.append(button);
+  form.append(grid, actions);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void options.onCreateSubject(form);
+  });
+  details.append(form);
+  return details;
+}
+
+function buildUnitForm(documentRef, workspace, options) {
+  const details = makeElement(documentRef, "details", "panel-card technical-details");
+  details.append(makeElement(documentRef, "summary", "", "Crear unidad"));
+  const form = makeElement(documentRef, "form", "form-panel");
+  const grid = makeElement(documentRef, "div", "form-grid");
+  grid.append(
+    makeFormField(documentRef, {
+      label: "Título de la unidad",
+      name: "title",
+      required: true,
+      focusKey: "unit-title",
+    }),
+    makeFormField(documentRef, {
+      label: "Referencias",
+      name: "referenceIds",
+      help: "Separa identificadores autorizados con comas.",
+    }),
+  );
+  if (workspace.subjects.length > 0) {
+    grid.append(makeSelect(documentRef, {
+      label: "Materia",
+      name: "subjectId",
+      options: workspace.subjects.map((subject) => ({
+        value: firstText(subject.id, subject.name),
+        label: entityTitle(subject),
+      })),
+      focusKey: "unit-subject",
+    }));
+  }
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const submit = makeElement(documentRef, "button", "", "Crear unidad");
+  submit.type = "submit";
+  submit.dataset.variant = "primary";
+  actions.append(submit);
+  form.append(grid, actions);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void options.onCreateUnit(form);
+  });
+  details.append(form);
+  return details;
+}
+
+function buildSubjects(documentRef, workspace, options) {
+  const content = makeElement(documentRef, "div", "workspace-content");
+  content.append(buildPageHeader(
+    documentRef,
+    "Materias",
+    "Organización por materia",
+    "Una materia organiza unidades y clases. El campo formativo oficial SEP se conserva como dato separado.",
+  ));
+  const toolbar = buildToolbar(documentRef, workspace, options, "subjects");
+  if (toolbar) {
+    content.append(toolbar);
+  }
+  const panel = makeElement(documentRef, "section", "panel-card");
+  panel.append(makeHeading(documentRef, 2, "Materias del espacio"));
+  if (workspace.subjects.length === 0) {
+    appendEmpty(documentRef, panel, "Crea una materia cuando el callback local esté conectado.", "Sin materias");
+  } else {
+    const grid = makeElement(documentRef, "div", "entity-grid");
+    for (const subject of workspace.subjects) {
+      const id = firstText(subject.id, subject.name);
+      const classes = workspace.classes.filter((item) => firstText(item.subjectId) === id);
+      const units = workspace.units.filter((item) => firstText(item.subjectId) === id);
+      const card = makeElement(documentRef, "article", "entity-card");
+      card.append(
+        makeElement(documentRef, "p", "eyebrow", "Materia"),
+        makeHeading(documentRef, 3, entityTitle(subject)),
+        makeElement(
+          documentRef,
+          "p",
+          "entity-summary",
+          firstText(subject.field, "Campo formativo no registrado"),
+        ),
+        makeMetaRow(documentRef, [
+          `${classes.length} ${classes.length === 1 ? "clase" : "clases"}`,
+          `${units.length} ${units.length === 1 ? "unidad" : "unidades"}`,
+        ]),
+        buildTechnicalDetails(documentRef, subject),
+      );
+      grid.append(card);
+    }
+    panel.append(grid);
+  }
+  content.append(panel);
+  if (typeof options.ports.onCreateSubject === "function") {
+    content.append(buildSubjectForm(documentRef, options));
+  }
+  if (typeof options.ports.onCreateUnit === "function") {
+    content.append(buildUnitForm(documentRef, workspace, options));
+  }
+  return content;
+}
+
+function buildGroupForm(documentRef, options) {
+  const details = makeElement(documentRef, "details", "panel-card technical-details");
+  details.append(makeElement(documentRef, "summary", "", "Crear grupo"));
+  const form = makeElement(documentRef, "form", "form-panel");
+  const grid = makeElement(documentRef, "div", "form-grid");
+  grid.append(
+    makeFormField(documentRef, {
+      label: "Nombre del grupo",
+      name: "name",
+      required: true,
+      focusKey: "group-name",
+    }),
+    makeFormField(documentRef, {
+      label: "Grado",
+      name: "grade",
+      value: firstText(options.profile.grade),
+    }),
+  );
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const button = makeElement(documentRef, "button", "", "Crear grupo");
+  button.type = "submit";
+  button.dataset.variant = "primary";
+  actions.append(button);
+  form.append(grid, actions);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void options.onCreateGroup(form);
+  });
+  details.append(form);
+  return details;
+}
+
+function buildGroups(documentRef, workspace, options) {
+  const content = makeElement(documentRef, "div", "workspace-content");
+  content.append(buildPageHeader(
+    documentRef,
+    "Grupos",
+    "Grupos de trabajo",
+    "Los grupos contienen datos organizativos agregados. Aulion no guarda alumnas, alumnos ni expedientes.",
+  ));
+  const panel = makeElement(documentRef, "section", "panel-card");
+  panel.append(makeHeading(documentRef, 2, "Grupos del espacio"));
+  if (workspace.groups.length === 0) {
+    appendEmpty(documentRef, panel, "Crea un grupo cuando exista el callback local.", "Sin grupos");
+  } else {
+    const grid = makeElement(documentRef, "div", "entity-grid");
+    for (const group of workspace.groups) {
+      const id = firstText(group.id, group.name);
+      const classes = workspace.classes.filter(
+        (item) => listText(item.groupIds).includes(id),
+      );
+      const card = makeElement(documentRef, "article", "entity-card");
+      card.append(
+        makeElement(documentRef, "p", "eyebrow", "Grupo"),
+        makeHeading(documentRef, 3, entityTitle(group)),
+        makeMetaRow(documentRef, [
+          group.grade ? `${asText(group.grade, 8)}.º grado` : "",
+          `${classes.length} ${classes.length === 1 ? "clase" : "clases"}`,
+        ]),
+        buildTechnicalDetails(documentRef, group),
+      );
+      grid.append(card);
+    }
+    panel.append(grid);
+  }
+  content.append(panel);
+  if (typeof options.ports.onCreateGroup === "function") {
+    content.append(buildGroupForm(documentRef, { ...options, profile: workspace.profile }));
+  }
+  return content;
+}
+
+function buildClassForm(documentRef, workspace, options) {
+  const details = makeElement(documentRef, "details", "panel-card technical-details");
+  details.append(makeElement(documentRef, "summary", "", "Crear clase"));
+  const form = makeElement(documentRef, "form", "form-panel");
+  const grid = makeElement(documentRef, "div", "form-grid");
+  grid.append(
+    makeFormField(documentRef, {
+      label: "Título de la clase",
+      name: "title",
+      required: true,
+      focusKey: "class-title",
+    }),
+    makeFormField(documentRef, {
+      label: "Duración (min)",
+      name: "durationMinutes",
+      type: "number",
+      value: firstText(workspace.profile.defaultMinutes, "30"),
+      required: true,
+    }),
+  );
+  if (workspace.subjects.length > 0) {
+    grid.append(makeSelect(documentRef, {
+      label: "Materia",
+      name: "subjectId",
+      options: workspace.subjects.map((subject) => ({
+        value: firstText(subject.id, subject.name),
+        label: entityTitle(subject),
+      })),
+      focusKey: "class-subject",
+    }));
+  }
+  if (workspace.groups.length > 0) {
+    grid.append(makeSelect(documentRef, {
+      label: "Grupo",
+      name: "groupIds",
+      options: [
+        { value: "", label: "Sin grupo" },
+        ...workspace.groups.map((group) => ({
+          value: firstText(group.id, group.name),
+          label: entityTitle(group),
+        })),
+      ],
+      focusKey: "class-group",
+    }));
+  }
+  if (workspace.units.length > 0) {
+    grid.append(makeSelect(documentRef, {
+      label: "Unidad",
+      name: "unitId",
+      options: [
+        { value: "", label: "Sin unidad" },
+        ...workspace.units.map((unit) => ({
+          value: firstText(unit.id, unit.title),
+          label: entityTitle(unit),
+        })),
+      ],
+      focusKey: "class-unit",
+    }));
+  }
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const submit = makeElement(documentRef, "button", "", "Crear clase");
+  submit.type = "submit";
+  submit.dataset.variant = "primary";
+  actions.append(submit);
+  form.append(grid, actions);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void options.onCreateClass(form);
+  });
+  details.append(form);
+  return details;
+}
+
+function buildPreferences(documentRef, workspace, options) {
+  const content = makeElement(documentRef, "div", "workspace-content");
+  content.append(buildPageHeader(
+    documentRef,
+    "Preferencias",
+    "Preferencias docentes",
+    "Estas preferencias orientan las solicitudes futuras. No son rasgos de personalidad ni información sobre alumnos.",
+  ));
+
+  const profile = workspace.profile;
+  const panel = makeElement(documentRef, "section", "panel-card");
+  const header = makeElement(documentRef, "div", "section-header");
+  header.append(
+    makeHeading(documentRef, 2, "Perfil local"),
+    makeBadge(
+      documentRef,
+      profile.confirmed === true ? "Confirmado" : "Por confirmar",
+      profile.confirmed === true ? "success" : "warning",
+    ),
+  );
+  panel.append(header);
+
+  if (typeof options.ports.onSaveProfile !== "function") {
+    const list = makeElement(documentRef, "dl", "technical-grid");
+    appendDefinition(documentRef, list, "Grado", profile.grade ? `${asText(profile.grade, 8)}.º` : "");
+    appendDefinition(documentRef, list, "Fase", profile.phase);
+    appendDefinition(documentRef, list, "Campo", profile.field);
+    appendDefinition(documentRef, list, "Duración habitual", profile.defaultMinutes ? `${asText(profile.defaultMinutes, 6)} min` : "");
+    appendDefinition(documentRef, list, "Recursos", listText(profile.resources).join(", "));
+    appendDefinition(documentRef, list, "Preferencias", listText(profile.preferences).join(", "));
+    panel.append(list.childElementCount > 0
+      ? list
+      : makeElement(documentRef, "p", "helper-copy", "Sin perfil local. La edición no está conectada."));
+  } else {
+    const form = makeElement(documentRef, "form", "form-panel");
+    const grid = makeElement(documentRef, "div", "form-grid");
+    grid.append(
+      makeFormField(documentRef, {
+        label: "Grado",
+        name: "grade",
+        type: "number",
+        value: firstText(profile.grade),
+        focusKey: "profile-grade",
+      }),
+      makeFormField(documentRef, {
+        label: "Fase",
+        name: "phase",
+        type: "number",
+        value: firstText(profile.phase),
+      }),
+      makeFormField(documentRef, {
+        label: "Campo formativo",
+        name: "field",
+        value: firstText(profile.field),
+      }),
+      makeFormField(documentRef, {
+        label: "Duración habitual (min)",
+        name: "defaultMinutes",
+        type: "number",
+        value: firstText(profile.defaultMinutes, "30"),
+      }),
+      makeFormField(documentRef, {
+        label: "Recursos frecuentes",
+        name: "resources",
+        value: listText(profile.resources).join(", "),
+        help: "Separa los recursos con comas.",
+      }),
+      makeFormField(documentRef, {
+        label: "Preferencias de trabajo",
+        name: "preferences",
+        value: listText(profile.preferences).join(", "),
+        help: "Formatos, prácticas o representaciones que sueles elegir.",
+      }),
+    );
+    const actions = makeElement(documentRef, "div", "form-actions");
+    const submit = makeElement(documentRef, "button", "", "Guardar preferencias");
+    submit.type = "submit";
+    submit.dataset.variant = "primary";
+    submit.dataset.focusKey = "profile-submit";
+    actions.append(submit);
+    form.append(grid, actions);
+    if (options.formError) {
+      form.prepend(makeElement(documentRef, "p", "form-error", options.formError));
+    }
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void options.onSaveProfile(form);
+    });
+    panel.append(form);
+  }
+  content.append(panel);
+
+  const privacy = makeElement(documentRef, "section", "panel-card");
+  privacy.append(
+    makeHeading(documentRef, 2, "Límites del perfil"),
+    makeElement(
+      documentRef,
+      "p",
+      "helper-copy",
+      "Aulion no solicita nombres de alumnos, CURP, expedientes, diagnósticos, conducta ni conexiones de cuentas.",
+    ),
+  );
+  content.append(privacy);
+  return content;
+}
+
+function buildWorkspaceContent(documentRef, workspace, options) {
+  switch (options.selectedView) {
+    case "classes":
+      return buildClasses(documentRef, workspace, options);
+    case "activities":
+      return buildActivities(documentRef, workspace, options);
+    case "materials":
+      return buildMaterials(documentRef, workspace, options);
+    case "subjects":
+      return buildSubjects(documentRef, workspace, options);
+    case "groups":
+      return buildGroups(documentRef, workspace, options);
+    case "preferences":
+      return buildPreferences(documentRef, workspace, options);
+    default:
+      return buildHome(documentRef, workspace, options);
+  }
+}
+
+function buildR5Footer(documentRef, workspace, options) {
+  const section = makeElement(documentRef, "footer", "action-bar");
+  section.id = "aulion-actions";
+  section.setAttribute("aria-labelledby", "aulion-actions-heading");
+  const intro = makeElement(documentRef, "div");
+  intro.append(
+    makeHeading(documentRef, 2, "Acciones docentes", "aulion-actions-heading"),
+    makeElement(
+      documentRef,
+      "p",
+      "action-help",
+      workspace.busy || options.pendingAction
+        ? "Actualizando el estado real del workspace."
+        : "Preparar, Adaptar, Reforzar y Evaluar aparecen en Actividades solo cuando su callback está conectado.",
+    ),
+  );
+  section.append(intro);
+  const summary = makeElement(documentRef, "div", "button-row");
+  summary.append(makeBadge(
+    documentRef,
+    `${workspace.activities.length} actividades`,
+    "neutral",
+  ));
+  summary.append(makeBadge(
+    documentRef,
+    `${workspace.materials.length} materiales`,
+    "neutral",
+  ));
+  section.append(summary);
+  return section;
+}
+
+function buildShell(documentRef, workspace, options) {
+  const shell = makeElement(documentRef, "div", "aulion-shell");
+  shell.append(buildSidebar(documentRef, workspace, options));
+
+  const frame = makeElement(documentRef, "div", "workspace-frame");
+  frame.append(buildTopbar(documentRef, workspace, options));
+
+  const main = makeElement(documentRef, "main", "workspace");
+  main.id = "aulion-main";
+  main.tabIndex = -1;
+  main.setAttribute("aria-label", "Espacio de trabajo docente");
 
   const status = makeElement(
     documentRef,
     "p",
     "status-banner",
-    getStateMessage(view, options),
+    getWorkspaceStatus(workspace, options),
   );
   status.id = "aulion-status";
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
   status.setAttribute("aria-atomic", "true");
-  status.dataset.tone = tone;
-  shell.append(status);
+  status.dataset.tone = getWorkspaceTone(workspace, options);
+  main.append(status);
 
-  const workspace = makeElement(documentRef, "main", "workspace");
-  workspace.setAttribute("aria-label", "Trabajo de la solicitud");
-  const primary = makeElement(documentRef, "div", "workspace-primary");
-  const secondary = makeElement(documentRef, "div", "workspace-secondary");
-  primary.append(
-    buildContextSection(documentRef, view),
-    buildRequestSection(documentRef, view),
+  main.append(buildWorkspaceContent(documentRef, workspace, options));
+  frame.append(main);
+  frame.append(
+    workspace.isLegacy
+      ? buildLegacyActionsSection(documentRef, workspace.legacy, options.ports, options)
+      : buildR5Footer(documentRef, workspace, options),
   );
-  secondary.append(buildProposalSection(documentRef, view));
-  const extensions = buildExtensionsSection(documentRef, view, ports, options);
-  if (extensions) {
-    secondary.append(extensions);
-  }
-  secondary.append(
-    buildValidationSection(documentRef, view),
-    buildErrorsSection(documentRef, view),
-  );
-  workspace.append(primary, secondary);
-  shell.append(workspace);
-  shell.append(buildActionsSection(documentRef, view, ports, options));
-
+  shell.append(frame);
   return shell;
 }
 
@@ -1237,14 +2867,23 @@ function isThenable(value) {
   return Boolean(value && typeof value.then === "function");
 }
 
-function resultNotice(action, result) {
+function callSucceeded(result) {
+  if (result === false) {
+    return false;
+  }
+  return !(
+    isRecord(result)
+    && (result.ok === false || result.cancelled === true)
+  );
+}
+
+function resultNotice(label, result) {
   if (result === false) {
     return {
       tone: "neutral",
-      message: `${ACTION_LABELS[action]} no se completó. El estado no cambió desde la interfaz.`,
+      message: `${label} no se completó. El estado no cambió desde la interfaz.`,
     };
   }
-
   if (!isRecord(result)) {
     return null;
   }
@@ -1252,32 +2891,48 @@ function resultNotice(action, result) {
   const message = firstText(result.message, result.error);
   if (result.ok === false || result.cancelled === true) {
     const fallback = result.cancelled === true
-      ? `${ACTION_LABELS[action]} fue cancelado.`
-      : `${ACTION_LABELS[action]} no se completó.`;
-    return { tone: result.ok === false ? "danger" : "neutral", message: message || fallback };
+      ? `${label} fue cancelado.`
+      : `${label} no se completó.`;
+    return {
+      tone: result.ok === false ? "danger" : "neutral",
+      message: message || fallback,
+    };
   }
-
   return message ? {
-    tone: result.ok === true || result.saved === true ? "accent" : "neutral",
+    tone: result.ok === true || result.saved === true || result.offered === true
+      ? "accent"
+      : "neutral",
     message,
   } : null;
 }
 
+function readForm(form) {
+  const values = {};
+  const data = new FormData(form);
+  for (const [key, value] of data.entries()) {
+    if (typeof value === "string") {
+      values[key] = value.trim();
+    }
+  }
+  return values;
+}
+
+function numericValue(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : fallback;
+}
+
 /**
- * Renders the real snapshot supplied by the composition module.
+ * Mounts the local workspace UI.
  *
- * `ports.getState` must return the current snapshot or a Promise for it.
- * `ports.subscribe` may call its listener with a new snapshot and return a
- * cleanup function (or an object with `unsubscribe`). Each action callback is
- * invoked only for its permitted real state and may return `{ok, message,
- * cancelled, saved}`. The UI never mutates the snapshot after an action.
+ * R5 state:
+ * `getState()` may return `{domain, snapshot, selectedView, filters, search,
+ * busy}`. The UI does not mutate that snapshot. Navigation, search, filters,
+ * forms and teacher actions are rendered only when their port exists.
  *
- * Optional M5 ports:
- * - `onOfferAdaptation(snapshot)` prepares an offer for a 20-minute variant.
- * - `onSelectImage(file, snapshot)` registers a validated local selection.
- * - `onRemoveImage(file, snapshot)` removes that optional registration.
- * - `onOfferImage({file, fileId?, consent, snapshot})` prepares the visual
- *   offer. The image controls are not rendered without this callback.
+ * Legacy compatibility:
+ * Direct D0 snapshots still render the active request, human approval,
+ * exports, adaptation offer and optional image offer without changing app.js.
  */
 export function mount(root, ports = {}) {
   if (!root || typeof root.replaceChildren !== "function") {
@@ -1289,18 +2944,26 @@ export function mount(root, ports = {}) {
   let current = null;
   let destroyed = false;
   let pendingAction = "";
+  let pendingLabel = "";
   let actionError = "";
   let actionNotice = null;
   let stateReadError = "";
+  let formError = "";
   let loading = false;
   let readVersion = 0;
   let unsubscribe = null;
+  let localView = "";
+  let localSearch = "";
+  let localFilters = {};
+  let selectedActivityId = "";
+  let selectedClassId = "";
+  let activeActionPanel = "";
   let imageSelection = null;
   let imageConsent = false;
   let imageError = "";
   const urlApi = documentRef.defaultView?.URL ?? globalThis.URL;
 
-  const getView = () => normalizeSnapshot(current);
+  const getWorkspace = () => normalizeWorkspace(current);
 
   const releaseImageSelection = () => {
     if (imageSelection?.previewUrl && typeof urlApi?.revokeObjectURL === "function") {
@@ -1315,21 +2978,41 @@ export function mount(root, ports = {}) {
       return;
     }
 
-    const view = getView();
-    const activeControl = documentRef.activeElement?.closest?.(
-      "[data-action], [data-extension-action]",
+    const workspace = getWorkspace();
+    const activeControl = documentRef.activeElement?.closest?.("[data-focus-key]");
+    const activeFocusKey = activeControl?.dataset.focusKey ?? "";
+    const selectedView = VIEW_BY_ID.has(localView)
+      ? localView
+      : workspace.selectedView;
+    const filters = Object.keys(localFilters).length > 0
+      ? { ...workspace.filters, ...localFilters }
+      : workspace.filters;
+    const search = localSearch || workspace.search;
+    const activitySelection = selectedActivityId || firstText(
+      workspace.selection.activityId,
+      workspace.selection.id,
     );
-    const activeAction = activeControl?.dataset.action ?? "";
-    const activeExtensionAction = activeControl?.dataset.extensionAction ?? "";
+    const classSelection = selectedClassId || firstText(
+      workspace.selection.classId,
+    );
     const sourceAvailable = typeof ports.getState === "function";
     const messageOverride = actionError || stateReadError || actionNotice?.message || "";
     const options = {
+      ports,
       pendingAction,
+      pendingLabel,
       actionError: messageOverride,
       loading,
       stateReadError,
       sourceAvailable,
-      onAction: runAction,
+      formError,
+      selectedView,
+      filters,
+      search,
+      selectedActivityId: activitySelection,
+      selectedClassId: classSelection,
+      activeActionPanel,
+      onAction: runLegacyAction,
       imageSelection,
       imageConsent,
       imageError,
@@ -1338,28 +3021,53 @@ export function mount(root, ports = {}) {
       onImageConsent: updateImageConsent,
       onRemoveImage: removeImageFile,
       onOfferImage: offerImage,
+      onNavigate: navigate,
+      onSearch: searchWorkspace,
+      onFilter: filterWorkspace,
+      onSelectActivity: selectActivity,
+      onSelectClass: selectClass,
+      onOpenAction: (action, id) => {
+        formError = "";
+        actionError = "";
+        selectedActivityId = id;
+        activeActionPanel = `${action}:${id}`;
+        render();
+      },
+      onCloseAction: () => {
+        activeActionPanel = "";
+        formError = "";
+        render();
+      },
+      onPrepareForm: prepareRequest,
+      onAdaptForm: adaptActivity,
+      onReinforceForm: reinforceActivity,
+      onEvaluateForm: evaluateActivity,
+      onCreateSubject: createSubject,
+      onCreateGroup: createGroup,
+      onCreateUnit: createUnit,
+      onCreateClass: createClass,
+      onSaveProfile: saveProfile,
     };
-    const shell = buildShell(documentRef, view, ports, options);
+    const shell = buildShell(documentRef, workspace, options);
 
     if (actionNotice && !actionError && !stateReadError) {
       const status = shell.querySelector("#aulion-status");
-      status.textContent = actionNotice.message;
-      status.dataset.tone = actionNotice.tone;
+      if (status) {
+        status.textContent = actionNotice.message;
+        status.dataset.tone = actionNotice.tone;
+      }
     }
 
     root.replaceChildren(shell);
-    root.setAttribute("aria-busy", view.busy || loading || pendingAction ? "true" : "false");
+    root.setAttribute(
+      "aria-busy",
+      workspace.busy || loading || pendingAction ? "true" : "false",
+    );
 
-    if ((activeAction || activeExtensionAction) && !pendingAction) {
-      const controls = shell.querySelectorAll("[data-action], [data-extension-action]");
+    if (activeFocusKey) {
+      const controls = shell.querySelectorAll("[data-focus-key]");
       for (const control of controls) {
-        if (
-          (activeAction && control.dataset.action === activeAction)
-          || (
-            activeExtensionAction
-            && control.dataset.extensionAction === activeExtensionAction
-          )
-        ) {
+        if (control.dataset.focusKey === activeFocusKey) {
           control.focus({ preventScroll: true });
           break;
         }
@@ -1420,42 +3128,284 @@ export function mount(root, ports = {}) {
     }
   };
 
-  const runAction = async (action) => {
+  const invoke = async (portName, args, label, onSuccess = null) => {
+    if (destroyed || pendingAction) {
+      return false;
+    }
+    if (typeof ports[portName] !== "function") {
+      actionError = "La acción ya no está conectada al estado real.";
+      render();
+      return false;
+    }
+
+    pendingAction = portName;
+    pendingLabel = label;
+    actionError = "";
+    actionNotice = null;
+    formError = "";
+    render();
+
+    try {
+      const result = await ports[portName](...args);
+      actionNotice = resultNotice(label, result);
+      if (callSucceeded(result)) {
+        onSuccess?.(result);
+      } else {
+        formError = firstText(actionNotice?.message, `${label} no se completó.`);
+      }
+      return callSucceeded(result);
+    } catch (error) {
+      const message = `${label} falló: ${readableError(error)}`;
+      actionError = message;
+      formError = message;
+      return false;
+    } finally {
+      pendingAction = "";
+      pendingLabel = "";
+      refresh();
+    }
+  };
+
+  const navigate = async (view) => {
+    if (!VIEW_BY_ID.has(view)) {
+      return;
+    }
+    await invoke(
+      "onNavigate",
+      [view],
+      `Abrir ${VIEW_BY_ID.get(view).label}`,
+      () => {
+        localView = view;
+        activeActionPanel = "";
+        formError = "";
+      },
+    );
+  };
+
+  const searchWorkspace = async (query) => {
+    const value = asText(query, 240);
+    await invoke("onSearch", [value], "Buscar", () => {
+      localSearch = value;
+    });
+  };
+
+  const filterWorkspace = async (nextFilters) => {
+    const filters = isRecord(nextFilters) ? { ...nextFilters } : {};
+    await invoke("onFilter", [filters], "Aplicar filtros", () => {
+      localFilters = filters;
+    });
+  };
+
+  const selectActivity = async (id) => {
+    const activityId = asText(id, 120);
+    if (!activityId) {
+      return;
+    }
+    let portName = "";
+    let args = [];
+    if (typeof ports.onSelectActivity === "function") {
+      portName = "onSelectActivity";
+      args = [activityId];
+    } else if (typeof ports.onNavigate === "function") {
+      portName = "onNavigate";
+      args = ["activities", { activityId }];
+    } else {
+      return;
+    }
+    await invoke(portName, args, "Abrir actividad", () => {
+      localView = "activities";
+      selectedActivityId = activityId;
+      activeActionPanel = "";
+      formError = "";
+    });
+  };
+
+  const selectClass = async (id) => {
+    const classId = asText(id, 120);
+    if (!classId || typeof ports.onNavigate !== "function") {
+      return;
+    }
+    await invoke("onNavigate", ["classes", { classId }], "Abrir clase", () => {
+      localView = "classes";
+      selectedClassId = classId;
+    });
+  };
+
+  const prepareRequest = async (form, activity = null) => {
+    const formData = readForm(form);
+    if (!formData.requestText || !formData.topic) {
+      formError = "Completa la solicitud y el tema antes de continuar.";
+      render();
+      return;
+    }
+    const payload = {
+      requestText: formData.requestText,
+      topic: formData.topic,
+      objective: formData.objective || "",
+      durationMinutes: numericValue(formData.durationMinutes, 30),
+      resources: splitList(formData.resources),
+    };
+    if (activity) {
+      payload.activityId = entityId(activity);
+    }
+    await invoke(
+      "onPrepareRequest",
+      [payload, "prepare"],
+      "Preparar solicitud",
+      () => {
+        activeActionPanel = "";
+        formError = "";
+      },
+    );
+  };
+
+  const adaptActivity = async (form, activityId) => {
+    const formData = readForm(form);
+    const duration = numericValue(formData.durationMinutes, 0);
+    if (!duration) {
+      formError = "Indica una duración válida en minutos.";
+      render();
+      return;
+    }
+    await invoke(
+      "onAdaptActivity",
+      [activityId, duration],
+      "Adaptar actividad",
+      () => {
+        activeActionPanel = "";
+        formError = "";
+      },
+    );
+  };
+
+  const reinforceActivity = async (form, activityId) => {
+    const formData = readForm(form);
+    if (!formData.observation) {
+      formError = "Describe la observación colectiva para preparar el refuerzo.";
+      render();
+      return;
+    }
+    await invoke(
+      "onReinforceActivity",
+      [activityId, formData.observation],
+      "Reforzar actividad",
+      () => {
+        activeActionPanel = "";
+        formError = "";
+      },
+    );
+  };
+
+  const evaluateActivity = async (form, activityId) => {
+    const formData = readForm(form);
+    if (!formData.criteria) {
+      formError = "Indica los criterios observables de evaluación.";
+      render();
+      return;
+    }
+    await invoke(
+      "onEvaluateActivity",
+      [activityId, formData.criteria],
+      "Evaluar actividad",
+      () => {
+        activeActionPanel = "";
+        formError = "";
+      },
+    );
+  };
+
+  const createSubject = async (form) => {
+    const formData = readForm(form);
+    if (!formData.name) {
+      formError = "La materia necesita un nombre.";
+      render();
+      return;
+    }
+    await invoke("onCreateSubject", [{
+      name: formData.name,
+      field: formData.field || "",
+    }], "Crear materia");
+  };
+
+  const createGroup = async (form) => {
+    const formData = readForm(form);
+    if (!formData.name) {
+      formError = "El grupo necesita un nombre.";
+      render();
+      return;
+    }
+    await invoke("onCreateGroup", [{
+      name: formData.name,
+      grade: numericValue(formData.grade, 0),
+    }], "Crear grupo");
+  };
+
+  const createUnit = async (form) => {
+    const formData = readForm(form);
+    if (!formData.title) {
+      formError = "La unidad necesita un título.";
+      render();
+      return;
+    }
+    await invoke("onCreateUnit", [{
+      title: formData.title,
+      subjectId: formData.subjectId || "",
+      referenceIds: splitList(formData.referenceIds),
+    }], "Crear unidad");
+  };
+
+  const createClass = async (form) => {
+    const formData = readForm(form);
+    if (!formData.title) {
+      formError = "La clase necesita un título.";
+      render();
+      return;
+    }
+    await invoke("onCreateClass", [{
+      title: formData.title,
+      durationMinutes: numericValue(formData.durationMinutes, 30),
+      subjectId: formData.subjectId || "",
+      groupIds: formData.groupIds ? [formData.groupIds] : [],
+      unitId: formData.unitId || "",
+    }], "Crear clase");
+  };
+
+  const saveProfile = async (form) => {
+    const formData = readForm(form);
+    const workspace = getWorkspace();
+    await invoke("onSaveProfile", [{
+      ...workspace.profile,
+      grade: numericValue(formData.grade, numericValue(workspace.profile.grade, 0)),
+      phase: numericValue(formData.phase, numericValue(workspace.profile.phase, 0)),
+      field: formData.field || "",
+      defaultMinutes: numericValue(formData.defaultMinutes, 30),
+      resources: splitList(formData.resources),
+      preferences: splitList(formData.preferences),
+      origin: "explicit",
+      confirmed: true,
+    }], "Guardar preferencias");
+  };
+
+  const runLegacyAction = async (action) => {
     if (destroyed || pendingAction) {
       return;
     }
-
-    const view = getView();
-    const capabilities = getCapabilities(view, ports);
+    const view = normalizeLegacySnapshot(current);
+    const capabilities = getLegacyCapabilities(view, ports);
     const portName = ACTION_PORTS[action];
     if (!portName || !capabilities[action] || typeof ports[portName] !== "function") {
       actionError = "El estado real ya no permite esa acción.";
       render();
       return;
     }
-
-    pendingAction = action;
-    actionError = "";
-    actionNotice = null;
-    render();
-
-    try {
-      const result = await ports[portName](current);
-      actionNotice = resultNotice(action, result);
-    } catch (error) {
-      actionError = `${ACTION_LABELS[action]} falló: ${readableError(error)}`;
-    } finally {
-      pendingAction = "";
-      refresh();
-    }
+    await invoke(portName, [current], ACTION_LABELS[action]);
   };
 
   const runExtensionAction = async (action) => {
     if (destroyed || pendingAction) {
       return;
     }
-
-    const view = getView();
+    const view = normalizeLegacySnapshot(current);
     const allowed =
       action === "adaptation"
       && hasProposal(view)
@@ -1466,34 +3416,18 @@ export function mount(root, ports = {}) {
       render();
       return;
     }
-
-    pendingAction = action;
-    actionError = "";
-    actionNotice = null;
-    render();
-
-    try {
-      const result = await ports.onOfferAdaptation(current);
-      actionNotice = resultNotice(action, result);
-    } catch (error) {
-      actionError = `${ACTION_LABELS[action]} falló: ${readableError(error)}`;
-    } finally {
-      pendingAction = "";
-      refresh();
-    }
+    await invoke("onOfferAdaptation", [current], ACTION_LABELS.adaptation);
   };
 
   const selectImageFile = async (file) => {
     if (destroyed || pendingAction) {
       return;
     }
-
     imageError = "";
     if (!file) {
       render();
       return;
     }
-
     const type = asText(file.type, 80).toLowerCase();
     const size = Number(file.size);
     if (!IMAGE_TYPES.has(type)) {
@@ -1506,7 +3440,6 @@ export function mount(root, ports = {}) {
       render();
       return;
     }
-
     const previewUrl = typeof urlApi?.createObjectURL === "function"
       ? urlApi.createObjectURL(file)
       : "";
@@ -1515,7 +3448,6 @@ export function mount(root, ports = {}) {
       render();
       return;
     }
-
     releaseImageSelection();
     imageSelection = {
       file,
@@ -1531,8 +3463,8 @@ export function mount(root, ports = {}) {
     if (typeof ports.onSelectImage !== "function") {
       return;
     }
-
-    pendingAction = "selectImage";
+    pendingAction = "onSelectImage";
+    pendingLabel = ACTION_LABELS.selectImage;
     render();
     try {
       const result = await ports.onSelectImage(file, current);
@@ -1546,6 +3478,7 @@ export function mount(root, ports = {}) {
       imageError = `No se pudo validar la imagen: ${readableError(error)}`;
     } finally {
       pendingAction = "";
+      pendingLabel = "";
       render();
     }
   };
@@ -1556,8 +3489,7 @@ export function mount(root, ports = {}) {
     if (!button || destroyed) {
       return;
     }
-
-    const view = getView();
+    const view = normalizeLegacySnapshot(current);
     button.disabled = Boolean(
       !imageConsent
       || imageError
@@ -1570,7 +3502,6 @@ export function mount(root, ports = {}) {
     if (destroyed || pendingAction || !imageSelection) {
       return;
     }
-
     if (typeof ports.onRemoveImage !== "function") {
       releaseImageSelection();
       imageError = "";
@@ -1578,7 +3509,8 @@ export function mount(root, ports = {}) {
       return;
     }
 
-    pendingAction = "removeImage";
+    pendingAction = "onRemoveImage";
+    pendingLabel = ACTION_LABELS.removeImage;
     imageError = "";
     render();
     try {
@@ -1593,6 +3525,7 @@ export function mount(root, ports = {}) {
       imageError = `No se pudo retirar la imagen: ${readableError(error)}`;
     } finally {
       pendingAction = "";
+      pendingLabel = "";
       render();
     }
   };
@@ -1622,7 +3555,8 @@ export function mount(root, ports = {}) {
       payload.fileId = selection.fileId;
     }
 
-    pendingAction = "offerImage";
+    pendingAction = "onOfferImage";
+    pendingLabel = ACTION_LABELS.offerImage;
     actionError = "";
     actionNotice = null;
     imageError = "";
@@ -1630,7 +3564,7 @@ export function mount(root, ports = {}) {
 
     try {
       const result = await ports.onOfferImage(payload);
-      actionNotice = resultNotice("offerImage", result);
+      actionNotice = resultNotice(ACTION_LABELS.offerImage, result);
       const offered =
         result === true
         || (isRecord(result) && (result.ok === true || result.offered === true));
@@ -1645,6 +3579,7 @@ export function mount(root, ports = {}) {
       imageError = `No se pudo preparar la oferta visual: ${readableError(error)}`;
     } finally {
       pendingAction = "";
+      pendingLabel = "";
       refresh();
     }
   };
@@ -1659,7 +3594,6 @@ export function mount(root, ports = {}) {
         loading = false;
         render();
       });
-
       if (typeof subscription === "function") {
         unsubscribe = subscription;
       } else if (subscription && typeof subscription.unsubscribe === "function") {
