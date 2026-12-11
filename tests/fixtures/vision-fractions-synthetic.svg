@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700">
+  <rect width="1000" height="700" fill="#f5f0e6"/>
+  <rect x="30" y="30" width="940" height="640" fill="none" stroke="#999999" stroke-width="2"/>
+  <g fill="#222222" font-family="Arial, sans-serif" font-size="42">
+    <text x="90" y="120">Trabajo de fracciones</text>
+    <text x="90" y="220">1)  1/2 = 4/8</text>
+    <text x="90" y="310">2)  3/5 ___ 2/3</text>
+    <text x="90" y="400">3)  6/8 = ___ /4</text>
+    <text x="90" y="520">4)  ??????????????</text>
+  </g>
+  <path d="M 470 590 C 600 550, 760 650, 880 600" fill="none" stroke="#777777" stroke-width="3"/>
+  <path d="M 690 600 C 650 650, 760 690, 850 640 C 890 615, 840 585, 790 610" fill="none" stroke="#777777" stroke-width="3"/>
+  <text x="735" y="655" fill="#888888" font-family="Arial, sans-serif" font-size="28">ilegible</text>
+</svg>

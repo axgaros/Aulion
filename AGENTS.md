@@ -25,6 +25,10 @@ Este repositorio implementa Aulion para Deskathon 2026. El catálogo aprobado U0
 - Mantén pruebas rápidas sin dependencias anticipadas. Si necesitas una dependencia nueva, registra justificación y coste.
 - No hagas `reset --hard`, `clean -fd`, force push ni cambios de configuración global.
 
+## Restricción permanente de Computer Use
+
+DS-00 y todos los subagentes tienen prohibido usar Computer Use o controlar el mouse, teclado, escritorio, ventanas o aplicaciones de la computadora. Esta prohibición sigue vigente salvo una autorización expresa posterior del propietario. Toda operación gráfica indispensable debe entregarse al propietario como instrucciones manuales. Las tareas autorizadas se ejecutan con terminal, scripts, SDK, APIs y herramientas de desarrollo convencionales.
+
 ## Entrega
 
 - Commits pequeños y temáticos. Sube `main` solo cuando el gate estable tenga pruebas reales.
