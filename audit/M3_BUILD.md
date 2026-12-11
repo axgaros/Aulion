@@ -11,7 +11,7 @@
 | DS-01 Deska | `3d4f75a` | `panel/panel.json`, adaptador SDK, storage y oferta de agente. |
 | DS-02 núcleo | `7591262` | Validación, estados, exportadores offline, skill y pruebas. |
 | DS-03 UI | `b401f0b` | Community Panel, estados reales, accesibilidad y responsive base. |
-| DS-00 composición | Pendiente de commit | `panel/app.js`, prueba de integración y verificador M3. |
+| DS-00 composición | `a8175d5` | `panel/app.js`, prueba de integración y verificador M3. |
 
 ## Flujo comprobado localmente
 
@@ -40,3 +40,5 @@ desktopRuntime: MANUAL_OPERATION_REQUIRED
 ## Límite de gate
 
 No se ejecutó Deska Desktop ni una tarea docente real en M3 porque Computer Use está permanentemente prohibido y no hay una interfaz automatizable por terminal. El estado Node no se presenta como runtime de Deska. La prueba manual necesaria queda registrada en `PLAN.md`.
+
+La auditoría independiente está en `audit/M3_QA.md`. Sus correcciones locales se registran en el siguiente commit de integración; el gate final sigue condicionado al runtime manual.

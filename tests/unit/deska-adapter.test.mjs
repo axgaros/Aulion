@@ -226,6 +226,49 @@ test("adapter responds only with frozen protocol error codes", async () => {
   ]);
 });
 
+test("duplicate in-flight callId does not run a handler twice", async () => {
+  const { fake, emitAction } = createFakeDeska();
+  const adapter = createDeskaAdapter(fake);
+  let runs = 0;
+
+  adapter.registerAgentActions({
+    ...handlers,
+    get_teacher_context: async (input) => {
+      runs += 1;
+      await Promise.resolve();
+      return {
+        requestId: input.requestId,
+        contextId: "context-1",
+        workflow: "lesson_activity",
+        topic: "Fracciones",
+        phase: 5,
+        grade: 5,
+        field: "Saberes",
+        durationMinutes: 30,
+        resources: [],
+        preferences: [],
+        reference: {
+          id: "ref",
+          pdaText: "PDA",
+          locator: "p. 49",
+          sha256: "hash",
+        },
+        revision: "r0",
+      };
+    },
+  });
+
+  const event = {
+    callId: "duplicate",
+    action: "get_teacher_context",
+    input: { requestId: "D0" },
+  };
+  await Promise.all([emitAction(event), emitAction(event)]);
+
+  assert.equal(runs, 1);
+  assert.equal(fake.responseCalls.length, 1);
+});
+
 test("adapter saves blobs through the documented files API", async () => {
   const { fake } = createFakeDeska();
   const adapter = createDeskaAdapter(fake);

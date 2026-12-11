@@ -50,6 +50,7 @@ assert(exporter.includes("renderActivityHtml"), "activity exporter is missing");
 assert(exporter.includes("renderPrintableSheet"), "worksheet exporter is missing");
 assert(exporter.includes("renderAnswerKey"), "answer-key exporter is missing");
 assert(ui.includes("replaceChildren"), "UI must render with replaceChildren");
+assert(ui.includes("proposalRevision"), "UI must distinguish displayed proposal revision");
 assert(!ui.includes("innerHTML"), "UI must not use innerHTML for agent content");
 assert(!/\blocalStorage\b|\bindexedDB\b|\bfetch\s*\(/i.test(app), "app must not use browser persistence or network");
 

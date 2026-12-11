@@ -1,4 +1,5 @@
 export const STORAGE_KEY = "aulion.p0";
+export const RECOVERY_KEY = "aulion.p0.recovery";
 
 function getDefaultClient() {
   const client = globalThis.deska;
@@ -41,6 +42,18 @@ export function createStorageApi(client = getDefaultClient()) {
     await client.storage.set(STORAGE_KEY, state);
   }
 
+  async function loadRecovery() {
+    return client.storage.get(RECOVERY_KEY);
+  }
+
+  async function saveRecovery(value) {
+    if (value === undefined) {
+      throw new TypeError("recovery value must not be undefined");
+    }
+
+    await client.storage.set(RECOVERY_KEY, value);
+  }
+
   function withWriteQueue(task) {
     if (typeof task !== "function") {
       throw new TypeError("task must be a function");
@@ -58,6 +71,8 @@ export function createStorageApi(client = getDefaultClient()) {
   return Object.freeze({
     loadState,
     saveState,
+    loadRecovery,
+    saveRecovery,
     withWriteQueue,
   });
 }

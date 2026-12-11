@@ -74,6 +74,7 @@ export function createDeskaAdapter(client = getDefaultClient()) {
   }
 
   const answeredCalls = new Set();
+  const inFlightCalls = new Set();
   let registeredHandlers = null;
   let registration = null;
 
@@ -109,24 +110,37 @@ export function createDeskaAdapter(client = getDefaultClient()) {
       return;
     }
 
+    if (answeredCalls.has(callId) || inFlightCalls.has(callId)) {
+      return;
+    }
+
+    inFlightCalls.add(callId);
     const handler = registeredHandlers && registeredHandlers[action];
     let payload;
 
-    if (typeof handler !== "function") {
-      payload = { ok: false, error: "invalid_input" };
-    } else {
-      try {
-        payload = await handler(input, { action, callId, client });
-      } catch (error) {
-        payload = errorPayload(error);
+    try {
+      if (typeof handler !== "function") {
+        payload = { ok: false, error: "invalid_input" };
+      } else {
+        try {
+          payload = await handler(input, { action, callId, client });
+        } catch (error) {
+          payload = errorPayload(error);
+        }
       }
-    }
 
-    if (!isPayload(payload)) {
-      payload = { ok: false, error: "internal_error" };
-    }
+      if (!isPayload(payload)) {
+        payload = { ok: false, error: "internal_error" };
+      }
 
-    await respond(callId, payload);
+      try {
+        await respond(callId, payload);
+      } catch (error) {
+        console.warn("No se pudo entregar la respuesta al host:", error?.code ?? "internal_error");
+      }
+    } finally {
+      inFlightCalls.delete(callId);
+    }
   }
 
   function registerAgentActions(handlers) {

@@ -450,6 +450,7 @@ function createInitialState(context) {
   }
 
   return {
+    stateVersion: 1,
     requestId: context.requestId ?? null,
     contextId: context.contextId ?? null,
     workflow: context.workflow ?? null,

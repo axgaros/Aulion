@@ -22,6 +22,7 @@ function createFakeDeska(initialStored = null) {
   let listener = null;
   const responses = [];
   const saves = [];
+  const recovery = [];
 
   const client = {
     on(event, handler) {
@@ -60,8 +61,12 @@ function createFakeDeska(initialStored = null) {
         return stored === null ? null : clone(stored);
       },
       async set(key, value) {
-        assert.equal(key, "aulion.p0");
-        stored = clone(value);
+        if (key === "aulion.p0") {
+          stored = clone(value);
+          return;
+        }
+        assert.equal(key, "aulion.p0.recovery");
+        recovery.push(clone(value));
       },
     },
   };
@@ -71,6 +76,7 @@ function createFakeDeska(initialStored = null) {
     saves,
     responses,
     getStored: () => (stored === null ? null : clone(stored)),
+    getRecovery: () => clone(recovery),
     getReadyCalls: () => readyCalls,
     async call(callId, action, input) {
       assert.ok(listener, "agent.action listener is missing");
@@ -205,4 +211,47 @@ test("the composed UI ports preserve the human approval and export boundary", as
   assert.equal(fake.saves.length, 0);
 
   await app.destroy();
+});
+
+test("incomplete persisted state is recovered without silent loss", async () => {
+  const fake = createFakeDeska({
+    requestId: proposal.requestId,
+    state: "VALIDATED",
+  });
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, {
+    mount: view.mount,
+  });
+
+  const current = view.getPorts().getState();
+  assert.equal(current.state, "REQUESTED");
+  assert.equal(current.stateVersion, 1);
+  assert.equal(fake.getRecovery().length, 1);
+  assert.equal(fake.getRecovery()[0].reason, "invalid_persisted_state");
+  assert.equal(current.warnings[0].code, "state_recovered");
+
+  app.destroy();
+});
+
+test("an invalid attempt displays the last valid proposal revision separately", async () => {
+  const fake = createFakeDeska();
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, {
+    mount: view.mount,
+  });
+
+  await fake.call("submit-valid", "submit_activity", clone(proposal));
+  const invalid = clone(proposal);
+  invalid.attemptId = "SYN-F5-FRAC-001-A2";
+  invalid.baseRevision = "r1";
+  invalid.title = "   ";
+  await fake.call("submit-invalid", "submit_activity", invalid);
+
+  const current = view.getPorts().getState();
+  assert.equal(current.state, "INVALID");
+  assert.equal(current.revision, "r2");
+  assert.equal(current.proposalRevision, "r1");
+  assert.equal(current.proposal.title, proposal.title);
+
+  app.destroy();
 });

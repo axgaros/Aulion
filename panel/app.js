@@ -81,8 +81,21 @@ function attemptFor(state, input) {
 }
 
 function snapshot(state) {
+  const showingLastValid =
+    state.state === "INVALID" &&
+    isRecord(state.lastValidProposal) &&
+    typeof state.lastValidRevision === "string";
+  const displayedProposal = showingLastValid
+    ? state.lastValidProposal
+    : state.proposal;
+  const displayedRevision = showingLastValid
+    ? state.lastValidRevision
+    : state.revision;
+
   return {
     ...state,
+    proposal: displayedProposal,
+    proposalRevision: displayedRevision,
     request: {
       requestId: REQUEST_ID,
       text: REQUEST_TEXT,
@@ -129,12 +142,34 @@ export async function createAulionApp(deska, root, options = {}) {
     if (state) return state;
 
     const stored = await storage.loadState();
-    state =
-      isRecord(stored) && stored.requestId === REQUEST_ID
-        ? stored
-        : createInitialState(CONTEXT);
+    const validStored =
+      isRecord(stored) &&
+      stored.stateVersion === 1 &&
+      stored.requestId === REQUEST_ID &&
+      isRecord(stored.context) &&
+      isRecord(stored.context.reference) &&
+      Array.isArray(stored.attempts) &&
+      typeof stored.revision === "string" &&
+      typeof stored.state === "string" &&
+      Object.hasOwn(stored, "proposal");
 
-    if (!isRecord(stored) || stored.requestId !== REQUEST_ID) {
+    if (validStored) {
+      state = stored;
+    } else {
+      if (stored !== null && stored !== undefined) {
+        await storage.saveRecovery({
+          reason: "invalid_persisted_state",
+          previous: stored,
+        });
+      }
+      state = createInitialState(CONTEXT);
+      if (stored !== null && stored !== undefined) {
+        state.warnings = [{
+          field: "storage",
+          code: "state_recovered",
+          message: "El estado local incompatible se conservó en la copia de recuperación y se inició una solicitud segura.",
+        }];
+      }
       await persist();
     }
 

@@ -214,6 +214,12 @@ function normalizeSnapshot(raw) {
     stateEnvelope?.revision,
     request.revision,
   );
+  const proposalRevision = firstText(
+    source.proposalRevision,
+    stateEnvelope?.proposalRevision,
+    source.displayedProposalRevision,
+    revision,
+  );
   const reference = firstRecord(
     context.reference,
     source.reference,
@@ -237,6 +243,7 @@ function normalizeSnapshot(raw) {
     reference,
     state,
     revision,
+    proposalRevision,
     errors,
     warnings,
     busy,
@@ -543,8 +550,22 @@ function buildProposalSection(documentRef, view) {
   }
 
   const meta = makeElement(documentRef, "div", "meta-row");
-  if (view.revision) {
-    meta.append(makeElement(documentRef, "span", "meta-chip", `Revisión ${view.revision}`));
+  if (view.proposalRevision) {
+    meta.append(makeElement(documentRef, "span", "meta-chip", `Revisión ${view.proposalRevision}`));
+  }
+
+  if (
+    view.state === "INVALID" &&
+    view.proposalRevision &&
+    view.revision &&
+    view.proposalRevision !== view.revision
+  ) {
+    section.append(makeElement(
+      documentRef,
+      "p",
+      "state-note",
+      `Último material válido: revisión ${view.proposalRevision}. El intento actual es ${view.revision}.`,
+    ));
   }
   if (proposal.referenceId) {
     meta.append(makeElement(documentRef, "span", "meta-chip", asText(proposal.referenceId, 120)));
