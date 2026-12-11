@@ -5,6 +5,15 @@
 **Estado:** catálogo funcional aprobado por el propietario; arquitectura y prioridades de entrega propuestas; código e integración aún no verificados.  
 **Documento base:** `Aula_Continua_Matriz_Maestra_Deskathon.md`, revisión 4 (mismo nombre histórico). No sustituirlo ni borrar sus IDs C/N/F; añadir referencia a este roadmap y registrar divergencias. Este documento es un plan de ejecución, no evidencia de implementación.
 
+> **Decisiones definitivas del propietario (10 de diciembre de 2026).** Esta sección prevalece sobre cualquier mención histórica contradictoria de este documento o de los documentos de arranque.
+>
+> - Presupuesto total de DeepSeek: **USD 10**. Desarrollo: **USD 8**. Reserva para contingencias y demo: **USD 2**.
+> - DS-00, DS-01, DS-02, DS-03 y DS-04 usarán **`deepseek-flash` con razonamiento `high`**, incluido frontend. `deepseek-v4-pro` requiere autorización expresa; `max` no está autorizado.
+> - El cliente de desarrollo es **Codex**. El repositorio GitHub ya existe, es **público** y su remoto es `origin`.
+> - Puede haber como máximo **tres subagentes simultáneos**, además del orquestador. DS-04 interviene por hitos.
+> - El catálogo funcional aprobado permanece **intacto**.
+> - El frontend seguirá el lenguaje visual de los **Community Panels de Deska**.
+
 ## 0. Orden ejecutiva: empezar ahora, no volver a planificar todo
 
 **Nombre y ruta definitivos:** Aulion, `C:\Users\axelg\Documents\Aulion`. ID del panel: `aulion` (verificar disponibilidad antes de congelar). Skill: `skills/aulion/SKILL.md`. **Único proveedor autorizado: DeepSeek con saldo existente.** No Neon, no AGY/Antigravity, no comprar nuevos créditos, no depender de otro proveedor. DS-00 es un agente DeepSeek, no un servicio nuevo. Este documento sustituye al roadmap anterior y a su prompt de arranque. El archivo maestro mantiene su nombre histórico para no romper referencias. Los catálogos y requisitos de privacidad permanecen intactos.

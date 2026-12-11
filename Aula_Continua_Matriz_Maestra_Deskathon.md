@@ -6,6 +6,8 @@
 **Nombre definitivo:** Aulion.
 **Ruta de trabajo:** `C:\Users\axelg\Documents\Aulion`.
 
+> **DECISIONES DEFINITIVAS DEL PROPIETARIO (10 dic 2026).** Presupuesto DeepSeek total USD 10: USD 8 para desarrollo y USD 2 de reserva para contingencias/demo. DS-00, DS-01, DS-02, DS-03 y DS-04 usarán `deepseek-flash` con razonamiento `high`, incluido frontend; Pro requiere autorización expresa y Max no está autorizado. El cliente de desarrollo es Codex. El repositorio GitHub ya existe y es público. Máximo tres subagentes simultáneos además del orquestador. DS-04 interviene por hitos. El catálogo funcional U01–U45/I01–I14 permanece aprobado e intacto. El frontend seguirá el lenguaje visual de los Community Panels de Deska. Estas decisiones prevalecen sobre menciones históricas contradictorias.
+
 > MANDATO VIGENTE (10 dic 2026, 22:42 Guadalajara): exclusivamente DeepSeek con el saldo ya adquirido. No usar Neon, Antigravity/AGY ni otros proveedores de pago. DS-00 coordina e integra; DS-01, DS-02, DS-03 y DS-04 son roles DeepSeek. `AULION_ROADMAP_DESKATHON.md` manda sobre las prioridades, orquestación y ejecución históricas de este archivo. Conserva el catálogo aprobado U01–U45/I01–I14 allí registrado, sin confundirlo con funcionalidades ya implementadas. Las restricciones de privacidad y el alcance técnico sin backend siguen vigentes. Los IDs N/C/F no se modifican. No solicitar aprobación por cada tarea reversible; sí detener operaciones destructivas, exposición pública, nuevos costes o permisos que requieran consentimiento. Las menciones históricas a Neon/AGY no autorizan su uso.
 
 ## 0. Mandato vigente y control de cambios
@@ -18,6 +20,7 @@ Este archivo es el documento maestro. Mantener el mismo nombre y los IDs N01–N
 | 2 | Elimina integraciones con cuentas y datos sensibles; prioriza skills, HTML autónomo y un panel pequeño; evaluación con fotos pasa a opcional sintético; añade matriz problema–solución–viabilidad, casos de Deska y relevo histórico Neon/DeepSeek. |
 | 3 | Añade contrato operativo de Deska, separación panel/skill/tarea, procedimiento exacto de carga local y prueba MCP, estructura mínima de entrega y puerta de salida antes de implementar. No amplía el alcance. |
 | 4 | Aulion; equipo exclusivamente DeepSeek; DS-00 orquesta, Git con worktrees, frontend nativo y autonomía por gates. El roadmap conserva las 45+14 capacidades aprobadas. |
+| 5 | Consolida decisiones del propietario: presupuesto USD 10 (8 desarrollo, 2 reserva), todos los roles con Flash high, Codex como cliente, repositorio público ya creado, máximo tres subagentes simultáneos, DS-04 por hitos y Community Panels como lenguaje visual. El catálogo no cambia. |
 
 ## 0.1. LEER PRIMERO — qué entregar y cómo funciona en Deska (revisión 3)
 
