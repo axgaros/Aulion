@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "desk-checklist",
+  "name": "Desk Checklist",
+  "version": "0.1.0",
+  "description": "A short checklist your agents can add to and read.",
+  "author": "Aulion Deskathon",
+  "permissions": ["agent"],
+  "network": [],
+  "sdk": 8,
+  "contributes": {
+    "panel": {
+      "entry": "index.html"
+    }
+  },
+  "agent": {
+    "summary": "Keeps a short checklist on the desk. Agents add items to it and read it.",
+    "actions": [
+      {
+        "name": "add_item",
+        "description": "Adds one unchecked item to the end of the checklist.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "required": ["text"]
+        }
+      },
+      {
+        "name": "read_items",
+        "description": "Reads every item on the checklist and whether the person checked it.",
+        "kind": "read",
+        "input": {
+          "type": "object"
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["text", "done"]
+              }
+            }
+          },
+          "required": ["items"]
+        }
+      }
+    ]
+  }
+}

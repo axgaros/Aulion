@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "verifiedAt": "2026-12-10",
+  "source": {
+    "publisher": "Subsecretaría de Educación Básica, SEP",
+    "documentTitle": "Programa Sintético de la Fase 5",
+    "officialPageUrl": "https://educacionbasica.sep.gob.mx/programas-de-estudio-para-la-educacion-preescolar-primaria-y-secundaria-programas-sinteticos-de-las-fases-1-a-6/",
+    "pdfUrl": "https://educacionbasica.sep.gob.mx/wp-content/uploads/2024/06/Programa_Sintetico_Fase_5.pdf",
+    "sha256": "EB1F3B146E45B34A715F310EDE78F016B25D991EC32EB8E43AC69A7755F7FB90",
+    "byteLength": 1779041,
+    "pageCount": 96,
+    "mediaType": "application/pdf"
+  },
+  "references": [
+    {
+      "id": "aulion-sep-f5-q5-fracciones-equivalentes",
+      "education": "Educación Primaria",
+      "phase": 5,
+      "grade": 5,
+      "field": "Saberes y Pensamiento Científico",
+      "content": "Estudio de los números",
+      "pdaText": "Resuelve situaciones problemáticas que implican comparar y ordenar fracciones a partir de construir fracciones equivalentes al multiplicar o dividir al numerador y al denominador por un mismo número.",
+      "locator": {
+        "pdfPage": 49,
+        "printedPage": 49,
+        "column": "Quinto grado",
+        "heading": "Saberes y Pensamiento Científico",
+        "content": "Estudio de los números"
+      },
+      "officialCode": null
+    }
+  ]
+}

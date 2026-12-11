@@ -1,0 +1,62 @@
+:root {
+  color-scheme: light dark;
+  font-family: var(--deska-font-ui, system-ui, sans-serif);
+  color: var(--deska-text, #1f2328);
+  background: var(--deska-bg, #ffffff);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 14px;
+}
+
+p {
+  margin: 0;
+  color: var(--deska-text-secondary, #57606a);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  padding: 8px;
+  border: 1px solid var(--deska-border, #d0d7de);
+  border-radius: var(--deska-radius-small, 4px);
+  background: var(--deska-surface, #f6f8fa);
+}
+
+label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+input:focus-visible {
+  outline: 2px solid var(--deska-focus, #0969da);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none;
+}

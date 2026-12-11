@@ -1,0 +1,86 @@
+{
+  "fixtureId": "SYN-F5-FRAC-001",
+  "synthetic": true,
+  "locale": "es-MX",
+  "phase": 5,
+  "grade": 5,
+  "field": "Saberes y Pensamiento Científico",
+  "topic": "Fracciones equivalentes, comparación y orden",
+  "reference": {
+    "id": "aulion-sep-f5-q5-fracciones-equivalentes",
+    "sha256": "EB1F3B146E45B34A715F310EDE78F016B25D991EC32EB8E43AC69A7755F7FB90",
+    "locator": "PDF p. 49 / impresa p. 49, columna Quinto grado, contenido Estudio de los números",
+    "pdaText": "Resuelve situaciones problemáticas que implican comparar y ordenar fracciones a partir de construir fracciones equivalentes al multiplicar o dividir al numerador y al denominador por un mismo número."
+  },
+  "questions": [
+    {
+      "id": "Q1",
+      "prompt": "¿Qué fracción es equivalente a 3/4?",
+      "type": "single_choice",
+      "options": [
+        { "id": "A", "text": "4/3" },
+        { "id": "B", "text": "6/8" },
+        { "id": "C", "text": "3/7" },
+        { "id": "D", "text": "2/3" }
+      ],
+      "correctOptionId": "B",
+      "explanation": "Se multiplicaron el numerador y el denominador de 3/4 por 2: 3/4 = 6/8.",
+      "points": 1,
+      "pdaOperation": "construir equivalentes"
+    },
+    {
+      "id": "Q2",
+      "prompt": "¿Cuál comparación es correcta?",
+      "type": "single_choice",
+      "options": [
+        { "id": "A", "text": "2/3 < 3/5" },
+        { "id": "B", "text": "2/3 = 3/5" },
+        { "id": "C", "text": "2/3 > 3/5" },
+        { "id": "D", "text": "No se pueden comparar" }
+      ],
+      "correctOptionId": "C",
+      "explanation": "2/3 = 10/15 y 3/5 = 9/15; por tanto, 10/15 > 9/15.",
+      "points": 1,
+      "pdaOperation": "comparar fracciones"
+    },
+    {
+      "id": "Q3",
+      "prompt": "Ordena de menor a mayor: 1/2, 3/8 y 3/4.",
+      "type": "single_choice",
+      "options": [
+        { "id": "A", "text": "3/8, 1/2, 3/4" },
+        { "id": "B", "text": "1/2, 3/8, 3/4" },
+        { "id": "C", "text": "3/4, 1/2, 3/8" },
+        { "id": "D", "text": "3/4, 3/8, 1/2" }
+      ],
+      "correctOptionId": "A",
+      "explanation": "Con denominador común: 3/8 < 4/8 < 6/8.",
+      "points": 1,
+      "pdaOperation": "ordenar fracciones"
+    },
+    {
+      "id": "Q4",
+      "prompt": "En dos hojas iguales se iluminaron 2/5 y 3/10. ¿Qué fracción representa la mayor parte iluminada?",
+      "type": "single_choice",
+      "options": [
+        { "id": "A", "text": "2/5" },
+        { "id": "B", "text": "3/10" },
+        { "id": "C", "text": "Son iguales" },
+        { "id": "D", "text": "No se puede determinar" }
+      ],
+      "correctOptionId": "A",
+      "explanation": "2/5 = 4/10 y 4/10 > 3/10.",
+      "points": 1,
+      "pdaOperation": "comparar fracciones"
+    }
+  ],
+  "scoring": {
+    "totalPoints": 4,
+    "passingPoints": 3
+  },
+  "privacy": {
+    "containsPersonalData": false,
+    "containsOfficialGrades": false,
+    "audience": "docente, ejemplo sintético"
+  }
+}
