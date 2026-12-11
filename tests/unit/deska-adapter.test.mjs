@@ -342,6 +342,54 @@ test("write queue serializes tasks within one storage instance", async () => {
   ]);
 });
 
+test("storage confirms a durable write when set does not settle", async () => {
+  let stored = null;
+  const client = {
+    storage: {
+      async get(key) {
+        assert.equal(key, STORAGE_KEY);
+        return stored;
+      },
+      async set(key, value) {
+        assert.equal(key, STORAGE_KEY);
+        stored = value;
+        return new Promise(() => {});
+      },
+    },
+  };
+  const storage = createStorageApi(client, {
+    writeTimeoutMs: 10,
+    confirmTimeoutMs: 20,
+  });
+  const state = { revision: "r1", state: "VALIDATED" };
+
+  await storage.saveState(state);
+
+  assert.deepEqual(stored, state);
+});
+
+test("storage fails quickly when neither write nor confirmation settles", async () => {
+  const client = {
+    storage: {
+      async get() {
+        return new Promise(() => {});
+      },
+      async set() {
+        return new Promise(() => {});
+      },
+    },
+  };
+  const storage = createStorageApi(client, {
+    writeTimeoutMs: 10,
+    confirmTimeoutMs: 10,
+  });
+
+  await assert.rejects(
+    storage.saveState({ revision: "r1" }),
+    /confirmation did not settle within 10 ms/,
+  );
+});
+
 test("agent builds an offer and only delegates to agent.offer", async () => {
   const { fake } = createFakeDeska();
   let taskStartAccesses = 0;

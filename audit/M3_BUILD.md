@@ -1,7 +1,7 @@
 # M3 - trayectoria vertical P0
 
 **Fecha:** 2026-12-11  
-**Estado:** BUILD / verificacion Node PASS; runtime Deska pendiente  
+**Estado:** PASS / runtime Deska completado
 **Integracion:** DS-00 sobre commits de DS-01, DS-02 y DS-03.
 
 ## Frentes integrados
@@ -39,6 +39,8 @@ desktopRuntime: MANUAL_OPERATION_REQUIRED
 
 ## Límite de gate
 
-No se ejecutó Deska Desktop ni una tarea docente real en M3 porque Computer Use está permanentemente prohibido y no hay una interfaz automatizable por terminal. El estado Node no se presenta como runtime de Deska. La prueba manual necesaria queda registrada en `PLAN.md`.
+En el corte BUILD no se ejecutó Deska Desktop ni una tarea docente real porque Computer Use está prohibido. Ese corte Node no se presentó como runtime de Deska; la prueba manual posterior se registra abajo.
 
-La auditoría independiente está en `audit/M3_QA.md`. Sus correcciones locales se registran en el siguiente commit de integración; el gate final sigue condicionado al runtime manual.
+La auditoría independiente está en `audit/M3_QA.md`; sus correcciones se registran en el siguiente commit de integración.
+
+El propietario completó la trayectoria real en Deska Desktop 2.10.0. Las tres acciones MCP, `VALIDATED`, aprobación humana y persistencia quedan acreditadas en `audit/M3_M4_MANUAL.md`. El hallazgo `panel_timeout` se corrigió mediante confirmación de escritura por lectura de vuelta.

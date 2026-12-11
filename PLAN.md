@@ -13,9 +13,9 @@
 | M0 | PASS | Repo, decisiones, modelos, roles, límite de concurrencia y delegación real comprobados. |
 | M1 | PASS | Deska 2.10.0; SDK/acciones, agente Flash, permisos, instancia oculta, persistencia y visión comprobados. Evidencia en `audit/M1_DESKTOP.md`. |
 | M2 | PASS | Contrato `aulion-p0` revisión 3, tres acciones, estados, límites, interfaces y D0 congelados; ver `audit/M2_CONTRACT.md`. |
-| M3 | IN PROGRESS | Código y pruebas Node integrados; carga visual y llamada MCP en Deska requieren operación manual del propietario. Ver `audit/M3_BUILD.md`. |
-| M4 | IN PROGRESS | Exportación offline PASS en Edge headless; prueba visual/usuario y runtime Deska pendientes. |
-| M5 | PENDING | Depende del commit estable D0 y spikes aplicables. |
+| M3 | PASS | Deska real: carga, tres acciones MCP, `VALIDATED`, aprobación humana y persistencia. Evidencia en `audit/M3_M4_MANUAL.md`. |
+| M4 | PASS | HTML 4/4 y 0/4, reinicio, ficha, clave, impresión y persistencia reales PASS. |
+| M5 | IN PROGRESS | Gate D0 y visión del spike habilitan ampliaciones dirigidas conforme al roadmap. |
 | M6 | PENDING | DS-04 audita por hitos; regresión final obligatoria. |
 | M7 | PENDING | Freeze, video, README y verificación de subida. |
 
@@ -49,6 +49,9 @@
 | M3-QA-RECHECK | DS-04 | PASS | Segunda auditoría: Node gate PASS, Desktop BLOCKED; evidencia `audit/M3_QA_RECHECK.md`. |
 | M4-EXPORT | DS-02 + DS-00 | PASS | Edge headless: 4/4 correctas, 0/4 incorrectas, reinicio, ficha sin clave, clave y cero red. |
 | M4-PANEL | DS-00 | PASS | Panel compuesto en Edge headless: mount, acciones, aprobación, guardado SDK y responsive 360/600/900 PASS. |
+| M3-MANUAL | Propietario + DS-00 | PASS | Tres acciones MCP reales, `VALIDATED`, aprobación humana y persistencia en Deska 2.10.0. |
+| M4-MANUAL | Propietario + DS-00 | PASS | HTML, ficha, clave, impresión y reapertura reales; exportaciones coincidentes por SHA-256. |
+| DSK-TIMEOUT-FIX | DS-01 + DS-00 | PASS | Escritura durable confirmada por lectura de vuelta; 49/49 pruebas Node. |
 
 ## Contratos P0 congelados
 
@@ -88,3 +91,5 @@ Prueba manual pendiente de M3: en Deska Desktop 2.10.0, cargar `C:\Users\axelg\D
 | 2026-12-11 | M3 BUILD. | Trayectoria vertical integrada en Node; `tests/unit/*.test.mjs` 43/43 y `scripts/check-m3.mjs` PASS; runtime Deska pendiente de operación manual. |
 | 2026-12-11 | M3 FIX. | QA independiente DS-04 y correcciones locales: 47/47 pruebas Node; ver `audit/M3_QA.md`, `audit/M3_QA_RECHECK.md` y `audit/M3_FIX.md`. |
 | 2026-12-11 | M4 BUILD. | Prueba real de exportación offline en Edge headless PASS; evidencia en `audit/M4_BUILD.md`. |
+| 2026-12-11 | M3/M4 PASS manual. | Deska 2.10.0: carga, acciones MCP, validación, aprobación, tres exportaciones, interacción y persistencia; ver `audit/M3_M4_MANUAL.md`. |
+| 2026-12-11 | Timeout de escritura corregido. | `storage.set` no resuelto se confirma mediante lectura de `aulion.p0`; regresión total 49/49. |

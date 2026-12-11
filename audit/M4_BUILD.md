@@ -1,7 +1,7 @@
 # M4 - completitud D0 y prueba de exportacion
 
 **Fecha:** 2026-12-11  
-**Estado:** BUILD; exportacion offline PASS, prueba de usuario no tecnico BLOCKED.
+**Estado:** PASS; exportacion offline y operacion manual en Deska completadas.
 
 ## Implementacion revisada
 
@@ -56,4 +56,6 @@ Esto valida DOM real, listener, tres acciones, aprobacion humana, guardado por S
 
 ## Limite de gate
 
-La prueba con un usuario no tecnico, los estados visuales en Deska y la carga real del panel siguen pendientes de operacion manual. M4 no se marca PASS y M5 no se inicia hasta cumplir el gate de M3/M4.
+En el corte BUILD, la prueba con usuario no técnico, los estados visuales en Deska y la carga real seguían pendientes de operación manual.
+
+La operacion manual posterior en Deska Desktop 2.10.0 quedó registrada en `audit/M3_M4_MANUAL.md`: HTML autocorregible, ficha, clave, impresión y persistencia PASS. M4 queda cerrado.
