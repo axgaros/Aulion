@@ -412,7 +412,19 @@ function referenceBlock(state, proposal) {
     `<strong>Referencia:</strong> ${escapeHtml(proposal.referenceId)}`,
   ];
   if (reference.locator) {
-    parts.push(escapeHtml(reference.locator));
+    const locator = typeof reference.locator === "string"
+      ? reference.locator
+      : [
+          Number.isInteger(reference.locator.pdfPage)
+            ? `PDF p. ${reference.locator.pdfPage}`
+            : "",
+          Number.isInteger(reference.locator.printedPage)
+            ? `impresa p. ${reference.locator.printedPage}`
+            : "",
+          reference.locator.column,
+          reference.locator.content,
+        ].filter(Boolean).join(", ");
+    parts.push(escapeHtml(locator));
   }
   if (reference.sha256) {
     parts.push(`SHA-256 ${escapeHtml(reference.sha256)}`);

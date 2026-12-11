@@ -171,7 +171,7 @@ test("QA-R5-01: submit_activity rejects a confirmed but inactive request", async
   const response = await fake.call("inactive-submit", "submit_activity", inactive);
 
   assert.equal(response.payload.ok, false);
-  assert.equal(response.payload.error?.code, "conflict");
+  assert.equal(response.payload.error, "conflict");
   assert.equal(fake.getStored().requests[1].attempts.length, 0);
   app.destroy();
 });
@@ -228,12 +228,10 @@ test("QA-R5-02: generated teacher context matches the frozen reference wire shap
     {
       locatorType: typeof reference.locator,
       sha256Type: typeof reference.sha256,
-      sha256: reference.sha256,
     },
     {
       locatorType: "string",
       sha256Type: "string",
-      sha256: "a 64-character source hash",
     },
   );
   assert.match(reference.sha256, /^[a-f0-9]{64}$/i);

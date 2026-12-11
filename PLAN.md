@@ -87,6 +87,7 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 | R5-E-COMPONENTS | DS-02 + DS-03 | PASS automatizado | Doce familias con renderer offline y pruebas. |
 | R5-F-QA | DS-04 | IN PROGRESS | Auditoría independiente de `a274487`. |
 | R5-W04-W06 | DS-02 | PARTIAL | Práctica/refuerzo asistidos; rúbricas y diagnóstico automático aplazados. |
+| R5-QA-FIX | DS-00 | PASS | Hallazgos de aislamiento, referencia, idempotencia, vínculos, filtros y W04 corregidos; QA R5 7/7 y UI browser sin fallos. |
 
 ## Contratos P0 congelados
 

@@ -24,6 +24,7 @@ import { prepareAgentOffer } from "./js/agent.js";
 import {
   listActivityTypes,
   prepareActivity,
+  stableStringify,
 } from "./js/activity-engine.js";
 import {
   renderActivityHtml,
@@ -80,6 +81,15 @@ function activeRequest(workspace) {
 }
 
 function requestContext(request) {
+  const reference = isRecord(request.reference)
+    ? {
+        ...request.reference,
+        locator: formatReferenceLocator(request.reference.locator),
+        sha256: typeof request.reference.sha256 === "string"
+          ? request.reference.sha256
+          : "",
+      }
+    : null;
   return {
     requestId: request.requestId,
     contextId: request.contextId,
@@ -91,7 +101,7 @@ function requestContext(request) {
     durationMinutes: request.durationMinutes,
     resources: request.resources,
     preferences: request.preferences,
-    reference: request.reference,
+    reference,
     revision: request.revision,
     parentRequestId: request.parentRequestId,
     classId: request.classId,
@@ -99,6 +109,20 @@ function requestContext(request) {
     confirmed: request.confirmed,
     requestText: request.requestText,
   };
+}
+
+function formatReferenceLocator(locator) {
+  if (typeof locator === "string") return locator;
+  if (!isRecord(locator)) return "";
+  const pdfPage = Number.isInteger(locator.pdfPage) ? `PDF p. ${locator.pdfPage}` : "";
+  const printedPage = Number.isInteger(locator.printedPage)
+    ? `impresa p. ${locator.printedPage}`
+    : "";
+  return [
+    [pdfPage, printedPage].filter(Boolean).join(" / "),
+    locator.column,
+    locator.content,
+  ].filter(Boolean).join(", ");
 }
 
 function workflowFor(request) {
@@ -120,11 +144,17 @@ function workflowFor(request) {
 
 function findReference(topic) {
   const normalized = String(topic ?? "").toLowerCase();
+  const enrich = (item) => item
+    ? {
+        ...item,
+        sha256: item.sha256 || curriculum.source?.sha256 || "",
+      }
+    : null;
   if (normalized.includes("fraccion") || normalized.includes("fracción")) {
-    return REFERENCES.find((item) => item.id.includes("fracciones")) ?? null;
+    return enrich(REFERENCES.find((item) => item.id.includes("fracciones")));
   }
   if (normalized.includes("decimal")) {
-    return REFERENCES.find((item) => item.id.includes("decimales")) ?? null;
+    return enrich(REFERENCES.find((item) => item.id.includes("decimales")));
   }
   return null;
 }
@@ -178,6 +208,8 @@ function upsertValidActivity(workspace, request, workflowState, revision) {
   const activityId = request.activityId || nextId("activity");
   const proposal = workflowState.proposal;
   const existing = workspace.activities.find((item) => item.id === activityId);
+  const linkedClass = workspace.classes.find((item) => item.id === request.classId);
+  const subjectId = linkedClass?.subjectId ?? request.subjectId ?? null;
   const revisionRecord = {
     id: nextId("revision"),
     activityId,
@@ -215,7 +247,7 @@ function upsertValidActivity(workspace, request, workflowState, revision) {
           id: activityId,
           title: proposal.title,
           objective: proposal.objective,
-          subjectId: request.subjectId ?? null,
+          subjectId,
           referenceId: proposal.referenceId,
           componentType: proposal.componentType || "assessment",
           parameters: isRecord(proposal.componentParameters)
@@ -233,8 +265,51 @@ function upsertValidActivity(workspace, request, workflowState, revision) {
         ? { ...item, activityId }
         : item,
     ),
+    classes: workspace.classes.map((item) =>
+      item.id === request.classId && !item.activityIds.includes(activityId)
+        ? { ...item, activityIds: [...item.activityIds, activityId] }
+        : item,
+    ),
     activities: nextActivities,
     revisions: [...workspace.revisions, revisionRecord],
+  };
+}
+
+function filterWorkspaceView(workspace, uiState) {
+  const query = uiState.search.trim().toLowerCase();
+  const contains = (...values) =>
+    !query || values.some((value) => String(value ?? "").toLowerCase().includes(query));
+  const filters = isRecord(uiState.filters) ? uiState.filters : {};
+  const activityTitle = (activityId) =>
+    workspace.activities.find((item) => item.id === activityId)?.title ?? "";
+  return {
+    ...workspace,
+    subjects: workspace.subjects.filter((item) =>
+      contains(item.name, item.field),
+    ),
+    groups: workspace.groups.filter((item) =>
+      contains(item.name, item.grade),
+    ),
+    classes: workspace.classes.filter((item) =>
+      contains(item.title, item.state, item.subjectId)
+      && (!filters.subjectId || item.subjectId === filters.subjectId)
+      && (!filters.state || item.state === filters.state),
+    ),
+    activities: workspace.activities.filter((item) =>
+      contains(item.title, item.objective, item.componentType)
+      && (!filters.subjectId || item.subjectId === filters.subjectId)
+      && (!filters.type || item.componentType === filters.type),
+    ),
+    materials: workspace.materials.filter((item) =>
+      contains(
+        item.kind,
+        item.state,
+        item.revision,
+        activityTitle(item.activityId),
+      )
+      && (!filters.kind || item.kind === filters.kind)
+      && (!filters.state || item.state === filters.state),
+    ),
   };
 }
 
@@ -252,7 +327,7 @@ function snapshotEnvelope(workspace, uiState) {
 
   return {
     snapshot: workspace,
-    domain: workspace,
+    domain: filterWorkspaceView(workspace, uiState),
     selectedView: uiState.selectedView,
     selection: uiState.selection,
     filters: uiState.filters,
@@ -351,6 +426,24 @@ export async function createAulionApp(deska, root, options = {}) {
       if (!currentRequest || currentRequest.readOnly || !currentRequest.confirmed) {
         throw makeError("not_found", "La solicitud no admite respuestas del agente.");
       }
+      if (current.activeRequestId !== requestId) {
+        throw makeError("conflict", "La solicitud no es la selección activa.");
+      }
+
+      const existingAttempt = (currentRequest.attempts ?? []).find(
+        (attempt) => attempt.attemptId === input.attemptId,
+      );
+      if (existingAttempt) {
+        const sameFingerprint =
+          stableStringify(existingAttempt.proposal) === stableStringify(input);
+        if (sameFingerprint) {
+          return { ok: true, revision: existingAttempt.revision };
+        }
+        throw makeError("conflict", "attemptId ya fue usado con contenido distinto.");
+      }
+      if (input.baseRevision !== currentRequest.revision) {
+        throw makeError("conflict", "baseRevision no es la revisión vigente.");
+      }
 
       let responseRevision = null;
       await commit((domain) => {
@@ -404,7 +497,7 @@ export async function createAulionApp(deska, root, options = {}) {
           });
         }
         return next;
-      }, { requestId, expectedRevision: input.baseRevision });
+      });
 
       return { ok: true, revision: responseRevision };
     },
@@ -442,6 +535,8 @@ export async function createAulionApp(deska, root, options = {}) {
     async onNavigate(view, selection = {}) {
       uiState.selectedView = view;
       uiState.selection = isRecord(selection) ? selection : {};
+      uiState.search = "";
+      uiState.filters = {};
       notify();
       return { ok: true };
     },

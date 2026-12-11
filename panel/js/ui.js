@@ -2154,6 +2154,12 @@ function buildActivityActionForm(documentRef, workspace, activity, options) {
     });
   } else if (action === "evaluate") {
     form.setAttribute("aria-label", "Evaluar actividad");
+    grid.append(makeElement(
+      documentRef,
+      "p",
+      "helper-copy",
+      "Prepara evaluación de práctica con reactivos objetivos y clave. En este corte no genera rúbricas, listas de cotejo ni notas oficiales.",
+    ));
     grid.append(makeTextareaField(documentRef, {
       label: "Criterios",
       name: "criteria",
@@ -3203,6 +3209,8 @@ export function mount(root, ports = {}) {
       `Abrir ${VIEW_BY_ID.get(view).label}`,
       () => {
         localView = view;
+        localSearch = "";
+        localFilters = {};
         activeActionPanel = "";
         formError = "";
       },
