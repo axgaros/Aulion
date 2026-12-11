@@ -1,5 +1,3 @@
-import { listActivityTypes } from "./activity-engine.js";
-
 const STATE_LABELS = Object.freeze({
   DRAFT: "Borrador",
   REQUESTED: "Solicitada",
@@ -10,6 +8,58 @@ const STATE_LABELS = Object.freeze({
   INVALID: "Inválida",
   CANCELLED: "Cancelada",
   ERROR: "Error",
+});
+
+const LEVELS = Object.freeze([
+  Object.freeze({ value: "preschool", label: "Preescolar", organization: "groups_first" }),
+  Object.freeze({ value: "primary", label: "Primaria", organization: "groups_first" }),
+  Object.freeze({ value: "secondary", label: "Secundaria", organization: "balanced" }),
+  Object.freeze({ value: "high_school", label: "Media superior", organization: "subjects_first" }),
+]);
+
+const LEVEL_LABELS = Object.freeze(Object.fromEntries(
+  LEVELS.map((level) => [level.value, level.label]),
+));
+
+const ORGANIZATIONS = Object.freeze([
+  Object.freeze({
+    value: "groups_first",
+    label: "Grupos primero",
+    description: "El grupo abre paso a materias, campos formativos y trabajo de clase.",
+  }),
+  Object.freeze({
+    value: "balanced",
+    label: "Materias y grupos",
+    description: "La navegación combina asignaturas y grupos sin ocultar ninguna relación.",
+  }),
+  Object.freeze({
+    value: "subjects_first",
+    label: "Materias primero",
+    description: "La asignatura abre paso a sus grupos, clases y recursos.",
+  }),
+]);
+
+const ORGANIZATION_LABELS = Object.freeze(Object.fromEntries(
+  ORGANIZATIONS.map((organization) => [organization.value, organization.label]),
+));
+
+const EVIDENCE_PURPOSES = Object.freeze([
+  Object.freeze({ value: "transcribe", label: "Transcribir una evidencia" }),
+  Object.freeze({ value: "review_procedure", label: "Revisar un procedimiento" }),
+  Object.freeze({ value: "assess_with_key", label: "Evaluar con clave o rúbrica" }),
+  Object.freeze({ value: "digitize_material", label: "Digitalizar un material" }),
+  Object.freeze({ value: "convert_to_activity", label: "Convertir en actividad" }),
+  Object.freeze({ value: "generate_reinforcement", label: "Preparar reforzamiento" }),
+]);
+
+const EVIDENCE_STATE_LABELS = Object.freeze({
+  selected: "Seleccionado",
+  validated: "Validado",
+  consented: "Con consentimiento",
+  stored: "Almacenado",
+  offered: "Enviado como oferta",
+  reviewed: "Revisado",
+  removed: "Retirado",
 });
 
 const ACTION_LABELS = Object.freeze({
@@ -36,6 +86,12 @@ const VIEW_DEFINITIONS = Object.freeze([
   Object.freeze({ id: "home", label: "Inicio", icon: "home" }),
   Object.freeze({ id: "classes", label: "Mis clases", icon: "classes" }),
   Object.freeze({ id: "activities", label: "Actividades", icon: "activities" }),
+  Object.freeze({
+    id: "evaluations",
+    label: "Evaluaciones",
+    icon: "evaluations",
+    legacyNavAttribute: false,
+  }),
   Object.freeze({ id: "materials", label: "Materiales", icon: "materials" }),
   Object.freeze({ id: "subjects", label: "Materias", icon: "subjects" }),
   Object.freeze({ id: "groups", label: "Grupos", icon: "groups" }),
@@ -90,6 +146,10 @@ export const UI_PORT_NAMES = Object.freeze([
   "onRemoveImage",
   "onOfferAdaptation",
   "onSaveHtml",
+  "onSelectEvidence",
+  "onRemoveEvidence",
+  "onSubmitEvaluation",
+  "onSelectEvaluation",
 ]);
 
 function isRecord(value) {
@@ -154,6 +214,82 @@ function splitList(value, limit = 20) {
     .map((item) => item.trim().slice(0, 120))
     .filter(Boolean)
     .slice(0, limit);
+}
+
+export function getProfileLevels(profile = {}) {
+  const source = Array.isArray(profile.levels)
+    ? profile.levels
+    : [profile.level];
+  return Array.from(new Set(
+    source
+      .map((value) => asText(value, 40).toLowerCase())
+      .filter((value) => LEVEL_LABELS[value]),
+  ));
+}
+
+export function resolvePreferredOrganization(profile = {}) {
+  const explicit = firstText(
+    profile.organization,
+    profile.organizationMode,
+    profile.organizationPreference,
+    profile.workOrder,
+  );
+  if (ORGANIZATION_LABELS[explicit]) {
+    return explicit;
+  }
+
+  const levels = getProfileLevels(profile);
+  if (levels.length === 0) {
+    return "";
+  }
+  if (levels.every((level) => level === "high_school")) {
+    return "subjects_first";
+  }
+  if (levels.every((level) => level === "preschool" || level === "primary")) {
+    return "groups_first";
+  }
+  return "balanced";
+}
+
+function getWorkspaceOrganization(workspace) {
+  return resolvePreferredOrganization(workspace.profile) || "balanced";
+}
+
+function getLevelLabel(level) {
+  return LEVEL_LABELS[asText(level, 40).toLowerCase()] ?? "";
+}
+
+function getProfileDescription(profile) {
+  const levels = getProfileLevels(profile)
+    .map(getLevelLabel)
+    .filter(Boolean);
+  const organization = resolvePreferredOrganization(profile);
+  return [
+    levels.join(" + "),
+    ORGANIZATION_LABELS[organization],
+  ].filter(Boolean).join(" · ") || "Perfil docente por configurar";
+}
+
+function getPrimaryLevel(profile) {
+  const levels = getProfileLevels(profile);
+  return levels.length === 1 ? levels[0] : "";
+}
+
+function getProfileNamedList(profile, key) {
+  return listText(profile?.[key]).map((name, index) => ({
+    id: `profile-${key}-${index + 1}`,
+    name,
+    fromProfile: true,
+  }));
+}
+
+function evidenceStateLabel(value) {
+  const state = asText(value, 40).toLowerCase();
+  return EVIDENCE_STATE_LABELS[state] ?? (asText(value, 80) || "Sin estado");
+}
+
+function normalizedEvidenceState(value) {
+  return asText(value, 40).toLowerCase() || "selected";
 }
 
 function normalizeState(value) {
@@ -375,6 +511,24 @@ function normalizeWorkspace(raw) {
     activities: listRecords(domain.activities ?? source.activities),
     materials: listRecords(domain.materials ?? source.materials),
     revisions: listRecords(domain.revisions ?? source.revisions),
+    evaluations: listRecords(
+      domain.evaluations
+      ?? source.evaluations
+      ?? domain.assessments
+      ?? source.assessments,
+    ),
+    evidence: listRecords(
+      domain.evidence
+      ?? source.evidence
+      ?? domain.evidences
+      ?? source.evidences,
+    ),
+    evaluationResults: listRecords(
+      domain.evaluationResults
+      ?? source.evaluationResults
+      ?? domain.assessmentResults
+      ?? source.assessmentResults,
+    ),
     requests,
     activeRequest,
     selectedView,
@@ -1365,7 +1519,10 @@ function getWorkspaceStatus(workspace, options) {
 function makeNavButton(documentRef, view, selectedView, options, canNavigate) {
   const button = makeElement(documentRef, "button", "nav-control");
   button.type = "button";
-  button.dataset.navView = view.id;
+  if (view.legacyNavAttribute !== false) {
+    button.dataset.navView = view.id;
+  }
+  button.dataset.routeView = view.id;
   button.dataset.focusKey = `nav-${view.id}`;
   button.disabled = !canNavigate;
   if (!canNavigate) {
@@ -1387,9 +1544,91 @@ function makeNavButton(documentRef, view, selectedView, options, canNavigate) {
   return button;
 }
 
+function appendSidebarHierarchy(documentRef, workspace, hierarchy) {
+  if (hierarchy.axis === "groups_first") {
+    hierarchy.append(makeElement(documentRef, "p", "sidebar-section-label", "Grupos"));
+    const configuredGroups = workspace.groups.length > 0
+      ? workspace.groups
+      : getProfileNamedList(workspace.profile, "groupNames");
+    for (const group of configuredGroups.slice(0, 5)) {
+      const id = firstText(group.id, group.name);
+      const row = makeElement(documentRef, "div", "tree-node tree-node--group");
+      const classes = workspace.classes.filter((item) => listText(item.groupIds).includes(id));
+      row.append(
+        makeElement(documentRef, "span", "", entityTitle(group, "Grupo")),
+        makeElement(documentRef, "small", "", `${classes.length}`),
+      );
+      hierarchy.append(row);
+    }
+    if (configuredGroups.length === 0) {
+      hierarchy.append(makeElement(documentRef, "p", "tree-empty", "Sin grupos configurados."));
+    }
+    hierarchy.append(makeElement(documentRef, "p", "sidebar-section-label sidebar-section-label--nested", "Materias y campos"));
+    const configuredSubjects = workspace.subjects.length > 0
+      ? workspace.subjects
+      : getProfileNamedList(workspace.profile, "subjectNames");
+    for (const subject of configuredSubjects.slice(0, 4)) {
+      const row = makeElement(documentRef, "div", "tree-node tree-node--nested");
+      row.append(
+        makeElement(documentRef, "span", "", entityTitle(subject, "Materia")),
+        makeElement(documentRef, "small", "", firstText(subject.field, "")),
+      );
+      hierarchy.append(row);
+    }
+    return;
+  }
+
+  hierarchy.append(makeElement(
+    documentRef,
+    "p",
+    "sidebar-section-label",
+    hierarchy.axis === "subjects_first" ? "Materias / asignaturas" : "Materias",
+  ));
+  const configuredSubjects = workspace.subjects.length > 0
+    ? workspace.subjects
+    : getProfileNamedList(workspace.profile, "subjectNames");
+  for (const subject of configuredSubjects.slice(0, hierarchy.axis === "balanced" ? 4 : 7)) {
+    const id = firstText(subject.id, subject.name);
+    const classes = workspace.classes.filter((item) => firstText(item.subjectId) === id);
+    const groups = new Set(classes.flatMap((item) => listText(item.groupIds)));
+    const row = makeElement(documentRef, "div", "tree-node tree-node--subject");
+    row.append(
+      makeElement(documentRef, "span", "", entityTitle(subject, "Materia")),
+      makeElement(
+        documentRef,
+        "small",
+        "",
+        hierarchy.axis === "subjects_first"
+          ? `${groups.size} ${groups.size === 1 ? "grupo" : "grupos"}`
+          : String(classes.length),
+      ),
+    );
+    hierarchy.append(row);
+  }
+  if (configuredSubjects.length === 0) {
+    hierarchy.append(makeElement(documentRef, "p", "tree-empty", "Sin materias configuradas."));
+  }
+
+  if (hierarchy.axis === "balanced") {
+    hierarchy.append(makeElement(documentRef, "p", "sidebar-section-label sidebar-section-label--nested", "Grupos"));
+    const configuredGroups = workspace.groups.length > 0
+      ? workspace.groups
+      : getProfileNamedList(workspace.profile, "groupNames");
+    for (const group of configuredGroups.slice(0, 4)) {
+      const row = makeElement(documentRef, "div", "tree-node tree-node--nested");
+      row.append(
+        makeElement(documentRef, "span", "", entityTitle(group, "Grupo")),
+        makeElement(documentRef, "small", "", firstText(group.grade, "") ? `${asText(group.grade, 8)}.º` : ""),
+      );
+      hierarchy.append(row);
+    }
+  }
+}
+
 function buildSidebar(documentRef, workspace, options) {
   const sidebar = makeElement(documentRef, "aside", "workspace-sidebar");
   sidebar.setAttribute("aria-label", "Navegación principal");
+  sidebar.dataset.organization = getWorkspaceOrganization(workspace);
   const canNavigate = typeof options.ports.onNavigate === "function";
 
   const brand = makeElement(documentRef, "div", "brand-lockup");
@@ -1417,38 +1656,23 @@ function buildSidebar(documentRef, workspace, options) {
   nav.append(list);
   sidebar.append(nav);
 
-  if (workspace.subjects.length > 0) {
+  if (workspace.subjects.length > 0 || workspace.groups.length > 0) {
     const tree = makeElement(documentRef, "div", "sidebar-tree");
-    tree.append(makeElement(documentRef, "p", "sidebar-section-label", "Materias"));
-    for (const subject of workspace.subjects.slice(0, 7)) {
-      const subjectId = firstText(subject.id, subject.name);
-      const row = makeElement(documentRef, "div", "tree-subject");
-      const subjectClasses = workspace.classes.filter((entry) => firstText(entry.subjectId) === subjectId).length;
-      row.append(
-        makeElement(documentRef, "span", "", entityTitle(subject, "Materia")),
-        makeElement(documentRef, "small", "", String(subjectClasses)),
-      );
-      tree.append(row);
-    }
+    const axis = getWorkspaceOrganization(workspace);
+    tree.dataset.hierarchy = axis;
+    appendSidebarHierarchy(documentRef, workspace, tree);
     sidebar.append(tree);
   }
 
   if (isRecord(workspace.profile) && Object.keys(workspace.profile).length > 0) {
     const profile = makeElement(documentRef, "div", "sidebar-profile");
-    const grade = firstText(workspace.profile.grade);
-    const phase = firstText(workspace.profile.phase);
-    const field = firstText(workspace.profile.field);
     profile.append(
       makeElement(documentRef, "p", "sidebar-profile-label", "Perfil docente"),
       makeElement(
         documentRef,
         "p",
         "sidebar-profile-value",
-        [
-          grade ? `${grade}.º grado` : "",
-          phase ? `Fase ${phase}` : "",
-          field,
-        ].filter(Boolean).join(" · ") || "Sin perfil confirmado",
+        getProfileDescription(workspace.profile),
       ),
     );
     sidebar.append(profile);
@@ -1524,12 +1748,14 @@ function makeSelect(documentRef, {
   focusKey = "",
   onChange = null,
   disabled = false,
+  required = false,
 }) {
   const field = makeElement(documentRef, "label", "select-field");
   field.append(makeElement(documentRef, "span", "", label));
   const select = makeElement(documentRef, "select");
   select.name = name;
   select.disabled = disabled;
+  select.required = required;
   if (focusKey) {
     select.dataset.focusKey = focusKey;
   }
@@ -1547,6 +1773,63 @@ function makeSelect(documentRef, {
   }
   field.append(select);
   return field;
+}
+
+function makeCheckboxGroup(documentRef, {
+  legend,
+  name,
+  options = [],
+  values = [],
+  help = "",
+}) {
+  const fieldset = makeElement(documentRef, "fieldset", "choice-fieldset");
+  fieldset.dataset.fieldName = name;
+  fieldset.append(makeElement(documentRef, "legend", "choice-legend", legend));
+  const grid = makeElement(documentRef, "div", "choice-grid");
+  const selected = new Set(values.map((value) => asText(value, 60)));
+  for (const option of options) {
+    const label = makeElement(documentRef, "label", "choice-option");
+    const input = makeElement(documentRef, "input");
+    input.type = "checkbox";
+    input.name = name;
+    input.value = option.value;
+    input.checked = selected.has(option.value);
+    label.append(input, makeElement(documentRef, "span", "", option.label));
+    grid.append(label);
+  }
+  fieldset.append(grid);
+  if (help) {
+    fieldset.append(makeElement(documentRef, "p", "field-help", help));
+  }
+  return fieldset;
+}
+
+function makeRadioGroup(documentRef, {
+  legend,
+  name,
+  options = [],
+  value = "",
+  help = "",
+}) {
+  const fieldset = makeElement(documentRef, "fieldset", "choice-fieldset");
+  fieldset.dataset.fieldName = name;
+  fieldset.append(makeElement(documentRef, "legend", "choice-legend", legend));
+  const grid = makeElement(documentRef, "div", "choice-grid choice-grid--compact");
+  for (const option of options) {
+    const label = makeElement(documentRef, "label", "choice-option");
+    const input = makeElement(documentRef, "input");
+    input.type = "radio";
+    input.name = name;
+    input.value = option.value;
+    input.checked = option.value === value;
+    label.append(input, makeElement(documentRef, "span", "", option.label));
+    grid.append(label);
+  }
+  fieldset.append(grid);
+  if (help) {
+    fieldset.append(makeElement(documentRef, "p", "field-help", help));
+  }
+  return fieldset;
 }
 
 function buildToolbar(documentRef, workspace, options, kind) {
@@ -1588,18 +1871,19 @@ function buildToolbar(documentRef, workspace, options, kind) {
   if (hasFilter) {
     const filters = makeElement(documentRef, "div", "filter-row");
     if (kind === "activities") {
-      const typeValue = firstText(options.filters.type);
       filters.append(makeSelect(documentRef, {
-        label: "Tipo",
-        name: "type",
-        value: typeValue,
-        focusKey: "filter-type",
+        label: "Materia",
+        name: "subjectId",
+        value: firstText(options.filters.subjectId),
+        focusKey: "filter-subject",
         options: [
-          { value: "", label: "Todos los tipos" },
-          ...Array.from(new Set(workspace.activities.map((item) => firstText(item.componentType)).filter(Boolean)))
-            .map((value) => ({ value, label: value })),
+          { value: "", label: "Todas las materias" },
+          ...workspace.subjects.map((subject) => ({
+            value: firstText(subject.id, subject.name),
+            label: entityTitle(subject, "Materia"),
+          })),
         ],
-        onChange: (value) => options.onFilter({ ...options.filters, type: value }),
+        onChange: (value) => options.onFilter({ ...options.filters, subjectId: value }),
       }));
     } else if (kind === "materials") {
       filters.append(makeSelect(documentRef, {
@@ -1707,19 +1991,25 @@ function makeTextareaField(documentRef, {
   return field;
 }
 
-function buildPreparationPanel(documentRef, workspace, options, selectedActivity = null) {
+function buildActivityGenerator(documentRef, workspace, options, selectedActivity = null) {
   if (typeof options.ports.onPrepareRequest !== "function") {
     return null;
   }
   const panel = makeElement(documentRef, "section", "panel-card form-panel");
-  panel.setAttribute("aria-labelledby", "prepare-heading");
+  panel.dataset.r6Form = "activity-generator";
+  panel.setAttribute("aria-labelledby", "activity-generator-heading");
   panel.append(
-    makeHeading(documentRef, 2, selectedActivity ? "Preparar desde esta actividad" : "Preparar una clase", "prepare-heading"),
+    makeHeading(
+      documentRef,
+      2,
+      selectedActivity ? "Reutilizar esta actividad" : "Crear una actividad",
+      "activity-generator-heading",
+    ),
     makeElement(
       documentRef,
       "p",
       "helper-copy",
-      "Describe el resultado esperado. Aulion preparará una solicitud confirmada y una oferta para revisar en Deska.",
+      "Describe con tus palabras el recurso que necesitas. Aulion elegirá internamente el componente adecuado; el contexto que vincules quedará visible antes de preparar.",
     ),
   );
 
@@ -1730,12 +2020,73 @@ function buildPreparationPanel(documentRef, workspace, options, selectedActivity
     workspace.profile.defaultMinutes,
     "30",
   );
+  const contextTitle = makeElement(documentRef, "div", "form-section-heading form-field--wide");
+  contextTitle.append(
+    makeHeading(documentRef, 3, "Contexto de la actividad"),
+    makeElement(
+      documentRef,
+      "p",
+      "field-help",
+      "No se usa la primera clase ni la primera materia de forma automática.",
+    ),
+  );
   grid.append(
+    contextTitle,
+    makeSelect(documentRef, {
+      label: "Clase",
+      name: "classId",
+      value: "",
+      focusKey: "activity-class",
+      options: [
+        { value: "", label: "Sin clase: actividad independiente" },
+        ...workspace.classes.map((item, index) => ({
+          value: entityId(item, index),
+          label: entityTitle(item, "Clase"),
+        })),
+      ],
+    }),
+    makeSelect(documentRef, {
+      label: "Materia o campo formativo",
+      name: "subjectId",
+      value: "",
+      focusKey: "activity-subject",
+      options: [
+        { value: "", label: "Sin materia vinculada" },
+        ...workspace.subjects.map((subject) => ({
+          value: firstText(subject.id, subject.name),
+          label: entityTitle(subject, "Materia"),
+        })),
+      ],
+    }),
+    makeSelect(documentRef, {
+      label: "Grupo",
+      name: "groupId",
+      value: "",
+      focusKey: "activity-group",
+      options: [
+        { value: "", label: "Sin grupo vinculado" },
+        ...workspace.groups.map((group) => ({
+          value: firstText(group.id, group.name),
+          label: entityTitle(group, "Grupo"),
+        })),
+      ],
+    }),
+    makeSelect(documentRef, {
+      label: "Nivel educativo",
+      name: "level",
+      value: getPrimaryLevel(workspace.profile),
+      required: true,
+      focusKey: "activity-level",
+      options: [
+        { value: "", label: "Selecciona el nivel" },
+        ...LEVELS.map((level) => ({ value: level.value, label: level.label })),
+      ],
+    }),
     makeTextareaField(documentRef, {
-      label: "Solicitud",
+      label: "Qué necesitas preparar",
       name: "requestText",
       value: "",
-      placeholder: "Ej. Una clase breve sobre fracciones equivalentes con ficha y clave.",
+      placeholder: "Ej. Problemas breves para comparar cantidades, con una versión imprimible.",
       required: true,
       focusKey: "prepare-request",
     }),
@@ -1749,6 +2100,9 @@ function buildPreparationPanel(documentRef, workspace, options, selectedActivity
       label: "Objetivo",
       name: "objective",
       value: firstText(selectedActivity?.objective),
+      required: true,
+      focusKey: "activity-objective",
+      help: "Este objetivo se incluye literalmente en la solicitud.",
     }),
     makeFormField(documentRef, {
       label: "Duración (min)",
@@ -1763,19 +2117,43 @@ function buildPreparationPanel(documentRef, workspace, options, selectedActivity
       value: listText(workspace.profile.resources).join(", "),
       help: "Separa los recursos con comas.",
     }),
-    makeSelect(documentRef, {
-      label: "Tipo de componente",
-      name: "componentType",
-      value: selectedActivity?.componentType ?? "",
-      options: [
-        { value: "", label: "Automático según el objetivo" },
-        ...listActivityTypes().map((type) => ({ value: type, label: type })),
-      ],
-    }),
   );
 
+  const preview = makeElement(documentRef, "p", "context-preview form-field--wide");
+  preview.dataset.contextPreview = "activity";
+  preview.textContent = "Actividad independiente. Puedes vincular una clase, materia o grupo.";
+  grid.append(preview);
+
+  const classSelect = form.querySelector('select[name="classId"]') ?? grid.querySelector('select[name="classId"]');
+  const subjectSelect = form.querySelector('select[name="subjectId"]') ?? grid.querySelector('select[name="subjectId"]');
+  const groupSelect = form.querySelector('select[name="groupId"]') ?? grid.querySelector('select[name="groupId"]');
+  classSelect?.addEventListener("change", () => {
+    const selectedClass = findById(workspace.classes, classSelect.value);
+    if (selectedClass) {
+      if (subjectSelect && firstText(selectedClass.subjectId)) {
+        subjectSelect.value = firstText(selectedClass.subjectId);
+      }
+      if (groupSelect && listText(selectedClass.groupIds)[0]) {
+        groupSelect.value = listText(selectedClass.groupIds)[0];
+      }
+    }
+    const subject = subjectFor(workspace, subjectSelect?.value);
+    const group = groupFor(workspace, groupSelect?.value);
+    preview.textContent = [
+      selectedClass ? `Clase: ${entityTitle(selectedClass)}` : "Actividad independiente",
+      subject ? `Materia: ${entityTitle(subject)}` : "",
+      group ? `Grupo: ${entityTitle(group)}` : "",
+      selectedActivity ? `Reutiliza: ${entityTitle(selectedActivity)}` : "",
+    ].filter(Boolean).join(" · ");
+  });
+
   const actions = makeElement(documentRef, "div", "form-actions");
-  const submission = makeElement(documentRef, "button", "", "Preparar solicitud");
+  const submission = makeElement(
+    documentRef,
+    "button",
+    "",
+    selectedActivity ? "Preparar con esta actividad" : "Preparar actividad",
+  );
   submission.type = "submit";
   submission.dataset.variant = "primary";
   submission.dataset.focusKey = "prepare-submit";
@@ -1787,10 +2165,143 @@ function buildPreparationPanel(documentRef, workspace, options, selectedActivity
   }
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    void options.onPrepareForm(form);
+    void options.onPrepareForm(form, selectedActivity);
   });
   panel.append(form);
   return panel;
+}
+
+function makeNavigationAction(documentRef, options, view, label, focusKey) {
+  const button = makeElement(documentRef, "button", "", label);
+  button.type = "button";
+  button.dataset.variant = "quiet";
+  button.dataset.focusKey = focusKey;
+  button.disabled = typeof options.ports.onNavigate !== "function";
+  if (!button.disabled) {
+    button.addEventListener("click", () => {
+      void options.onNavigate(view);
+    });
+  }
+  return button;
+}
+
+function buildOrganizationOverview(documentRef, workspace, options) {
+  const axis = getWorkspaceOrganization(workspace);
+  const section = makeElement(documentRef, "section", "panel-card organization-overview");
+  section.dataset.organizationAxis = axis;
+  const header = makeElement(documentRef, "div", "section-header");
+  header.append(
+    makeHeading(documentRef, 2, "Cómo está organizado tu trabajo"),
+    makeBadge(
+      documentRef,
+      ORGANIZATION_LABELS[axis] ?? "Por configurar",
+      axis ? "accent" : "warning",
+    ),
+  );
+  section.append(header);
+
+  const flow = makeElement(documentRef, "ol", "relationship-flow");
+  const subjectCount = workspace.subjects.length || getProfileNamedList(workspace.profile, "subjectNames").length;
+  const groupCount = workspace.groups.length || getProfileNamedList(workspace.profile, "groupNames").length;
+  const steps = axis === "subjects_first"
+    ? [
+        ["Materias", subjectCount, "subjects"],
+        ["Grupos", groupCount, "groups"],
+        ["Clases", workspace.classes.length, "classes"],
+        ["Actividades", workspace.activities.length, "activities"],
+      ]
+    : axis === "groups_first"
+      ? [
+          ["Grupos", groupCount, "groups"],
+          ["Materias / campos", subjectCount, "subjects"],
+          ["Clases", workspace.classes.length, "classes"],
+          ["Actividades", workspace.activities.length, "activities"],
+        ]
+      : [
+          ["Materias", subjectCount, "subjects"],
+          ["Grupos", groupCount, "groups"],
+          ["Clases", workspace.classes.length, "classes"],
+          ["Actividades", workspace.activities.length, "activities"],
+        ];
+  for (const [label, count, view] of steps) {
+    const item = makeElement(documentRef, "li", "relationship-step");
+    const button = makeElement(documentRef, "button", "relationship-card");
+    button.type = "button";
+    button.dataset.focusKey = `overview-${view}`;
+    button.disabled = typeof options.ports.onNavigate !== "function";
+    button.append(
+      makeElement(documentRef, "span", "relationship-label", label),
+      makeElement(documentRef, "strong", "", String(count)),
+      makeElement(documentRef, "span", "relationship-link", "Abrir"),
+    );
+    if (!button.disabled) {
+      button.addEventListener("click", () => {
+        void options.onNavigate(view);
+      });
+    }
+    item.append(button);
+    flow.append(item);
+  }
+  section.append(flow);
+
+  const relation = makeElement(documentRef, "p", "organization-rule");
+  relation.textContent = axis === "subjects_first"
+    ? "Asignatura → grupos → clases → actividades y evaluaciones"
+    : axis === "groups_first"
+      ? "Grupo → materias o campos → clases → actividades y evaluaciones"
+      : "Materias y grupos → clases → actividades y evaluaciones";
+  section.append(relation);
+  return section;
+}
+
+function buildOnboardingPanel(documentRef, workspace, options) {
+  const confirmed = workspace.profile.confirmed === true;
+  const levels = getProfileLevels(workspace.profile);
+  const organization = resolvePreferredOrganization(workspace.profile);
+  if (confirmed && levels.length > 0 && organization) {
+    return null;
+  }
+
+  const panel = makeElement(documentRef, "section", "panel-card onboarding-panel");
+  panel.dataset.r6Form = "onboarding";
+  panel.append(
+    makeElement(documentRef, "p", "page-kicker", "Primera configuración"),
+    makeHeading(documentRef, 2, "Configura tu perfil docente"),
+    makeElement(
+      documentRef,
+      "p",
+      "page-description",
+      "Indica cómo trabajas para que Aulion ordene tus grupos, materias y clases. No se crea una clase de ejemplo ni se envían datos de estudiantes.",
+    ),
+  );
+  if (typeof options.ports.onSaveProfile === "function") {
+    panel.append(buildProfileForm(documentRef, workspace, options, { onboarding: true }));
+  } else {
+    panel.append(makeElement(
+      documentRef,
+      "p",
+      "notice notice--warning",
+      "La edición del perfil no está conectada en esta versión. No se usarán datos predeterminados como si estuvieran confirmados.",
+    ));
+  }
+  return panel;
+}
+
+function buildProfileNamesNotice(documentRef, title, names, help) {
+  if (names.length === 0) {
+    return null;
+  }
+  const section = makeElement(documentRef, "section", "panel-card profile-names");
+  section.append(
+    makeHeading(documentRef, 2, title),
+    makeElement(documentRef, "p", "helper-copy", help),
+  );
+  const row = makeElement(documentRef, "div", "meta-row");
+  for (const name of names) {
+    row.append(makeElement(documentRef, "span", "meta-chip", name));
+  }
+  section.append(row);
+  return section;
 }
 
 function buildSummary(documentRef, workspace) {
@@ -1798,6 +2309,7 @@ function buildSummary(documentRef, workspace) {
   const entries = [
     ["Clases", workspace.classes.length, "organizadas"],
     ["Actividades", workspace.activities.length, "reutilizables"],
+    ["Evaluaciones", workspace.evaluations.length, "por revisar"],
     ["Materiales", workspace.materials.length, "derivados"],
     ["Revisiones", workspace.revisions.length, "con procedencia"],
   ];
@@ -1828,8 +2340,10 @@ function buildRecentCard(documentRef, workspace, type, entity, index) {
     ]));
   } else if (type === "Actividad") {
     card.append(makeMetaRow(documentRef, [
-      firstText(entity.componentType),
       entity.objective ? asText(entity.objective, 160) : "",
+      entity.alignmentStatus === "unverified_requires_review"
+        ? "Alineación por revisar"
+        : "",
     ]));
   } else {
     card.append(makeMetaRow(documentRef, [
@@ -1858,11 +2372,12 @@ function buildHome(documentRef, workspace, options) {
     return content;
   }
 
-  const preparation = buildPreparationPanel(documentRef, workspace, options);
-  if (preparation) {
-    content.append(preparation);
+  const onboarding = buildOnboardingPanel(documentRef, workspace, options);
+  if (onboarding) {
+    content.append(onboarding);
   }
 
+  content.append(buildOrganizationOverview(documentRef, workspace, options));
   content.append(buildSummary(documentRef, workspace));
 
   if (workspace.legacy.proposal) {
@@ -1884,13 +2399,14 @@ function buildHome(documentRef, workspace, options) {
   const cards = [
     ...workspace.classes.slice(0, 2).map((item, index) => ["Clase", item, index]),
     ...workspace.activities.slice(0, 2).map((item, index) => ["Actividad", item, index]),
+    ...workspace.evaluations.slice(0, 2).map((item, index) => ["Evaluación", item, index]),
     ...workspace.materials.slice(0, 2).map((item, index) => ["Material", item, index]),
   ];
   if (cards.length === 0) {
     appendEmpty(
       documentRef,
       recents,
-      "Crea el primer perfil, materia, grupo o clase cuando los callbacks del workspace estén conectados.",
+      "Configura el perfil y después crea las materias, grupos y clases que correspondan a tu trabajo.",
       "El espacio está listo",
     );
   } else {
@@ -1949,8 +2465,8 @@ function buildClasses(documentRef, workspace, options) {
   if (toolbar) {
     content.append(toolbar);
   }
-  const selectedId = options.selectedClassId || entityId(workspace.classes[0] ?? {}, 0);
-  const selected = findById(workspace.classes, selectedId) ?? workspace.classes[0] ?? null;
+  const selectedId = asText(options.selectedClassId, 120);
+  const selected = selectedId ? findById(workspace.classes, selectedId) : null;
   const columns = makeElement(documentRef, "div", "content-columns");
   const listPane = makeElement(documentRef, "section", "panel-card list-pane");
   listPane.append(
@@ -1961,40 +2477,89 @@ function buildClasses(documentRef, workspace, options) {
     appendEmpty(documentRef, listPane, "Aún no hay clases en el snapshot local.", "Sin clases");
   } else {
     const list = makeElement(documentRef, "div", "entity-list");
-    workspace.classes.forEach((classItem, index) => {
-      const id = entityId(classItem, index);
-      const card = makeElement(documentRef, "article", "list-item");
-      card.dataset.selected = id === entityId(selected ?? {}, 0) ? "true" : "false";
-      const label = makeElement(documentRef, "span");
-      label.append(
-        makeElement(documentRef, "span", "list-item-title", entityTitle(classItem)),
-        makeElement(
-          documentRef,
-          "span",
-          "list-item-detail",
-          [
-            subjectFor(workspace, firstText(classItem.subjectId))?.name,
-            firstText(classItem.durationMinutes) ? `${asText(classItem.durationMinutes, 6)} min` : "",
-          ].filter(Boolean).join(" · ") || "Sin materia o duración",
-        ),
-      );
-      card.append(label);
-      card.append(makeBadge(
-        documentRef,
-        stateLabel(classItem.state ?? "DRAFT"),
-        stateTone(classItem.state ?? "DRAFT"),
-      ));
-      if (typeof options.ports.onNavigate === "function") {
-        card.classList.add("entity-card");
-        card.dataset.selected = id === entityId(selected ?? {}, 0) ? "true" : "false";
-        const button = createEntityListButton(documentRef, id === entityId(selected ?? {}, 0), label, {
-          focusKey: `class-${id}`,
-          onSelect: () => options.onSelectClass(id),
-        });
-        card.replaceChildren(button);
+    const axis = getWorkspaceOrganization(workspace);
+    const groupedClasses = [];
+    const seenClassIds = new Set();
+    const groupingSources = axis === "groups_first"
+      ? workspace.groups.map((group) => ({
+          entity: group,
+          label: entityTitle(group, "Grupo"),
+          classes: workspace.classes.filter(
+            (item) => listText(item.groupIds)[0] === firstText(group.id, group.name),
+          ),
+        }))
+      : workspace.subjects.map((subject) => ({
+          entity: subject,
+          label: entityTitle(subject, "Materia"),
+          classes: workspace.classes.filter(
+            (item) => firstText(item.subjectId) === firstText(subject.id, subject.name),
+          ),
+        }));
+    for (const group of groupingSources) {
+      const classes = group.classes.filter((item, index) => {
+        const id = entityId(item, index);
+        if (seenClassIds.has(id)) {
+          return false;
+        }
+        seenClassIds.add(id);
+        return true;
+      });
+      if (classes.length > 0) {
+        groupedClasses.push({ label: group.label, classes });
       }
-      list.append(card);
-    });
+    }
+    const remaining = workspace.classes.filter((item, index) => !seenClassIds.has(entityId(item, index)));
+    if (remaining.length > 0) {
+      groupedClasses.push({
+        label: axis === "groups_first" ? "Sin grupo" : "Sin materia",
+        classes: remaining,
+      });
+    }
+
+    for (const group of groupedClasses) {
+      const groupBlock = makeElement(documentRef, "section", "class-group");
+      groupBlock.append(
+        makeElement(documentRef, "h3", "class-group-title", group.label),
+      );
+      for (const classItem of group.classes) {
+        const index = workspace.classes.indexOf(classItem);
+        const id = entityId(classItem, index);
+        const isSelected = Boolean(selected && entityId(selected, 0) === id);
+        const card = makeElement(documentRef, "article", "list-item");
+        card.dataset.selected = isSelected ? "true" : "false";
+        const label = makeElement(documentRef, "span");
+        const groups = groupNames(workspace, classItem.groupIds);
+        label.append(
+          makeElement(documentRef, "span", "list-item-title", entityTitle(classItem)),
+          makeElement(
+            documentRef,
+            "span",
+            "list-item-detail",
+            [
+              subjectFor(workspace, firstText(classItem.subjectId))?.name,
+              groups.join(", "),
+              firstText(classItem.durationMinutes) ? `${asText(classItem.durationMinutes, 6)} min` : "",
+            ].filter(Boolean).join(" · ") || "Sin relaciones registradas",
+          ),
+        );
+        card.append(label);
+        card.append(makeBadge(
+          documentRef,
+          stateLabel(classItem.state ?? "DRAFT"),
+          stateTone(classItem.state ?? "DRAFT"),
+        ));
+        if (typeof options.ports.onNavigate === "function") {
+          card.classList.add("entity-card");
+          const button = createEntityListButton(documentRef, isSelected, label, {
+            focusKey: `class-${id}`,
+            onSelect: () => options.onSelectClass(id),
+          });
+          card.replaceChildren(button);
+        }
+        groupBlock.append(card);
+      }
+      list.append(groupBlock);
+    }
     listPane.append(list);
   }
 
@@ -2019,7 +2584,26 @@ function buildClasses(documentRef, workspace, options) {
     appendDefinition(documentRef, details, "Actividades", listText(selected.activityIds).length);
     appendDefinition(documentRef, details, "Solicitudes", listText(selected.requestIds).length);
     detail.append(details);
+    const context = makeElement(documentRef, "div", "context-strip");
+    context.append(
+      makeElement(documentRef, "strong", "", "Contexto explícito"),
+      makeElement(
+        documentRef,
+        "span",
+        "",
+        [
+          subject ? `Materia: ${entityTitle(subject)}` : "Sin materia vinculada",
+          groupNames(workspace, selected.groupIds).length
+            ? `Grupos: ${groupNames(workspace, selected.groupIds).join(", ")}`
+            : "Sin grupo vinculado",
+        ].join(" · "),
+      ),
+    );
+    detail.append(context);
     detail.append(buildTechnicalDetails(documentRef, selected));
+    if (typeof options.ports.onPrepareRequest === "function") {
+      detail.append(buildClassPlanningPanel(documentRef, workspace, options, selected));
+    }
   }
   columns.append(listPane, detail);
   content.append(columns);
@@ -2085,12 +2669,25 @@ function buildActivityActionForm(documentRef, workspace, activity, options) {
   submit.dataset.variant = "primary";
 
   if (action === "prepare") {
-    form.setAttribute("aria-label", "Preparar desde la actividad");
+    form.setAttribute("aria-label", "Reutilizar actividad en una clase");
     grid.append(
+      makeSelect(documentRef, {
+        label: "Vincular a una clase",
+        name: "classId",
+        value: "",
+        focusKey: "reuse-class",
+        options: [
+          { value: "", label: "Sin clase: conservar como actividad independiente" },
+          ...workspace.classes.map((item, index) => ({
+            value: entityId(item, index),
+            label: entityTitle(item, "Clase"),
+          })),
+        ],
+      }),
       makeTextareaField(documentRef, {
-        label: "Solicitud",
+        label: "Indicación para reutilizarla",
         name: "requestText",
-        placeholder: "Describe el ajuste o resultado que preparará la tarea.",
+        placeholder: "Indica si debe conservarse tal cual o ajustarse para otra clase.",
         required: true,
         focusKey: "prepare-request",
       }),
@@ -2104,6 +2701,7 @@ function buildActivityActionForm(documentRef, workspace, activity, options) {
         label: "Objetivo",
         name: "objective",
         value: firstText(activity.objective),
+        required: true,
       }),
       makeFormField(documentRef, {
         label: "Duración (min)",
@@ -2206,8 +2804,12 @@ function buildActivities(documentRef, workspace, options) {
   if (toolbar) {
     content.append(toolbar);
   }
-  const selectedId = options.selectedActivityId || entityId(workspace.activities[0] ?? {}, 0);
-  const selected = findById(workspace.activities, selectedId) ?? workspace.activities[0] ?? null;
+  const selectedId = asText(options.selectedActivityId, 120);
+  const selected = selectedId ? findById(workspace.activities, selectedId) : null;
+  const generator = buildActivityGenerator(documentRef, workspace, options, selected);
+  if (generator) {
+    content.append(generator);
+  }
   const columns = makeElement(documentRef, "div", "content-columns");
   const listPane = makeElement(documentRef, "section", "panel-card list-pane");
   listPane.append(
@@ -2228,7 +2830,12 @@ function buildActivities(documentRef, workspace, options) {
         makeElement(documentRef, "span", "entity-title", entityTitle(activity)),
         makeElement(documentRef, "span", "entity-summary", activityPreviewText(activity)),
         makeMetaRow(documentRef, [
-          firstText(activity.componentType),
+          subjectFor(workspace, firstText(activity.subjectId))
+            ? entityTitle(subjectFor(workspace, firstText(activity.subjectId)))
+            : "",
+          activity.alignmentStatus === "unverified_requires_review"
+            ? "Alineación por revisar"
+            : "",
           `Revisión ${listText(activity.revisionIds).length ? "conectada" : "pendiente"}`,
         ]),
       );
@@ -2255,9 +2862,10 @@ function buildActivities(documentRef, workspace, options) {
       makeHeading(documentRef, 2, entityTitle(selected), "activity-detail-title"),
       makeElement(documentRef, "p", "detail-objective", activityPreviewText(selected)),
       makeMetaRow(documentRef, [
-        firstText(selected.componentType),
         subject ? entityTitle(subject) : "",
-        firstText(selected.referenceId),
+        selected.alignmentStatus === "unverified_requires_review"
+          ? "Alineación curricular por revisar"
+          : firstText(selected.referenceId),
       ]),
     );
     detail.append(detailHeader);
@@ -2417,6 +3025,507 @@ function buildMaterials(documentRef, workspace, options) {
   return content;
 }
 
+function buildSelectedEvidenceList(documentRef, options) {
+  const selections = Array.isArray(options.evidenceSelections)
+    ? options.evidenceSelections
+    : [];
+  if (selections.length === 0) {
+    return makeElement(
+      documentRef,
+      "p",
+      "empty-copy evidence-empty",
+      "Aún no has seleccionado fotografías para esta evaluación.",
+    );
+  }
+  const list = makeElement(documentRef, "ul", "evidence-selection-list");
+  for (const selection of selections) {
+    const item = makeElement(documentRef, "li", "evidence-selection");
+    const preview = makeElement(documentRef, "div", "evidence-preview");
+    if (selection.previewUrl) {
+      const image = makeElement(documentRef, "img");
+      image.src = selection.previewUrl;
+      image.alt = `Vista previa de ${selection.name}`;
+      preview.append(image);
+    } else {
+      preview.append(makeElement(documentRef, "span", "", "Sin vista previa"));
+    }
+    const copy = makeElement(documentRef, "div", "evidence-copy");
+    copy.append(
+      makeElement(documentRef, "strong", "", selection.name),
+      makeElement(
+        documentRef,
+        "span",
+        "evidence-meta",
+        [
+          formatFileSize(selection.size),
+          selection.type,
+          evidenceStateLabel(selection.state),
+        ].filter(Boolean).join(" · "),
+      ),
+    );
+    const remove = makeElement(documentRef, "button", "", "Retirar");
+    remove.type = "button";
+    remove.dataset.variant = "quiet";
+    remove.dataset.evidenceRemove = selection.localId;
+    remove.disabled = Boolean(options.pendingAction);
+    remove.addEventListener("click", () => {
+      void options.onRemoveEvidenceSelection(selection.localId);
+    });
+    item.append(preview, copy, remove);
+    list.append(item);
+  }
+  return list;
+}
+
+function buildEvaluationComposer(documentRef, workspace, options) {
+  const section = makeElement(documentRef, "section", "panel-card evaluation-composer");
+  section.dataset.r6Form = "evaluation";
+  section.append(
+    makeElement(documentRef, "p", "page-kicker", "Evidencias"),
+    makeHeading(documentRef, 2, "Nueva revisión de evidencias"),
+    makeElement(
+      documentRef,
+      "p",
+      "page-description",
+      "Carga una o varias fotografías sintéticas o materiales del grupo. La interpretación y las puntuaciones serán provisionales hasta que las revises.",
+    ),
+  );
+
+  const form = makeElement(documentRef, "form", "form-panel");
+  const grid = makeElement(documentRef, "div", "form-grid");
+  grid.append(
+    makeSelect(documentRef, {
+      label: "Finalidad",
+      name: "purpose",
+      required: true,
+      focusKey: "evaluation-purpose",
+      options: [
+        { value: "", label: "Selecciona qué harás con las evidencias" },
+        ...EVIDENCE_PURPOSES,
+      ],
+    }),
+    makeFormField(documentRef, {
+      label: "Nombre de la evaluación",
+      name: "title",
+      required: true,
+      placeholder: "Ej. Revisión de procedimientos, grupo 2A",
+      focusKey: "evaluation-title",
+    }),
+    makeSelect(documentRef, {
+      label: "Clase relacionada (opcional)",
+      name: "classId",
+      value: "",
+      options: [
+        { value: "", label: "Sin clase vinculada" },
+        ...workspace.classes.map((item, index) => ({
+          value: entityId(item, index),
+          label: entityTitle(item, "Clase"),
+        })),
+      ],
+    }),
+    makeSelect(documentRef, {
+      label: "Materia o campo (opcional)",
+      name: "subjectId",
+      value: "",
+      options: [
+        { value: "", label: "Sin materia vinculada" },
+        ...workspace.subjects.map((subject) => ({
+          value: firstText(subject.id, subject.name),
+          label: entityTitle(subject, "Materia"),
+        })),
+      ],
+    }),
+    makeSelect(documentRef, {
+      label: "Grupo (opcional)",
+      name: "groupId",
+      value: "",
+      options: [
+        { value: "", label: "Sin grupo vinculado" },
+        ...workspace.groups.map((group) => ({
+          value: firstText(group.id, group.name),
+          label: entityTitle(group, "Grupo"),
+        })),
+      ],
+    }),
+    makeSelect(documentRef, {
+      label: "Nivel educativo",
+      name: "level",
+      value: getPrimaryLevel(workspace.profile),
+      required: true,
+      options: [
+        { value: "", label: "Selecciona el nivel" },
+        ...LEVELS.map((level) => ({ value: level.value, label: level.label })),
+      ],
+    }),
+    makeTextareaField(documentRef, {
+      label: "Criterios observables",
+      name: "criteria",
+      placeholder: "Describe qué debe cumplir una respuesta o procedimiento.",
+      help: "Se usarán para la revisión provisional; no representan una nota oficial.",
+    }),
+    makeTextareaField(documentRef, {
+      label: "Clave, rúbrica o lista de cotejo",
+      name: "answerKey",
+      placeholder: "Incluye respuestas correctas, niveles esperados o elementos a comprobar.",
+    }),
+  );
+
+  const upload = makeElement(documentRef, "div", "upload-field form-field--wide");
+  upload.append(
+    makeElement(documentRef, "h3", "", "Fotografías o digitalizaciones"),
+    makeElement(
+      documentRef,
+      "p",
+      "field-help",
+      "PNG, JPEG o WebP; hasta 10 MB por archivo y 12 archivos por revisión.",
+    ),
+  );
+  const fileLabel = makeElement(documentRef, "label", "upload-button");
+  const fileInput = makeElement(documentRef, "input");
+  fileInput.type = "file";
+  fileInput.name = "evidenceFiles";
+  fileInput.accept = "image/png,image/jpeg,image/webp";
+  fileInput.multiple = true;
+  fileInput.required = true;
+  fileInput.disabled = !(
+    typeof options.ports.onSelectEvidence === "function"
+    || typeof options.ports.onSubmitEvaluation === "function"
+  );
+  fileInput.addEventListener("change", () => {
+    void options.onEvidenceFiles(fileInput.files);
+  });
+  fileLabel.append(
+    fileInput,
+    makeElement(
+      documentRef,
+      "span",
+      "",
+      fileInput.disabled ? "Recepción de archivos no conectada" : "Seleccionar evidencias",
+    ),
+  );
+  upload.append(fileLabel, buildSelectedEvidenceList(documentRef, options));
+  grid.append(upload);
+
+  const consentLabel = makeElement(documentRef, "label", "consent-control form-field--wide");
+  const consent = makeElement(documentRef, "input");
+  consent.type = "checkbox";
+  consent.name = "consent";
+  consent.dataset.focusKey = "evaluation-consent";
+  consent.checked = options.evidenceConsent === true;
+  consent.disabled = !(
+    typeof options.ports.onSubmitEvaluation === "function"
+    && Array.isArray(options.evidenceSelections)
+    && options.evidenceSelections.length > 0
+  );
+  consent.addEventListener("change", () => {
+    options.onEvidenceConsent(consent.checked);
+  });
+  consentLabel.append(
+    consent,
+    makeElement(
+      documentRef,
+      "span",
+      "",
+      "Confirmo que tengo autorización para usar estas evidencias en Aulion. No subiré datos identificables de estudiantes.",
+    ),
+  );
+  grid.append(consentLabel);
+
+  const capability = makeElement(
+    documentRef,
+    "p",
+    "notice form-field--wide",
+    typeof options.ports.onSubmitEvaluation === "function"
+      ? "El archivo se envía sólo después del consentimiento. La devolución estructurada aparecerá en esta misma evaluación."
+      : "La recepción independiente de evidencias todavía no está conectada. El espacio está visible, pero no simula cargas ni resultados.",
+  );
+  capability.dataset.tone = typeof options.ports.onSubmitEvaluation === "function"
+    ? "info"
+    : "warning";
+  grid.append(capability);
+
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const submit = makeElement(documentRef, "button", "", "Enviar evidencias para revisión");
+  submit.type = "submit";
+  submit.dataset.variant = "primary";
+  submit.dataset.focusKey = "evaluation-submit";
+  submit.disabled = !(
+    typeof options.ports.onSubmitEvaluation === "function"
+    && options.evidenceConsent === true
+    && Array.isArray(options.evidenceSelections)
+    && options.evidenceSelections.length > 0
+    && !options.pendingAction
+  );
+  actions.append(submit);
+  form.append(grid, actions);
+  if (options.evidenceError) {
+    form.prepend(makeElement(documentRef, "p", "form-error", options.evidenceError));
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void options.onSubmitEvaluationForm(form);
+  });
+  section.append(form);
+  return section;
+}
+
+function buildEvaluationListItem(documentRef, evaluation, options, selected) {
+  const id = firstText(evaluation.id, evaluation.evaluationId);
+  const button = makeElement(documentRef, "button", "evaluation-list-item");
+  button.type = "button";
+  button.dataset.focusKey = `evaluation-${id}`;
+  button.setAttribute("aria-pressed", selected ? "true" : "false");
+  button.disabled = typeof options.onSelectEvaluation !== "function";
+  button.append(
+    makeElement(documentRef, "strong", "", entityTitle(evaluation, "Evaluación")),
+    makeElement(
+      documentRef,
+      "span",
+      "evidence-meta",
+      [
+        FIRST_PURPOSE_LABEL(evaluation.purpose),
+        evidenceStateLabel(evaluation.state ?? evaluation.reviewState),
+      ].filter(Boolean).join(" · "),
+    ),
+  );
+  if (!button.disabled) {
+    button.addEventListener("click", () => {
+      void options.onSelectEvaluation(id);
+    });
+  }
+  return button;
+}
+
+function FIRST_PURPOSE_LABEL(value) {
+  const purpose = EVIDENCE_PURPOSES.find((item) => item.value === firstText(value));
+  return purpose?.label ?? firstText(value);
+}
+
+function buildStoredEvidenceCard(documentRef, workspace, evidence, options) {
+  const id = firstText(evidence.id, evidence.evidenceId, evidence.fileId);
+  const evaluationId = firstText(evidence.evaluationId, evidence.assessmentId);
+  const evaluation = findById(workspace.evaluations, evaluationId)
+    ?? workspace.evaluations.find((item) => firstText(item.id, item.evaluationId) === evaluationId);
+  const card = makeElement(documentRef, "article", "evidence-card");
+  const copy = makeElement(documentRef, "div", "evidence-copy");
+  copy.append(
+    makeElement(documentRef, "strong", "", firstText(evidence.name, evidence.fileName, "Evidencia")),
+    makeElement(
+      documentRef,
+      "span",
+      "evidence-meta",
+      [
+        evaluation ? entityTitle(evaluation) : "Sin evaluación vinculada",
+        evidenceStateLabel(evidence.state),
+        firstText(evidence.fileId),
+      ].filter(Boolean).join(" · "),
+    ),
+    makeElement(
+      documentRef,
+      "span",
+      "field-help",
+      evidence.previewStored === true
+        ? "La referencia está registrada. La vista previa depende del host."
+        : "Vista previa no persistida; no se guardan blobs en el snapshot.",
+    ),
+  );
+  card.append(copy);
+  if (typeof options.onRemoveStoredEvidence === "function") {
+    const remove = makeElement(documentRef, "button", "", "Retirar evidencia");
+    remove.type = "button";
+    remove.dataset.variant = "quiet";
+    remove.dataset.focusKey = `remove-evidence-${id}`;
+    remove.addEventListener("click", () => {
+      void options.onRemoveStoredEvidence(evidence);
+    });
+    card.append(remove);
+  }
+  return card;
+}
+
+function buildStructuredResultCard(documentRef, result) {
+  const card = makeElement(documentRef, "article", "result-card");
+  const header = makeElement(documentRef, "div", "section-header");
+  header.append(
+    makeHeading(documentRef, 3, entityTitle(result, "Resultado provisional")),
+    makeBadge(
+      documentRef,
+      evidenceStateLabel(result.reviewState ?? result.state ?? "offered"),
+      result.teacherApproved === true ? "success" : "warning",
+    ),
+  );
+  card.append(header);
+  card.append(makeElement(
+    documentRef,
+    "p",
+    "result-disclaimer",
+    "Resultado provisional sujeto a revisión docente. No es una calificación escolar oficial.",
+  ));
+  const score = firstText(
+    result.provisionalScore,
+    result.totalScore,
+    result.score,
+  );
+  const total = firstText(result.maxScore, result.totalPossible, result.pointsPossible);
+  const transcript = firstText(result.transcript, result.transcription);
+  if (transcript) {
+    appendListBlock(documentRef, card, "Transcripción", [transcript]);
+  }
+  if (score || total) {
+    const scoreLine = makeElement(documentRef, "p", "result-score");
+    scoreLine.append(
+      makeElement(documentRef, "span", "", "Puntuación provisional"),
+      makeElement(documentRef, "strong", "", total ? `${score || "—"} / ${total}` : score),
+    );
+    card.append(scoreLine);
+  }
+
+  const ambiguous = listText(
+    result.ambiguousFragments
+    ?? result.illegibleFragments
+    ?? result.ambiguities,
+    12,
+  );
+  if (ambiguous.length > 0) {
+    appendListBlock(documentRef, card, "Fragmentos ilegibles o ambiguos", ambiguous);
+  }
+  const errors = listText(result.errors, 12);
+  if (errors.length > 0) {
+    appendListBlock(documentRef, card, "Errores detectados", errors);
+  }
+  const feedback = listText(result.feedback, 12);
+  if (feedback.length > 0) {
+    appendListBlock(documentRef, card, "Retroalimentación", feedback);
+  }
+  const items = listRecords(result.items ?? result.responses, 20);
+  if (items.length > 0) {
+    const list = makeElement(documentRef, "ol", "result-item-list");
+    for (const item of items) {
+      list.append(makeElement(
+        documentRef,
+        "li",
+        "",
+        [
+          firstText(item.label, item.prompt, item.id),
+          firstText(item.answer, item.response, item.value),
+          firstText(item.feedback),
+        ].filter(Boolean).join(" · "),
+      ));
+    }
+    card.append(makeHeading(documentRef, 4, "Elementos interpretados"), list);
+  }
+  return card;
+}
+
+function buildEvaluations(documentRef, workspace, options) {
+  const content = makeElement(documentRef, "div", "workspace-content evaluations-view");
+  content.append(buildPageHeader(
+    documentRef,
+    "Evaluaciones",
+    "Evaluaciones y evidencias",
+    "Revisa fotografías, trabajos y materiales sin depender de una propuesta previa. Los resultados permanecen provisionales hasta tu revisión.",
+  ));
+  content.append(makeElement(
+    documentRef,
+    "div",
+    "privacy-strip",
+    "Privacidad: usa evidencia sintética o autorizada. No cargues nombres, expedientes, diagnósticos ni calificaciones oficiales.",
+  ));
+  content.append(buildEvaluationComposer(documentRef, workspace, options));
+
+  const layout = makeElement(documentRef, "div", "evaluation-layout");
+  const listPanel = makeElement(documentRef, "section", "panel-card");
+  const listHeader = makeElement(documentRef, "div", "section-header");
+  listHeader.append(
+    makeHeading(documentRef, 2, "Evaluaciones guardadas"),
+    makeElement(documentRef, "span", "section-count", String(workspace.evaluations.length)),
+  );
+  listPanel.append(listHeader);
+  if (workspace.evaluations.length === 0) {
+    appendEmpty(
+      documentRef,
+      listPanel,
+      "Las evaluaciones aparecerán aquí cuando el host persista la primera revisión.",
+      "Sin evaluaciones",
+    );
+  } else {
+    const list = makeElement(documentRef, "div", "evaluation-list");
+    for (const evaluation of workspace.evaluations) {
+      const id = firstText(evaluation.id, evaluation.evaluationId);
+      list.append(buildEvaluationListItem(
+        documentRef,
+        evaluation,
+        options,
+        id === options.selectedEvaluationId,
+      ));
+    }
+    listPanel.append(list);
+  }
+
+  const evidencePanel = makeElement(documentRef, "section", "panel-card");
+  evidencePanel.append(makeHeading(documentRef, 2, "Evidencias registradas"));
+  if (workspace.evidence.length === 0) {
+    appendEmpty(
+      documentRef,
+      evidencePanel,
+      "No hay referencias de archivos en el snapshot local.",
+      "Sin evidencias",
+    );
+  } else {
+    const evidenceList = makeElement(documentRef, "div", "evidence-list");
+    const selectedEvaluation = options.selectedEvaluationId
+      ? workspace.evaluations.find(
+          (item) => firstText(item.id, item.evaluationId) === options.selectedEvaluationId,
+        )
+      : null;
+    for (const evidence of workspace.evidence) {
+      if (
+        selectedEvaluation
+        && firstText(evidence.evaluationId, evidence.assessmentId)
+          !== firstText(selectedEvaluation.id, selectedEvaluation.evaluationId)
+      ) {
+        continue;
+      }
+      evidenceList.append(buildStoredEvidenceCard(documentRef, workspace, evidence, options));
+    }
+    evidencePanel.append(evidenceList);
+  }
+  layout.append(listPanel, evidencePanel);
+  content.append(layout);
+
+  const resultsPanel = makeElement(documentRef, "section", "panel-card");
+  resultsPanel.append(
+    makeHeading(documentRef, 2, "Resultados estructurados"),
+    makeElement(
+      documentRef,
+      "p",
+      "helper-copy",
+      "La devolución del agente se asocia a la evaluación y a sus archivos. Una respuesta ilegible nunca se penaliza automáticamente.",
+    ),
+  );
+  const results = options.selectedEvaluationId
+    ? workspace.evaluationResults.filter((result) => (
+        firstText(result.evaluationId, result.assessmentId) === options.selectedEvaluationId
+      ))
+    : workspace.evaluationResults;
+  if (results.length === 0) {
+    appendEmpty(
+      documentRef,
+      resultsPanel,
+      "Aún no hay una devolución estructurada del agente para mostrar.",
+      "Sin resultados",
+    );
+  } else {
+    const grid = makeElement(documentRef, "div", "result-grid");
+    for (const result of results) {
+      grid.append(buildStructuredResultCard(documentRef, result));
+    }
+    resultsPanel.append(grid);
+  }
+  content.append(resultsPanel);
+  return content;
+}
+
 function buildSubjectForm(documentRef, options) {
   const details = makeElement(documentRef, "details", "panel-card technical-details");
   details.append(makeElement(documentRef, "summary", "", "Crear materia"));
@@ -2433,6 +3542,16 @@ function buildSubjectForm(documentRef, options) {
       label: "Campo formativo SEP",
       name: "field",
       help: "La materia organiza tu trabajo; no reemplaza el campo oficial.",
+    }),
+    makeSelect(documentRef, {
+      label: "Nivel educativo",
+      name: "level",
+      value: getPrimaryLevel(options.profile),
+      required: true,
+      options: [
+        { value: "", label: "Selecciona el nivel" },
+        ...LEVELS.map((level) => ({ value: level.value, label: level.label })),
+      ],
     }),
   );
   const actions = makeElement(documentRef, "div", "form-actions");
@@ -2471,10 +3590,14 @@ function buildUnitForm(documentRef, workspace, options) {
     grid.append(makeSelect(documentRef, {
       label: "Materia",
       name: "subjectId",
-      options: workspace.subjects.map((subject) => ({
-        value: firstText(subject.id, subject.name),
-        label: entityTitle(subject),
-      })),
+      required: true,
+      options: [
+        { value: "", label: "Selecciona una materia" },
+        ...workspace.subjects.map((subject) => ({
+          value: firstText(subject.id, subject.name),
+          label: entityTitle(subject),
+        })),
+      ],
       focusKey: "unit-subject",
     }));
   }
@@ -2514,6 +3637,7 @@ function buildSubjects(documentRef, workspace, options) {
       const id = firstText(subject.id, subject.name);
       const classes = workspace.classes.filter((item) => firstText(item.subjectId) === id);
       const units = workspace.units.filter((item) => firstText(item.subjectId) === id);
+      const relatedGroups = new Set(classes.flatMap((item) => listText(item.groupIds)));
       const card = makeElement(documentRef, "article", "entity-card");
       card.append(
         makeElement(documentRef, "p", "eyebrow", "Materia"),
@@ -2526,6 +3650,7 @@ function buildSubjects(documentRef, workspace, options) {
         ),
         makeMetaRow(documentRef, [
           `${classes.length} ${classes.length === 1 ? "clase" : "clases"}`,
+          `${relatedGroups.size} ${relatedGroups.size === 1 ? "grupo" : "grupos"}`,
           `${units.length} ${units.length === 1 ? "unidad" : "unidades"}`,
         ]),
         buildTechnicalDetails(documentRef, subject),
@@ -2535,8 +3660,18 @@ function buildSubjects(documentRef, workspace, options) {
     panel.append(grid);
   }
   content.append(panel);
+  const configuredSubjects = listText(workspace.profile.subjectNames);
+  const subjectNamesNotice = buildProfileNamesNotice(
+    documentRef,
+    "Materias configuradas en tu perfil",
+    configuredSubjects,
+    "Estos nombres orientan la organización. Crea la materia cuando necesites vincular unidades, clases y actividades.",
+  );
+  if (subjectNamesNotice) {
+    content.append(subjectNamesNotice);
+  }
   if (typeof options.ports.onCreateSubject === "function") {
-    content.append(buildSubjectForm(documentRef, options));
+    content.append(buildSubjectForm(documentRef, { ...options, profile: workspace.profile }));
   }
   if (typeof options.ports.onCreateUnit === "function") {
     content.append(buildUnitForm(documentRef, workspace, options));
@@ -2560,6 +3695,16 @@ function buildGroupForm(documentRef, options) {
       label: "Grado",
       name: "grade",
       value: firstText(options.profile.grade),
+    }),
+    makeSelect(documentRef, {
+      label: "Nivel educativo",
+      name: "level",
+      value: getPrimaryLevel(options.profile),
+      required: true,
+      options: [
+        { value: "", label: "Selecciona el nivel" },
+        ...LEVELS.map((level) => ({ value: level.value, label: level.label })),
+      ],
     }),
   );
   const actions = makeElement(documentRef, "div", "form-actions");
@@ -2595,12 +3740,16 @@ function buildGroups(documentRef, workspace, options) {
       const classes = workspace.classes.filter(
         (item) => listText(item.groupIds).includes(id),
       );
+      const relatedSubjects = new Set(
+        classes.map((item) => firstText(item.subjectId)).filter(Boolean),
+      );
       const card = makeElement(documentRef, "article", "entity-card");
       card.append(
         makeElement(documentRef, "p", "eyebrow", "Grupo"),
         makeHeading(documentRef, 3, entityTitle(group)),
         makeMetaRow(documentRef, [
           group.grade ? `${asText(group.grade, 8)}.º grado` : "",
+          `${relatedSubjects.size} ${relatedSubjects.size === 1 ? "materia" : "materias"}`,
           `${classes.length} ${classes.length === 1 ? "clase" : "clases"}`,
         ]),
         buildTechnicalDetails(documentRef, group),
@@ -2610,6 +3759,16 @@ function buildGroups(documentRef, workspace, options) {
     panel.append(grid);
   }
   content.append(panel);
+  const configuredGroups = listText(workspace.profile.groupNames);
+  const groupNamesNotice = buildProfileNamesNotice(
+    documentRef,
+    "Grupos configurados en tu perfil",
+    configuredGroups,
+    "Los nombres de grupo permanecen en el perfil hasta que crees la entidad local con su nivel y grado correspondientes.",
+  );
+  if (groupNamesNotice) {
+    content.append(groupNamesNotice);
+  }
   if (typeof options.ports.onCreateGroup === "function") {
     content.append(buildGroupForm(documentRef, { ...options, profile: workspace.profile }));
   }
@@ -2640,10 +3799,14 @@ function buildClassForm(documentRef, workspace, options) {
     grid.append(makeSelect(documentRef, {
       label: "Materia",
       name: "subjectId",
-      options: workspace.subjects.map((subject) => ({
-        value: firstText(subject.id, subject.name),
-        label: entityTitle(subject),
-      })),
+      required: true,
+      options: [
+        { value: "", label: "Selecciona una materia" },
+        ...workspace.subjects.map((subject) => ({
+          value: firstText(subject.id, subject.name),
+          label: entityTitle(subject),
+        })),
+      ],
       focusKey: "class-subject",
     }));
   }
@@ -2652,7 +3815,7 @@ function buildClassForm(documentRef, workspace, options) {
       label: "Grupo",
       name: "groupIds",
       options: [
-        { value: "", label: "Sin grupo" },
+        { value: "", label: "Selecciona un grupo o deja la clase sin grupo" },
         ...workspace.groups.map((group) => ({
           value: firstText(group.id, group.name),
           label: entityTitle(group),
@@ -2689,6 +3852,249 @@ function buildClassForm(documentRef, workspace, options) {
   return details;
 }
 
+function buildClassPlanningPanel(documentRef, workspace, options, classItem) {
+  const panel = makeElement(documentRef, "section", "planning-panel");
+  panel.dataset.r6Form = "class-planning";
+  const subject = subjectFor(workspace, firstText(classItem.subjectId));
+  const groups = groupNames(workspace, classItem.groupIds);
+  panel.append(
+    makeHeading(documentRef, 3, "Preparar esta clase"),
+    makeElement(
+      documentRef,
+      "p",
+      "context-preview",
+      [
+        `Clase: ${entityTitle(classItem)}`,
+        subject ? `Materia: ${entityTitle(subject)}` : "Sin materia",
+        groups.length ? `Grupos: ${groups.join(", ")}` : "Sin grupo",
+      ].join(" · "),
+    ),
+  );
+
+  const form = makeElement(documentRef, "form", "form-panel");
+  const grid = makeElement(documentRef, "div", "form-grid");
+  const choice = makeRadioGroup(documentRef, {
+    legend: "¿Esta clase incluye una actividad?",
+    name: "includeActivity",
+    options: [
+      { value: "false", label: "No incluye actividad" },
+      { value: "true", label: "Sí incluye actividad" },
+    ],
+    help: "La decisión se guarda en la solicitud. No se infiere por el tema ni por la clase seleccionada.",
+  });
+  choice.classList.add("form-field--wide");
+
+  const activityDetails = makeElement(documentRef, "div", "activity-details form-field--wide");
+  activityDetails.hidden = true;
+  activityDetails.dataset.activityDetails = "true";
+  activityDetails.append(
+    makeElement(documentRef, "h4", "", "Actividad solicitada"),
+    makeTextareaField(documentRef, {
+      label: "Describe la actividad con tus palabras",
+      name: "activityBrief",
+      placeholder: "Ej. Una situación breve para resolver en parejas y comentar el procedimiento.",
+      help: "No necesitas elegir una familia o un componente técnico.",
+      focusKey: "class-activity-brief",
+    }),
+  );
+
+  grid.append(
+    choice,
+    makeFormField(documentRef, {
+      label: "Tema de la clase",
+      name: "topic",
+      value: entityTitle(classItem),
+      required: true,
+    }),
+    makeFormField(documentRef, {
+      label: "Objetivo pedagógico",
+      name: "objective",
+      value: firstText(classItem.objective),
+      required: true,
+      focusKey: "class-plan-objective",
+    }),
+    makeTextareaField(documentRef, {
+      label: "Enfoque de la clase",
+      name: "requestText",
+      placeholder: "Describe qué debe aprender el grupo y cómo se organizará la clase.",
+      required: true,
+      focusKey: "class-plan-request",
+    }),
+    activityDetails,
+    makeFormField(documentRef, {
+      label: "Duración (min)",
+      name: "durationMinutes",
+      type: "number",
+      value: firstText(classItem.durationMinutes, workspace.profile.defaultMinutes, "30"),
+      required: true,
+    }),
+  );
+
+  const updateActivityFields = () => {
+    const selected = form.querySelector('input[name="includeActivity"]:checked')?.value;
+    const hasActivity = selected === "true";
+    activityDetails.hidden = !hasActivity;
+    for (const control of activityDetails.querySelectorAll("textarea, input, select")) {
+      control.disabled = !hasActivity;
+      control.required = hasActivity && control.name === "activityBrief";
+    }
+  };
+  for (const radio of choice.querySelectorAll('input[name="includeActivity"]')) {
+    radio.addEventListener("change", updateActivityFields);
+  }
+  updateActivityFields();
+
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const submit = makeElement(documentRef, "button", "", "Preparar planeación");
+  submit.type = "submit";
+  submit.dataset.variant = "primary";
+  submit.dataset.focusKey = "class-plan-submit";
+  actions.append(submit);
+  form.append(grid, actions);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void options.onPlanClass(form, classItem);
+  });
+  panel.append(form);
+  return panel;
+}
+
+function buildProfileForm(documentRef, workspace, options, { onboarding = false } = {}) {
+  const profile = workspace.profile;
+  const explicitProfile = profile.confirmed === true || profile.origin !== "default";
+  const grades = Array.isArray(profile.grades)
+    ? profile.grades
+    : explicitProfile && profile.grade
+      ? [profile.grade]
+      : [];
+  const semesters = Array.isArray(profile.semesters) ? profile.semesters : [];
+  const subjectNames = listText(profile.subjectNames).length
+    ? listText(profile.subjectNames)
+    : workspace.subjects.map((subject) => entityTitle(subject));
+  const groupNames = listText(profile.groupNames).length
+    ? listText(profile.groupNames)
+    : workspace.groups.map((group) => entityTitle(group));
+  const fields = listText(profile.fields).length
+    ? listText(profile.fields)
+    : explicitProfile && profile.field
+      ? [profile.field]
+      : [];
+
+  const form = makeElement(documentRef, "form", "form-panel profile-form");
+  form.dataset.profileMode = onboarding ? "onboarding" : "edit";
+  const grid = makeElement(documentRef, "div", "form-grid");
+  const levelGroup = makeCheckboxGroup(documentRef, {
+    legend: "Niveles educativos en los que trabajas",
+    name: "levels",
+    options: LEVELS,
+    values: getProfileLevels(profile),
+    help: "Puedes seleccionar varios. Educación superior, universidad y posgrado no forman parte de Aulion.",
+  });
+  levelGroup.classList.add("form-field--wide");
+  grid.append(
+    levelGroup,
+    makeSelect(documentRef, {
+      label: "Forma habitual de organizar tu trabajo",
+      name: "organization",
+      value: resolvePreferredOrganization(profile),
+      required: true,
+      focusKey: "profile-organization",
+      options: [
+        { value: "", label: "Selecciona una organización" },
+        ...ORGANIZATIONS.map((organization) => ({
+          value: organization.value,
+          label: organization.label,
+        })),
+      ],
+    }),
+    makeFormField(documentRef, {
+      label: "Grados",
+      name: "grades",
+      value: grades.join(", "),
+      placeholder: "Ej. 1, 2, 3",
+      help: "Separados por comas. Usa este campo para preescolar, primaria y secundaria.",
+    }),
+    makeFormField(documentRef, {
+      label: "Semestres",
+      name: "semesters",
+      value: semesters.join(", "),
+      placeholder: "Ej. 1, 3, 5",
+      help: "Aplica cuando la organización académica use semestres.",
+    }),
+    makeFormField(documentRef, {
+      label: "Materias o asignaturas",
+      name: "subjects",
+      value: subjectNames.join(", "),
+      placeholder: "Ej. Matemáticas, Ciencias",
+      help: "Son nombres organizativos para el perfil.",
+    }),
+    makeFormField(documentRef, {
+      label: "Campos formativos",
+      name: "fields",
+      value: fields.join(", "),
+      placeholder: "Ej. Saberes y Pensamiento Científico",
+      help: "Se conservan separados de la materia organizativa.",
+    }),
+    makeFormField(documentRef, {
+      label: "Grupos habituales",
+      name: "groups",
+      value: groupNames.join(", "),
+      placeholder: "Ej. 1A, 2B",
+      help: "Solo nombres de grupo; no se solicitan datos de estudiantes.",
+    }),
+    makeFormField(documentRef, {
+      label: "Duración habitual (min)",
+      name: "defaultMinutes",
+      type: "number",
+      value: firstText(profile.defaultMinutes, "30"),
+      required: true,
+    }),
+    makeFormField(documentRef, {
+      label: "Recursos disponibles",
+      name: "resources",
+      value: listText(profile.resources).join(", "),
+      placeholder: "Ej. papel, proyector, material concreto",
+      help: "Separa los recursos con comas.",
+    }),
+    makeTextareaField(documentRef, {
+      label: "Preferencias pedagógicas y de salida",
+      name: "preferences",
+      value: listText(profile.preferences).join(", "),
+      placeholder: "Ej. trabajo en parejas, ficha imprimible, ejemplos visuales",
+      help: "Estas preferencias orientan la generación; puedes cambiarlas después.",
+    }),
+  );
+
+  const organizationHelp = makeElement(
+    documentRef,
+    "p",
+    "field-help form-field--wide",
+    "Grupos primero suele servir a preescolar y primaria; materias primero, a media superior. Secundaria puede combinar ambas.",
+  );
+  grid.append(organizationHelp);
+
+  const actions = makeElement(documentRef, "div", "form-actions");
+  const submit = makeElement(
+    documentRef,
+    "button",
+    "",
+    onboarding ? "Guardar perfil y entrar" : "Guardar perfil",
+  );
+  submit.type = "submit";
+  submit.dataset.variant = "primary";
+  submit.dataset.focusKey = onboarding ? "onboarding-submit" : "profile-submit";
+  actions.append(submit);
+  form.append(grid, actions);
+  if (options.formError) {
+    form.prepend(makeElement(documentRef, "p", "form-error", options.formError));
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void options.onSaveProfile(form, { onboarding });
+  });
+  return form;
+}
+
 function buildPreferences(documentRef, workspace, options) {
   const content = makeElement(documentRef, "div", "workspace-content");
   content.append(buildPageHeader(
@@ -2713,9 +4119,12 @@ function buildPreferences(documentRef, workspace, options) {
 
   if (typeof options.ports.onSaveProfile !== "function") {
     const list = makeElement(documentRef, "dl", "technical-grid");
-    appendDefinition(documentRef, list, "Grado", profile.grade ? `${asText(profile.grade, 8)}.º` : "");
-    appendDefinition(documentRef, list, "Fase", profile.phase);
-    appendDefinition(documentRef, list, "Campo", profile.field);
+    appendDefinition(documentRef, list, "Niveles", getProfileLevels(profile).map(getLevelLabel).join(", "));
+    appendDefinition(documentRef, list, "Organización", ORGANIZATION_LABELS[resolvePreferredOrganization(profile)]);
+    appendDefinition(documentRef, list, "Grados", listText(profile.grades).join(", ") || firstText(profile.grade));
+    appendDefinition(documentRef, list, "Semestres", listText(profile.semesters).join(", "));
+    appendDefinition(documentRef, list, "Materias", listText(profile.subjectNames).join(", "));
+    appendDefinition(documentRef, list, "Campos formativos", listText(profile.fields).join(", ") || firstText(profile.field));
     appendDefinition(documentRef, list, "Duración habitual", profile.defaultMinutes ? `${asText(profile.defaultMinutes, 6)} min` : "");
     appendDefinition(documentRef, list, "Recursos", listText(profile.resources).join(", "));
     appendDefinition(documentRef, list, "Preferencias", listText(profile.preferences).join(", "));
@@ -2723,61 +4132,7 @@ function buildPreferences(documentRef, workspace, options) {
       ? list
       : makeElement(documentRef, "p", "helper-copy", "Sin perfil local. La edición no está conectada."));
   } else {
-    const form = makeElement(documentRef, "form", "form-panel");
-    const grid = makeElement(documentRef, "div", "form-grid");
-    grid.append(
-      makeFormField(documentRef, {
-        label: "Grado",
-        name: "grade",
-        type: "number",
-        value: firstText(profile.grade),
-        focusKey: "profile-grade",
-      }),
-      makeFormField(documentRef, {
-        label: "Fase",
-        name: "phase",
-        type: "number",
-        value: firstText(profile.phase),
-      }),
-      makeFormField(documentRef, {
-        label: "Campo formativo",
-        name: "field",
-        value: firstText(profile.field),
-      }),
-      makeFormField(documentRef, {
-        label: "Duración habitual (min)",
-        name: "defaultMinutes",
-        type: "number",
-        value: firstText(profile.defaultMinutes, "30"),
-      }),
-      makeFormField(documentRef, {
-        label: "Recursos frecuentes",
-        name: "resources",
-        value: listText(profile.resources).join(", "),
-        help: "Separa los recursos con comas.",
-      }),
-      makeFormField(documentRef, {
-        label: "Preferencias de trabajo",
-        name: "preferences",
-        value: listText(profile.preferences).join(", "),
-        help: "Formatos, prácticas o representaciones que sueles elegir.",
-      }),
-    );
-    const actions = makeElement(documentRef, "div", "form-actions");
-    const submit = makeElement(documentRef, "button", "", "Guardar preferencias");
-    submit.type = "submit";
-    submit.dataset.variant = "primary";
-    submit.dataset.focusKey = "profile-submit";
-    actions.append(submit);
-    form.append(grid, actions);
-    if (options.formError) {
-      form.prepend(makeElement(documentRef, "p", "form-error", options.formError));
-    }
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      void options.onSaveProfile(form);
-    });
-    panel.append(form);
+    panel.append(buildProfileForm(documentRef, workspace, options));
   }
   content.append(panel);
 
@@ -2801,6 +4156,8 @@ function buildWorkspaceContent(documentRef, workspace, options) {
       return buildClasses(documentRef, workspace, options);
     case "activities":
       return buildActivities(documentRef, workspace, options);
+    case "evaluations":
+      return buildEvaluations(documentRef, workspace, options);
     case "materials":
       return buildMaterials(documentRef, workspace, options);
     case "subjects":
@@ -2827,7 +4184,7 @@ function buildR5Footer(documentRef, workspace, options) {
       "action-help",
       workspace.busy || options.pendingAction
         ? "Actualizando el estado real del workspace."
-        : "Preparar, Adaptar, Reforzar y Evaluar aparecen en Actividades solo cuando su callback está conectado.",
+        : "Las acciones aparecen únicamente cuando su callback real está conectado. La aprobación humana sigue siendo obligatoria.",
     ),
   );
   section.append(intro);
@@ -2840,6 +4197,11 @@ function buildR5Footer(documentRef, workspace, options) {
   summary.append(makeBadge(
     documentRef,
     `${workspace.materials.length} materiales`,
+    "neutral",
+  ));
+  summary.append(makeBadge(
+    documentRef,
+    `${workspace.evaluations.length} evaluaciones`,
     "neutral",
   ));
   section.append(summary);
@@ -2944,7 +4306,14 @@ function readForm(form) {
   const data = new FormData(form);
   for (const [key, value] of data.entries()) {
     if (typeof value === "string") {
-      values[key] = value.trim();
+      const normalized = value.trim();
+      if (values[key] === undefined) {
+        values[key] = normalized;
+      } else if (Array.isArray(values[key])) {
+        values[key].push(normalized);
+      } else {
+        values[key] = [values[key], normalized];
+      }
     }
   }
   return values;
@@ -2990,10 +4359,14 @@ export function mount(root, ports = {}) {
   let localFilters = {};
   let selectedActivityId = "";
   let selectedClassId = "";
+  let selectedEvaluationId = "";
   let activeActionPanel = "";
   let imageSelection = null;
   let imageConsent = false;
   let imageError = "";
+  let evidenceSelections = [];
+  let evidenceConsent = false;
+  let evidenceError = "";
   const urlApi = documentRef.defaultView?.URL ?? globalThis.URL;
 
   const getWorkspace = () => normalizeWorkspace(current);
@@ -3004,6 +4377,16 @@ export function mount(root, ports = {}) {
     }
     imageSelection = null;
     imageConsent = false;
+  };
+
+  const releaseEvidenceSelections = () => {
+    for (const selection of evidenceSelections) {
+      if (selection.previewUrl && typeof urlApi?.revokeObjectURL === "function") {
+        urlApi.revokeObjectURL(selection.previewUrl);
+      }
+    }
+    evidenceSelections = [];
+    evidenceConsent = false;
   };
 
   const render = () => {
@@ -3028,6 +4411,10 @@ export function mount(root, ports = {}) {
     const classSelection = selectedClassId || firstText(
       workspace.selection.classId,
     );
+    const evaluationSelection = selectedEvaluationId || firstText(
+      workspace.selection.evaluationId,
+      workspace.selection.assessmentId,
+    );
     const sourceAvailable = typeof ports.getState === "function";
     const messageOverride = actionError || stateReadError || actionNotice?.message || "";
     const options = {
@@ -3044,6 +4431,7 @@ export function mount(root, ports = {}) {
       search,
       selectedActivityId: activitySelection,
       selectedClassId: classSelection,
+      selectedEvaluationId: evaluationSelection,
       activeActionPanel,
       onAction: runLegacyAction,
       imageSelection,
@@ -3072,6 +4460,7 @@ export function mount(root, ports = {}) {
         render();
       },
       onPrepareForm: prepareRequest,
+      onPlanClass: planClass,
       onAdaptForm: adaptActivity,
       onReinforceForm: reinforceActivity,
       onEvaluateForm: evaluateActivity,
@@ -3080,6 +4469,15 @@ export function mount(root, ports = {}) {
       onCreateUnit: createUnit,
       onCreateClass: createClass,
       onSaveProfile: saveProfile,
+      evidenceSelections,
+      evidenceConsent,
+      evidenceError,
+      onEvidenceFiles: selectEvidenceFiles,
+      onEvidenceConsent: updateEvidenceConsent,
+      onRemoveEvidenceSelection: removeEvidenceSelection,
+      onRemoveStoredEvidence: removeStoredEvidence,
+      onSubmitEvaluationForm: submitEvaluation,
+      onSelectEvaluation: selectEvaluation,
     };
     const shell = buildShell(documentRef, workspace, options);
 
@@ -3268,18 +4666,50 @@ export function mount(root, ports = {}) {
 
   const prepareRequest = async (form, activity = null) => {
     const formData = readForm(form);
-    if (!formData.requestText || !formData.topic) {
-      formError = "Completa la solicitud y el tema antes de continuar.";
+    if (!formData.requestText || !formData.topic || !formData.objective) {
+      formError = "Completa la solicitud, el tema y el objetivo antes de continuar.";
       render();
       return;
     }
+    const workspace = getWorkspace();
+    const selectedClass = formData.classId
+      ? findById(workspace.classes, formData.classId)
+      : null;
+    if (formData.classId && !selectedClass) {
+      formError = "La clase elegida ya no existe. Vuelve a seleccionar el contexto.";
+      render();
+      return;
+    }
+    const level = formData.level || getPrimaryLevel(workspace.profile);
+    if (!getLevelLabel(level)) {
+      formError = "Selecciona el nivel educativo de la actividad.";
+      render();
+      return;
+    }
+    const subjectId = formData.subjectId || firstText(selectedClass?.subjectId);
+    const groupIds = formData.groupId
+      ? [formData.groupId]
+      : listText(selectedClass?.groupIds);
     const payload = {
       requestText: formData.requestText,
       topic: formData.topic,
-      objective: formData.objective || "",
+      objective: formData.objective,
       durationMinutes: numericValue(formData.durationMinutes, 30),
       resources: splitList(formData.resources),
-      componentType: formData.componentType || "",
+      classId: formData.classId || null,
+      subjectId: subjectId || null,
+      groupId: groupIds[0] ?? null,
+      groupIds,
+      level,
+      includeActivity: true,
+      workflow: activity ? "activity_reuse" : "activity_generation",
+      confirmed: true,
+      context: {
+        classId: formData.classId || null,
+        subjectId: subjectId || null,
+        groupIds,
+        level,
+      },
     };
     if (activity) {
       payload.activityId = entityId(activity);
@@ -3292,6 +4722,64 @@ export function mount(root, ports = {}) {
         activeActionPanel = "";
         formError = "";
       },
+    );
+  };
+
+  const planClass = async (form, classItem) => {
+    const formData = readForm(form);
+    const includesActivity = formData.includeActivity === "true";
+    if (
+      formData.includeActivity !== "true"
+      && formData.includeActivity !== "false"
+    ) {
+      formError = "Indica explícitamente si la clase incluye una actividad.";
+      render();
+      return;
+    }
+    if (!formData.topic || !formData.objective || !formData.requestText) {
+      formError = "Completa el tema, el objetivo y el enfoque de la clase.";
+      render();
+      return;
+    }
+    if (includesActivity && !formData.activityBrief) {
+      formError = "Describe la actividad o elige que esta clase no incluye actividad.";
+      render();
+      return;
+    }
+    const workspace = getWorkspace();
+    const subjectId = firstText(classItem.subjectId);
+    const groupIds = listText(classItem.groupIds);
+    const payload = {
+      classId: entityId(classItem),
+      subjectId: subjectId || null,
+      groupId: groupIds[0] ?? null,
+      groupIds,
+      level: firstText(
+        classItem.level,
+        workspace.subjects.find((item) => firstText(item.id, item.name) === subjectId)?.level,
+        getPrimaryLevel(workspace.profile),
+      ),
+      requestText: formData.requestText,
+      topic: formData.topic,
+      objective: formData.objective,
+      includeActivity: includesActivity,
+      activityBrief: includesActivity ? formData.activityBrief : null,
+      durationMinutes: numericValue(
+        formData.durationMinutes,
+        numericValue(classItem.durationMinutes, 30),
+      ),
+      workflow: includesActivity ? "lesson_activity" : "lesson_plan",
+      confirmed: true,
+      context: {
+        classId: entityId(classItem),
+        subjectId: subjectId || null,
+        groupIds,
+      },
+    };
+    await invoke(
+      "onPrepareRequest",
+      [payload, "plan_class"],
+      "Preparar planeación de clase",
     );
   };
 
@@ -3360,6 +4848,7 @@ export function mount(root, ports = {}) {
     await invoke("onCreateSubject", [{
       name: formData.name,
       field: formData.field || "",
+      level: formData.level || "",
     }], "Crear materia");
   };
 
@@ -3373,6 +4862,7 @@ export function mount(root, ports = {}) {
     await invoke("onCreateGroup", [{
       name: formData.name,
       grade: numericValue(formData.grade, 0),
+      level: formData.level || "",
     }], "Crear grupo");
   };
 
@@ -3392,8 +4882,8 @@ export function mount(root, ports = {}) {
 
   const createClass = async (form) => {
     const formData = readForm(form);
-    if (!formData.title) {
-      formError = "La clase necesita un título.";
+    if (!formData.title || !formData.subjectId) {
+      formError = "La clase necesita un título y una materia seleccionada.";
       render();
       return;
     }
@@ -3409,17 +4899,44 @@ export function mount(root, ports = {}) {
   const saveProfile = async (form) => {
     const formData = readForm(form);
     const workspace = getWorkspace();
+    const levels = (Array.isArray(formData.levels) ? formData.levels : [formData.levels])
+      .filter((value) => LEVEL_LABELS[firstText(value)]);
+    const organization = firstText(formData.organization);
+    if (levels.length === 0) {
+      formError = "Selecciona al menos un nivel educativo admitido.";
+      render();
+      return;
+    }
+    if (!ORGANIZATION_LABELS[organization]) {
+      formError = "Selecciona cómo organizas habitualmente tu trabajo.";
+      render();
+      return;
+    }
+    const grades = splitList(formData.grades).map((value) => Number(value)).filter(Number.isInteger);
+    const semesters = splitList(formData.semesters).map((value) => Number(value)).filter(Number.isInteger);
+    const fields = splitList(formData.fields);
     await invoke("onSaveProfile", [{
       ...workspace.profile,
-      grade: numericValue(formData.grade, numericValue(workspace.profile.grade, 0)),
-      phase: numericValue(formData.phase, numericValue(workspace.profile.phase, 0)),
-      field: formData.field || "",
+      levels,
+      level: levels.length === 1 ? levels[0] : null,
+      organization,
+      organizationMode: organization,
+      grades,
+      semesters,
+      grade: grades[0] ?? null,
+      phase: workspace.profile.phase,
+      fields,
+      field: fields[0] || "",
+      subjectNames: splitList(formData.subjects),
+      groupNames: splitList(formData.groups),
       defaultMinutes: numericValue(formData.defaultMinutes, 30),
       resources: splitList(formData.resources),
       preferences: splitList(formData.preferences),
       origin: "explicit",
       confirmed: true,
-    }], "Guardar preferencias");
+      onboardingCompleted: true,
+      updatedAt: new Date().toISOString(),
+    }], "Guardar perfil");
   };
 
   const runLegacyAction = async (action) => {
@@ -3620,6 +5137,287 @@ export function mount(root, ports = {}) {
     }
   };
 
+  const selectEvaluation = async (id) => {
+    const evaluationId = asText(id, 120);
+    selectedEvaluationId = evaluationId;
+    evidenceError = "";
+    render();
+    if (evaluationId && typeof ports.onSelectEvaluation === "function") {
+      try {
+        await ports.onSelectEvaluation(evaluationId);
+      } catch (error) {
+        evidenceError = `No se pudo abrir la evaluación: ${readableError(error)}`;
+        render();
+      }
+    }
+  };
+
+  const selectEvidenceFiles = async (fileList) => {
+    if (destroyed || pendingAction) {
+      return;
+    }
+    evidenceError = "";
+    const files = Array.from(fileList ?? []);
+    if (files.length === 0) {
+      render();
+      return;
+    }
+    if (evidenceSelections.length + files.length > 12) {
+      evidenceError = "Puedes adjuntar como máximo 12 evidencias por revisión.";
+      render();
+      return;
+    }
+    const existingKeys = new Set(
+      evidenceSelections.map((item) => `${item.name}\u0000${item.size}\u0000${item.lastModified}`),
+    );
+    const additions = [];
+    for (const file of files) {
+      const type = asText(file?.type, 80).toLowerCase();
+      const size = Number(file?.size);
+      const key = `${firstText(file?.name, "evidencia")}\u0000${size}\u0000${Number(file?.lastModified) || 0}`;
+      if (!IMAGE_TYPES.has(type)) {
+        evidenceError = "Cada evidencia debe ser PNG, JPEG o WebP.";
+        break;
+      }
+      if (!Number.isFinite(size) || size <= 0 || size > MAX_IMAGE_BYTES) {
+        evidenceError = "Cada evidencia debe pesar más de 0 bytes y como máximo 10 MB.";
+        break;
+      }
+      if (existingKeys.has(key)) {
+        continue;
+      }
+      const previewUrl = typeof urlApi?.createObjectURL === "function"
+        ? urlApi.createObjectURL(file)
+        : "";
+      if (!previewUrl) {
+        evidenceError = "No se pudo crear una vista previa local para la evidencia.";
+        break;
+      }
+      existingKeys.add(key);
+      additions.push({
+        localId: `evidence-local-${Date.now()}-${additions.length + 1}`,
+        file,
+        name: firstText(file.name, "evidencia"),
+        type,
+        size,
+        lastModified: Number(file.lastModified) || 0,
+        previewUrl,
+        fileId: "",
+        state: "validated",
+      });
+    }
+    if (additions.length === 0) {
+      render();
+      return;
+    }
+    evidenceSelections = [...evidenceSelections, ...additions];
+    evidenceConsent = false;
+    render();
+
+    if (typeof ports.onSelectEvidence !== "function") {
+      return;
+    }
+    pendingAction = "onSelectEvidence";
+    pendingLabel = "Validar evidencias";
+    render();
+    try {
+      for (const selection of additions) {
+        const result = await ports.onSelectEvidence(selection.file, {
+          localId: selection.localId,
+          name: selection.name,
+          type: selection.type,
+          size: selection.size,
+        });
+        if (result === false || (isRecord(result) && result.ok === false)) {
+          evidenceError = firstText(result?.message, result?.error)
+            || `No se pudo validar ${selection.name}.`;
+          selection.state = "error";
+        } else {
+          selection.state = "validated";
+          selection.fileId = getImageFileId(result);
+        }
+      }
+    } catch (error) {
+      evidenceError = `No se pudieron validar las evidencias: ${readableError(error)}`;
+    } finally {
+      pendingAction = "";
+      pendingLabel = "";
+      render();
+    }
+  };
+
+  const updateEvidenceConsent = (checked) => {
+    evidenceConsent = Boolean(checked);
+    if (evidenceConsent) {
+      for (const selection of evidenceSelections) {
+        if (selection.state !== "error") {
+          selection.state = "consented";
+        }
+      }
+    }
+    const submit = root.querySelector('[data-focus-key="evaluation-submit"]');
+    if (submit && !destroyed) {
+      submit.disabled = Boolean(
+        !evidenceConsent
+        || pendingAction
+        || evidenceSelections.length === 0
+        || typeof ports.onSubmitEvaluation !== "function",
+      );
+    }
+  };
+
+  const removeEvidenceSelection = async (localId) => {
+    if (destroyed || pendingAction) {
+      return;
+    }
+    const index = evidenceSelections.findIndex((item) => item.localId === localId);
+    if (index < 0) {
+      return;
+    }
+    const selection = evidenceSelections[index];
+    if (
+      typeof ports.onRemoveEvidence === "function"
+      && (selection.fileId || selection.file)
+    ) {
+      let canRemove = true;
+      pendingAction = "onRemoveEvidence";
+      pendingLabel = "Retirar evidencia";
+      render();
+      try {
+        const result = await ports.onRemoveEvidence(
+          selection.fileId || selection.file,
+          { scope: "selection", selection },
+        );
+        if (result === false || (isRecord(result) && result.ok === false)) {
+          evidenceError = firstText(result?.message, result?.error)
+            || "No se pudo retirar la evidencia.";
+          canRemove = false;
+        }
+      } catch (error) {
+        evidenceError = `No se pudo retirar la evidencia: ${readableError(error)}`;
+        canRemove = false;
+      } finally {
+        pendingAction = "";
+        pendingLabel = "";
+      }
+      if (!canRemove) {
+        render();
+        return;
+      }
+    }
+    if (selection.previewUrl && typeof urlApi?.revokeObjectURL === "function") {
+      urlApi.revokeObjectURL(selection.previewUrl);
+    }
+    evidenceSelections = evidenceSelections.filter((item) => item.localId !== localId);
+    if (evidenceSelections.length === 0) {
+      evidenceConsent = false;
+    }
+    render();
+  };
+
+  const removeStoredEvidence = async (evidence) => {
+    if (destroyed || pendingAction) {
+      return;
+    }
+    if (typeof ports.onRemoveEvidence !== "function") {
+      evidenceError = "El host no ofrece retiro de evidencias.";
+      render();
+      return;
+    }
+    const target = firstText(evidence.fileId, evidence.id, evidence.evidenceId);
+    await invoke(
+      "onRemoveEvidence",
+      [target, { scope: "stored", evidence }],
+      "Retirar evidencia",
+    );
+  };
+
+  const submitEvaluation = async (form) => {
+    if (destroyed || pendingAction) {
+      return;
+    }
+    const formData = readForm(form);
+    if (!formData.purpose || !formData.title) {
+      evidenceError = "Indica la finalidad y un nombre para la evaluación.";
+      render();
+      return;
+    }
+    if (evidenceSelections.length === 0) {
+      evidenceError = "Selecciona al menos una evidencia.";
+      render();
+      return;
+    }
+    if (!evidenceConsent) {
+      evidenceError = "Confirma el consentimiento antes de enviar las evidencias.";
+      render();
+      return;
+    }
+    if (typeof ports.onSubmitEvaluation !== "function") {
+      evidenceError = "La recepción independiente de evidencias no está conectada.";
+      render();
+      return;
+    }
+    const workspace = getWorkspace();
+    const selectedClass = formData.classId
+      ? findById(workspace.classes, formData.classId)
+      : null;
+    const subjectId = formData.subjectId || firstText(selectedClass?.subjectId);
+    const groupIds = formData.groupId
+      ? [formData.groupId]
+      : listText(selectedClass?.groupIds);
+    const payload = {
+      requestId: `evidence-${Date.now().toString(36)}`,
+      evaluationId: selectedEvaluationId || null,
+      title: formData.title,
+      purpose: formData.purpose,
+      classId: formData.classId || null,
+      subjectId: subjectId || null,
+      groupId: groupIds[0] ?? null,
+      groupIds,
+      level: formData.level || getPrimaryLevel(workspace.profile),
+      criteria: formData.criteria || "",
+      answerKey: formData.answerKey || "",
+      consent: true,
+      evidence: evidenceSelections.map((item) => ({
+        localId: item.localId,
+        fileId: item.fileId || null,
+        name: item.name,
+        type: item.type,
+        size: item.size,
+        state: item.state,
+      })),
+      files: evidenceSelections.map((item) => item.file),
+      context: {
+        classId: formData.classId || null,
+        subjectId: subjectId || null,
+        groupIds,
+        level: formData.level || getPrimaryLevel(workspace.profile),
+      },
+    };
+    pendingAction = "onSubmitEvaluation";
+    pendingLabel = "Enviar evidencias";
+    evidenceError = "";
+    actionError = "";
+    actionNotice = null;
+    render();
+    try {
+      const result = await ports.onSubmitEvaluation(payload);
+      actionNotice = resultNotice("Enviar evidencias", result);
+      if (result === false || (isRecord(result) && result.ok === false)) {
+        evidenceError = firstText(result?.message, result?.error)
+          || "No se pudieron enviar las evidencias.";
+      } else {
+        releaseEvidenceSelections();
+      }
+    } catch (error) {
+      evidenceError = `No se pudieron enviar las evidencias: ${readableError(error)}`;
+    } finally {
+      pendingAction = "";
+      pendingLabel = "";
+      refresh();
+    }
+  };
+
   refresh();
 
   if (typeof ports.subscribe === "function") {
@@ -3652,7 +5450,9 @@ export function mount(root, ports = {}) {
       unsubscribe?.();
       unsubscribe = null;
       releaseImageSelection();
+      releaseEvidenceSelections();
       imageError = "";
+      evidenceError = "";
       root.replaceChildren();
       root.removeAttribute("aria-busy");
     },
