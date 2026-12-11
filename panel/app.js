@@ -8,24 +8,34 @@ import {
   transitionToExported,
 } from "./js/core.js";
 import {
+  R6_SCHEMA_VERSION,
   createActivity,
+  createAttachment,
   createChildRequest,
   createClass,
   createDefaultProfile,
+  createEvaluation,
+  createEvaluationResult,
+  createEvidence,
   createGroup,
   createRequest,
   createSubject,
   createUnit,
   linkActivityToClass,
+  reviewEvaluationResult,
+  transitionAttachmentStatus,
+  updateTeacherProfile,
 } from "./js/domain.js";
 import { createDeskaAdapter } from "./js/deska-adapter.js";
 import { createStorageApi } from "./js/storage.js";
 import { prepareAgentOffer } from "./js/agent.js";
+import { prepareActivity, stableStringify } from "./js/activity-engine.js";
 import {
-  listActivityTypes,
-  prepareActivity,
-  stableStringify,
-} from "./js/activity-engine.js";
+  aggregateEvaluationResults,
+  calculateProvisionalScore,
+  renderEvaluationResultsCsv,
+} from "./js/evaluation-engine.js";
+import { createFileLifecycle } from "./js/file-lifecycle.js";
 import {
   renderActivityHtml,
   renderAnswerKey,
@@ -49,15 +59,13 @@ function nextId(prefix) {
 }
 
 function normalizeWorkspace(value) {
-  if (!isRecord(value) || value.schemaVersion !== 2) {
+  if (!isRecord(value) || value.schemaVersion !== R6_SCHEMA_VERSION) {
     throw makeError("failed", "El almacenamiento no produjo un snapshot R5 válido.");
   }
 
   return {
-    schemaVersion: 2,
-    profile: isRecord(value.profile)
-      ? value.profile
-      : createDefaultProfile(),
+    schemaVersion: R6_SCHEMA_VERSION,
+    profile: isRecord(value.profile) ? value.profile : createDefaultProfile(),
     subjects: Array.isArray(value.subjects) ? value.subjects : [],
     groups: Array.isArray(value.groups) ? value.groups : [],
     units: Array.isArray(value.units) ? value.units : [],
@@ -70,6 +78,12 @@ function normalizeWorkspace(value) {
       ? value.activeRequestId
       : null,
     exportRecords: Array.isArray(value.exportRecords) ? value.exportRecords : [],
+    evaluations: Array.isArray(value.evaluations) ? value.evaluations : [],
+    attachments: Array.isArray(value.attachments) ? value.attachments : [],
+    evidence: Array.isArray(value.evidence) ? value.evidence : [],
+    evaluationResults: Array.isArray(value.evaluationResults)
+      ? value.evaluationResults
+      : [],
   };
 }
 
@@ -94,6 +108,9 @@ function requestContext(request) {
     requestId: request.requestId,
     contextId: request.contextId,
     workflow: request.workflow,
+    objective: request.objective,
+    includeActivity: request.includeActivity,
+    level: request.level,
     topic: request.topic,
     phase: request.phase,
     grade: request.grade,
@@ -105,7 +122,18 @@ function requestContext(request) {
     revision: request.revision,
     parentRequestId: request.parentRequestId,
     classId: request.classId,
+    subjectId: request.subjectId ?? null,
+    groupIds: Array.isArray(request.groupIds) ? request.groupIds : [],
+    unitId: request.unitId ?? null,
     activityId: request.activityId,
+    alignmentStatus: request.alignmentStatus ?? (
+      request.reference ? "verified" : "unverified_requires_review"
+    ),
+    evaluationId: request.evaluationId ?? null,
+    evidenceIds: Array.isArray(request.evidenceIds) ? request.evidenceIds : [],
+    evaluationPurpose: request.evaluationPurpose ?? null,
+    explicitContext: request.explicitContext === true,
+    contextConfirmed: request.contextConfirmed === true,
     confirmed: request.confirmed,
     requestText: request.requestText,
   };
@@ -142,8 +170,11 @@ function workflowFor(request) {
   };
 }
 
-function findReference(topic) {
-  const normalized = String(topic ?? "").toLowerCase();
+function findReference(topic, grade = null, level = null) {
+  const normalized = String(topic ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
   const enrich = (item) => item
     ? {
         ...item,
@@ -151,7 +182,13 @@ function findReference(topic) {
       }
     : null;
   if (normalized.includes("fraccion") || normalized.includes("fracción")) {
-    return enrich(REFERENCES.find((item) => item.id.includes("fracciones")));
+    return enrich(REFERENCES.find(
+      (item) =>
+        item.id.includes("fracciones") &&
+        (grade === null || item.grade === grade) &&
+        (level === null || level === "primary") &&
+        item.phase === 5,
+    ) ?? null);
   }
   if (normalized.includes("decimal")) {
     return enrich(REFERENCES.find((item) => item.id.includes("decimales")));
@@ -177,13 +214,31 @@ function filename(request, revision, suffix) {
   return `aulion-${safeRequest}-${safeRevision}-${suffix}.html`;
 }
 
+function requestWorkflow(input) {
+  const value = typeof input?.workflow === "string"
+    ? input.workflow.trim()
+    : "";
+  if (
+    value === "activity_generation" ||
+    value === "activity_reuse" ||
+    value === "lesson_plan" ||
+    value === ""
+  ) {
+    return "lesson_activity";
+  }
+  if (value === "reinforce") return "reinforcement";
+  if (value === "evaluate") return "evaluation";
+  return value;
+}
+
 function createRequestWithWorkflow(
   workspace,
   input,
 ) {
   const result = createRequest(workspace, {
     ...input,
-    confirmed: true,
+    workflow: requestWorkflow(input),
+    confirmed: input?.confirmed !== false,
   });
   if (!result.ok) return result;
 
@@ -205,6 +260,9 @@ function createRequestWithWorkflow(
 }
 
 function upsertValidActivity(workspace, request, workflowState, revision) {
+  if (request.includeActivity === false) {
+    return workspace;
+  }
   const activityId = request.activityId || nextId("activity");
   const proposal = workflowState.proposal;
   const existing = workspace.activities.find((item) => item.id === activityId);
@@ -273,6 +331,26 @@ function upsertValidActivity(workspace, request, workflowState, revision) {
     activities: nextActivities,
     revisions: [...workspace.revisions, revisionRecord],
   };
+}
+
+function reviewStateFromAgent(value) {
+  const normalized = typeof value === "string"
+    ? value.trim().toLowerCase()
+    : "";
+  if (normalized === "approved") return "approved";
+  if (normalized === "reviewed") return "reviewed";
+  if (normalized === "needs_review" || normalized === "review_required") {
+    return "needs_review";
+  }
+  return "provisional";
+}
+
+function isEvaluationRequest(request) {
+  return Boolean(
+    request &&
+    request.evaluationId &&
+    request.workflow === "photo_evaluation",
+  );
 }
 
 function filterWorkspaceView(workspace, uiState) {
@@ -354,10 +432,20 @@ export async function createAulionApp(deska, root, options = {}) {
     legacyCompatibility: false,
     ...options.storageOptions,
   });
+  const evidenceLifecycle = createFileLifecycle({
+    putFile: typeof deska.files?.put === "function"
+      ? (file) => adapter.putFile(file)
+      : undefined,
+    removeFile: typeof deska.files?.remove === "function"
+      ? (fileId) => adapter.removeFile(fileId)
+      : undefined,
+    maxFiles: 10,
+    maxBytes: 10 * 1024 * 1024,
+  });
   const listeners = new Set();
   const uiState = {
     selectedView: "home",
-    selection: {},
+    selection: { evaluationId: null },
     filters: {},
     search: "",
     busy: false,
@@ -375,7 +463,7 @@ export async function createAulionApp(deska, root, options = {}) {
     const stored = normalizeWorkspace(await storage.loadState());
     workspace = {
       ...stored,
-      profile: isRecord(stored.profile) ? stored.profile : createDefaultProfile(),
+      profile: isRecord(stored.profile) ? stored.profile : {},
     };
     if (!isRecord(stored.profile)) {
       workspace = await storage.saveState(workspace) ?? workspace;
@@ -434,8 +522,9 @@ export async function createAulionApp(deska, root, options = {}) {
         (attempt) => attempt.attemptId === input.attemptId,
       );
       if (existingAttempt) {
-        const sameFingerprint =
-          stableStringify(existingAttempt.proposal) === stableStringify(input);
+        const sameFingerprint = existingAttempt.fingerprint
+          ? existingAttempt.fingerprint === stableStringify(input)
+          : stableStringify(existingAttempt.proposal) === stableStringify(input);
         if (sameFingerprint) {
           return { ok: true, revision: existingAttempt.revision };
         }
@@ -446,6 +535,122 @@ export async function createAulionApp(deska, root, options = {}) {
       }
 
       let responseRevision = null;
+      if (isEvaluationRequest(currentRequest)) {
+        await commit((domain) => {
+          const request = domain.requests.find(
+            (item) => item.requestId === requestId,
+          );
+          if (!request || !isEvaluationRequest(request)) {
+            throw makeError("not_found", "La evaluación ya no está activa.");
+          }
+          if (
+            !domain.evaluations.some(
+              (item) => item.id === request.evaluationId,
+            )
+          ) {
+            throw makeError("not_found", "La evaluación no existe.");
+          }
+          const submittedEvidenceIds = Array.isArray(input.evidenceIds)
+            ? [...new Set(input.evidenceIds)]
+            : request.evidenceIds;
+          if (
+            submittedEvidenceIds.length === 0 ||
+            submittedEvidenceIds.some(
+              (id) => !request.evidenceIds.includes(id),
+            )
+          ) {
+            throw makeError(
+              "evaluation_mismatch",
+              "El resultado debe usar sólo las evidencias de esta evaluación.",
+            );
+          }
+          const items = Array.isArray(input.items) ? input.items : [];
+          const provisional = calculateProvisionalScore({
+            items: items.map((item) => ({
+              ...item,
+              maxScore: Number.isFinite(item.maxScore)
+                ? item.maxScore
+                : item.points ?? 1,
+              awardedScore: Number.isFinite(item.awardedScore)
+                ? item.awardedScore
+                : Number.isFinite(item.score)
+                  ? item.score
+                  : null,
+            })),
+          });
+          const created = createEvaluationResult(domain, {
+            id: input.resultId || `result-${input.attemptId}`,
+            evaluationId: request.evaluationId,
+            requestId: request.requestId,
+            evidenceIds: submittedEvidenceIds,
+            transcribedText: input.transcribedText ?? input.transcript ?? "",
+            items,
+            procedures: input.procedures,
+            ambiguousSegments: input.ambiguousSegments,
+            criteriaScores: input.criteriaScores,
+            provisionalScore:
+              input.provisionalScore ??
+              (provisional.ok ? provisional.provisionalScore : null),
+            maxScore:
+              input.maxScore ??
+              (provisional.ok ? provisional.evaluatedMaximum : 100),
+            errors: input.errors,
+            feedback: input.feedback,
+            reviewState: reviewStateFromAgent(input.reviewState),
+            teacherCorrections: input.teacherCorrections,
+            aggregates: input.aggregates,
+          });
+          if (!created.ok) {
+            throw makeError(created.code, created.message);
+          }
+          const revision = `r${(request.attempts?.length ?? 0) + 1}`;
+          responseRevision = revision;
+          return {
+            ...created.domain,
+            requests: created.domain.requests.map((item) =>
+              item.requestId === request.requestId
+                ? {
+                    ...item,
+                    revision,
+                    state: "VALIDATED",
+                    resultId: created.result.id,
+                    attempts: [
+                      ...(item.attempts ?? []),
+                      {
+                        attemptId: input.attemptId,
+                        revision,
+                        state: "VALIDATED",
+                        fingerprint: stableStringify(input),
+                        errors: [],
+                        warnings: [],
+                      },
+                    ],
+                    errors: [],
+                    warnings: created.result.ambiguousSegments.length > 0
+                      ? [{
+                          field: "ambiguousSegments",
+                          code: "review_required",
+                          message: "Hay fragmentos ilegibles o ambiguos que requieren revisión.",
+                        }]
+                      : [],
+                  }
+                : item,
+            ),
+            evaluations: created.domain.evaluations.map((item) =>
+              item.id === request.evaluationId
+                ? {
+                    ...item,
+                    status: created.result.ambiguousSegments.length > 0
+                      ? "review_required"
+                      : "validated",
+                  }
+                : item,
+            ),
+          };
+        });
+        return { ok: true, revision: responseRevision };
+      }
+
       await commit((domain) => {
         const request = domain.requests.find((item) => item.requestId === requestId);
         if (!request) throw makeError("not_found", "Solicitud no encontrada.");
@@ -510,6 +715,37 @@ export async function createAulionApp(deska, root, options = {}) {
       if (!request) throw makeError("not_found", "Solicitud no encontrada.");
       const attempt = (request.attempts ?? []).find((item) => item.attemptId === attemptId);
       if (!attempt) throw makeError("not_found", "Intento no encontrado.");
+      if (isEvaluationRequest(request)) {
+        const result = workspace.evaluationResults.find(
+          (item) =>
+            item.requestId === request.requestId &&
+            item.evaluationId === request.evaluationId,
+        );
+        if (!result) {
+          throw makeError("not_found", "El intento no contiene un resultado estructurado.");
+        }
+        return {
+          requestId,
+          attemptId,
+          revision: attempt.revision,
+          state: attempt.state,
+          resultState: result.reviewState,
+          evaluationId: result.evaluationId,
+          resultId: result.id,
+          evidenceIds: result.evidenceIds,
+          transcribedText: result.transcribedText,
+          items: result.items,
+          procedures: result.procedures,
+          ambiguousSegments: result.ambiguousSegments,
+          criteriaScores: result.criteriaScores,
+          provisionalScore: result.provisionalScore,
+          maxScore: result.maxScore,
+          feedback: result.feedback,
+          isOfficialGrade: false,
+          errors: Array.isArray(attempt.errors) ? attempt.errors : [],
+          warnings: Array.isArray(attempt.warnings) ? attempt.warnings : [],
+        };
+      }
       return {
         requestId,
         attemptId,
@@ -557,11 +793,21 @@ export async function createAulionApp(deska, root, options = {}) {
       return { ok: true };
     },
     async onSaveProfile(profile) {
-      await commit((domain) => ({
-        ...domain,
-        profile: createDefaultProfile(profile),
-      }));
-      return { ok: true, message: "Preferencias guardadas." };
+      let updated;
+      await commit((domain) => {
+        const result = updateTeacherProfile(domain, {
+          ...profile,
+          confirmed: true,
+        });
+        if (!result.ok) throw makeError(result.code, result.message);
+        updated = result.profile;
+        return result.domain;
+      });
+      return {
+        ok: true,
+        message: "Perfil docente actualizado.",
+        profile: updated,
+      };
     },
     async onCreateSubject(input) {
       let created;
@@ -604,8 +850,21 @@ export async function createAulionApp(deska, root, options = {}) {
       return { ok: true, message: "Clase creada.", entity: created };
     },
     async onPrepareRequest(form) {
-      const reference = findReference(form?.topic);
-      if (!reference) {
+      const topic = typeof form?.topic === "string" ? form.topic.trim() : "";
+      const objective = typeof form?.objective === "string"
+        ? form.objective.trim()
+        : "";
+      const requestText = typeof form?.requestText === "string"
+        ? form.requestText.trim()
+        : "";
+      if (!topic || !objective || !requestText) {
+        return {
+          ok: false,
+          message: "Completa la solicitud, el tema y el objetivo.",
+        };
+      }
+      const reference = findReference(topic, form?.grade ?? null, form?.level ?? null);
+      if (!reference && false) {
         return {
           ok: false,
           message: "El tema no pertenece al catálogo curricular verificado. Selecciona una referencia válida.",
@@ -614,22 +873,43 @@ export async function createAulionApp(deska, root, options = {}) {
       let request;
       await commit((domain) => {
         const selectedClass = domain.classes.find(
-          (item) => item.id === uiState.selection.classId,
-        ) ?? domain.classes[0] ?? null;
+          (item) => item.id === form?.classId,
+        ) ?? null;
         const result = createRequestWithWorkflow(domain, {
-          requestText: form.requestText,
-          topic: form.topic,
+          requestText,
+          topic,
+          objective,
+          includeActivity: form?.includeActivity !== false,
+          activityId: form?.activityId ?? null,
           durationMinutes: form.durationMinutes,
           resources: form.resources,
-          preferences: domain.profile.preferences,
+          preferences: domain.profile.confirmed
+            ? domain.profile.preferences
+            : [],
           classId: selectedClass?.id ?? null,
-          workflow: "lesson_activity",
+          subjectId: form?.subjectId ?? selectedClass?.subjectId ?? null,
+          groupIds: Array.isArray(form?.groupIds)
+            ? form.groupIds
+            : form?.groupId
+              ? [form.groupId]
+              : [],
+          unitId: form?.unitId ?? selectedClass?.unitId ?? null,
+          level: form?.level ?? selectedClass?.level ?? null,
+          grade: form?.grade ?? null,
+          workflow: form?.workflow ?? "lesson_activity",
           reference,
+          alignmentStatus: reference
+            ? "verified"
+            : "unverified_requires_review",
+          contextConfirmed: true,
         });
         if (!result.ok) throw makeError(result.code, result.message);
         request = {
           ...result.request,
-          preferredComponentType: form.componentType || null,
+          preferredComponentType: form?.componentType || null,
+          activityBrief: form?.includeActivity === false
+            ? null
+            : form?.activityBrief || requestText,
         };
         return {
           ...result.domain,
@@ -641,13 +921,19 @@ export async function createAulionApp(deska, root, options = {}) {
       await prepareOffer(
         request,
         [
-          `Prepara la solicitud ${request.requestId}. Devuelve una propuesta estructurada completa; no apruebes ni exportes.`,
-          `Puedes elegir componentType entre: ${listActivityTypes().join(", ")}.`,
-          request.preferredComponentType
-            ? `Usa componentType=${request.preferredComponentType}.`
-            : "Selecciona el componentType que mejor corresponda al objetivo.",
+          `Prepara la solicitud ${request.requestId} respetando el objetivo y el contexto visibles.`,
+          request.includeActivity === false
+            ? "Esta clase NO incluye actividad: entrega solo la planeación, sin preguntas, cuestionarios, componentes interactivos ni inferencia para inventar una actividad."
+            : "La actividad es opcional y debe responder a la descripción del docente; selecciona internamente el recurso adecuado.",
+          request.activityId
+            ? `Reutiliza o versiona la actividad existente ${request.activityId}; no crees una duplicada.`
+            : "",
+          request.reference
+            ? "La referencia curricular mostrada está verificada; copia su identificador sin inventar datos."
+            : "No hay referencia oficial verificada para este tema. Declara alignmentStatus=unverified_requires_review y no inventes PDA, página ni código.",
+          "Devuelve una propuesta estructurada; no apruebes ni exportes.",
           "Incluye componentParameters planos según la skill; no generes HTML ni JavaScript libre.",
-        ].join("\n"),
+        ].slice(0, -1).join("\n"),
       );
       return {
         ok: true,
@@ -893,6 +1179,354 @@ export async function createAulionApp(deska, root, options = {}) {
       return { ok: false, message: "No hay una actividad validada para adaptar." };
     }
     return ports.onAdaptActivity(activity.id, 20);
+  };
+
+  ports.onSelectEvaluation = async (evaluationId) => {
+    const id = typeof evaluationId === "string" ? evaluationId : "";
+    if (!workspace.evaluations.some((item) => item.id === id)) {
+      return { ok: false, message: "La evaluación no existe." };
+    }
+    uiState.selectedView = "evaluations";
+    uiState.selection = { evaluationId: id };
+    notify();
+    return { ok: true, message: "Evaluación abierta." };
+  };
+
+  ports.onSelectEvidence = async (file, metadata = {}) => {
+    if (
+      !(file instanceof Blob) ||
+      !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+      file.size < 1 ||
+      file.size > 10 * 1024 * 1024
+    ) {
+      return {
+        ok: false,
+        message: "La evidencia debe ser PNG, JPEG o WebP de hasta 10 MB.",
+      };
+    }
+    return {
+      ok: true,
+      state: "validated",
+      localId: metadata?.localId ?? null,
+      message: "Evidencia validada localmente; todavía no se ha enviado.",
+    };
+  };
+
+  ports.onRemoveEvidence = async (target, options = {}) => {
+    if (options?.scope === "selection" && target instanceof Blob) {
+      return { ok: true, message: "Evidencia retirada de la selección." };
+    }
+    const evidence =
+      options?.evidence ??
+      workspace.evidence.find(
+        (item) => item.id === target || item.fileId === target,
+      );
+    if (!evidence) {
+      return { ok: false, message: "La evidencia no está registrada." };
+    }
+    const attachments = workspace.attachments.filter((item) =>
+      evidence.attachmentIds.includes(item.id),
+    );
+    const hostIds = attachments
+      .map((item) => item.hostFileId)
+      .filter(Boolean);
+    if (hostIds.length === 0) {
+      return {
+        ok: false,
+        message: "No hay un identificador de archivo del host para eliminar.",
+      };
+    }
+    for (const hostId of hostIds) {
+      try {
+        const removed = await adapter.removeFile(hostId);
+        if (removed !== true) {
+          return {
+            ok: false,
+            message: "El host no confirmó la eliminación del archivo.",
+          };
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          message: `El archivo no pudo eliminarse: ${error.message}`,
+        };
+      }
+    }
+    await commit((domain) => {
+      let next = domain;
+      for (const attachment of attachments) {
+        const transition = transitionAttachmentStatus(
+          next,
+          attachment.id,
+          "removed",
+          {
+            hostRemovalStatus: "confirmed",
+            referenceDeleted: true,
+            taskCopiesMayRemain: true,
+          },
+        );
+        if (!transition.ok) {
+          throw makeError(transition.code, transition.message);
+        }
+        next = transition.domain;
+      }
+      return {
+        ...next,
+        evidence: next.evidence.map((item) =>
+          item.id === evidence.id
+            ? { ...item, status: "removed" }
+            : item,
+        ),
+        evaluations: next.evaluations.map((item) =>
+          item.id === evidence.evaluationId
+            ? {
+                ...item,
+                evidenceIds: item.evidenceIds.filter(
+                  (id) => id !== evidence.id,
+                ),
+              }
+            : item,
+        ),
+      };
+    });
+    return {
+      ok: true,
+      message: "Archivo eliminado y referencia retirada. Pueden permanecer copias en el historial de una tarea.",
+    };
+  };
+
+  ports.onSubmitEvaluation = async (payload) => {
+    if (!payload || payload.consent !== true) {
+      return { ok: false, message: "Falta el consentimiento explícito." };
+    }
+    if (!Array.isArray(payload.files) || payload.files.length === 0) {
+      return { ok: false, message: "Selecciona al menos una evidencia." };
+    }
+    const purposeMap = {
+      assess_with_key: "evaluate_with_key",
+      generate_reinforcement: "reinforce",
+    };
+    const purpose = purposeMap[payload.purpose] || payload.purpose;
+    let evaluationId = payload.evaluationId || null;
+    let evaluation;
+    if (evaluationId) {
+      evaluation = workspace.evaluations.find((item) => item.id === evaluationId);
+      if (!evaluation) {
+        return { ok: false, message: "La evaluación elegida no existe." };
+      }
+    } else {
+      evaluationId = nextId("evaluation");
+      let createdEvaluation;
+      await commit((domain) => {
+        const result = createEvaluation(domain, {
+          id: evaluationId,
+          title: payload.title,
+          purpose,
+          status: "ready",
+          context: {
+            classId: payload.classId || null,
+            subjectId: payload.subjectId || null,
+            groupIds: Array.isArray(payload.groupIds)
+              ? payload.groupIds
+              : payload.groupId
+                ? [payload.groupId]
+                : [],
+            level: payload.level || null,
+            contextConfirmed: true,
+          },
+          criteria: payload.criteria
+            ? [{
+                id: "criterion-1",
+                description: payload.criteria,
+                maxScore: 100,
+                weight: 1,
+              }]
+            : [],
+          answerKey: payload.answerKey
+            ? { content: payload.answerKey }
+            : null,
+        });
+        if (!result.ok) throw makeError(result.code, result.message);
+        createdEvaluation = result.evaluation;
+        return result.domain;
+      });
+      evaluation = createdEvaluation;
+    }
+
+    const added = await evidenceLifecycle.addFiles(payload.files, {
+      evaluationId,
+      requestId: payload.requestId,
+    });
+    if (!added.ok) return { ok: false, message: added.message };
+    evidenceLifecycle.setConsent(added.added, "evaluación docente local");
+    const stored = await evidenceLifecycle.storeConsented(added.added);
+    if (!stored.ok) {
+      return { ok: false, message: stored.message };
+    }
+
+    let request;
+    try {
+      await commit((domain) => {
+        const records = evidenceLifecycle.list().filter(
+          (item) => item.evaluationId === evaluationId && item.fileId,
+        );
+        let next = domain;
+        const attachmentIds = [];
+        for (const record of records) {
+          const attachmentResult = createAttachment(next, {
+            id: `attachment-${record.id}`,
+            fileName: record.name,
+            mimeType: record.mimeType,
+            sizeBytes: record.sizeBytes,
+            hostFileId: record.fileId,
+            status: "stored",
+            retention: "until_teacher_removes",
+            consent: { version: "r6-v1" },
+          });
+          if (!attachmentResult.ok) {
+            throw makeError(attachmentResult.code, attachmentResult.message);
+          }
+          next = attachmentResult.domain;
+          attachmentIds.push(attachmentResult.attachment.id);
+        }
+        const evidenceResult = createEvidence(next, {
+          id: nextId("evidence"),
+          evaluationId,
+          attachmentIds,
+          sourceKind: "photograph",
+          status: "ready",
+          consent: { granted: true, version: "r6-v1" },
+        });
+        if (!evidenceResult.ok) {
+          throw makeError(evidenceResult.code, evidenceResult.message);
+        }
+        next = evidenceResult.domain;
+        if (!next.requests.some(
+          (item) => item.requestId === payload.requestId &&
+            item.confirmed,
+        )) {
+          const requestResult = createRequestWithWorkflow(next, {
+            requestId: payload.requestId,
+            requestText: `Interpreta ${records.length} evidencia(s) para ${purpose}.`,
+            topic: evaluation.title,
+            objective: payload.criteria || "Interpretar evidencias y devolver un resultado revisable.",
+            includeActivity: purpose === "convert_to_activity",
+            durationMinutes: 30,
+            resources: [],
+            classId: payload.classId || null,
+            subjectId: payload.subjectId || null,
+            groupIds: Array.isArray(payload.groupIds)
+              ? payload.groupIds
+              : payload.groupId
+                ? [payload.groupId]
+                : [],
+            level: payload.level || null,
+            workflow: "photo_evaluation",
+            reference: null,
+            alignmentStatus: "unverified_requires_review",
+            contextConfirmed: true,
+          });
+          if (!requestResult.ok) {
+            throw makeError(requestResult.code, requestResult.message);
+          }
+          request = {
+            ...requestResult.request,
+            evaluationId,
+            evaluationPurpose: purpose,
+            evidenceIds: [evidenceResult.evidence.id],
+          };
+          next = {
+            ...requestResult.domain,
+            requests: requestResult.domain.requests.map((item) =>
+              item.requestId === request.requestId ? request : item,
+            ),
+          };
+        } else {
+          request = next.requests.find(
+            (item) => item.requestId === payload.requestId,
+          );
+        }
+        return next;
+      });
+    } catch (error) {
+      for (const record of evidenceLifecycle.list()) {
+        if (record.fileId) {
+          try {
+            await adapter.removeFile(record.fileId);
+          } catch {
+            // La referencia local no oculta un fallo de eliminación del host.
+          }
+        }
+      }
+      return { ok: false, message: error.message };
+    }
+
+    evidenceLifecycle.markOffered(
+      evidenceLifecycle.list()
+        .filter((item) => item.evaluationId === evaluationId)
+        .map((item) => item.id),
+    );
+    try {
+      await prepareOffer(
+        request,
+        [
+          `Interpreta las evidencias de la evaluación ${evaluationId}.`,
+          `Finalidad: ${purpose}.`,
+          "Devuelve exactamente un resultado estructurado mediante submit_activity.",
+          "Incluye requestId, attemptId nuevo, baseRevision, kind=photo_evaluation, evaluationId, evidenceIds, transcribedText, items, procedures, ambiguousSegments, criteriaScores, provisionalScore, errors, feedback, reviewState e isOfficialGrade=false.",
+          "No inventes texto, no penalices fragmentos ilegibles y no emitas una calificación oficial.",
+        ].join("\n"),
+        {
+          files: stored.entries
+            .filter((item) => item.evaluationId === evaluationId)
+            .map((item) => item.fileId)
+            .filter(Boolean),
+        },
+      );
+    } catch (error) {
+      return {
+        ok: false,
+        message: `La evaluación quedó registrada, pero la oferta visual no pudo prepararse: ${error.message}`,
+      };
+    }
+    return {
+      ok: true,
+      offered: true,
+      evaluationId,
+      requestId: request.requestId,
+      message: "Evidencias registradas y oferta de interpretación preparada.",
+    };
+  };
+
+  ports.onReviewEvaluationResult = async (resultId, corrections, reviewState = "reviewed") => {
+    let reviewed;
+    await commit((domain) => {
+      const result = reviewEvaluationResult(domain, resultId, {
+        reviewState,
+        teacherCorrections: corrections,
+      });
+      if (!result.ok) throw makeError(result.code, result.message);
+      reviewed = result.result;
+      return result.domain;
+    });
+    return { ok: true, result: reviewed, message: "Resultado revisado." };
+  };
+
+  ports.onAggregateEvaluation = (evaluationId) => {
+    const results = workspace.evaluationResults.filter(
+      (item) => item.evaluationId === evaluationId,
+    );
+    const aggregate = aggregateEvaluationResults(evaluationId, results);
+    if (!aggregate.ok) return aggregate;
+    return { ok: true, aggregate: aggregate.aggregate };
+  };
+
+  ports.onExportEvaluationCsv = (evaluationId) => {
+    const result = renderEvaluationResultsCsv(
+      evaluationId,
+      workspace.evaluationResults,
+    );
+    return result;
   };
 
   ports.onSelectImage = async (file) => {

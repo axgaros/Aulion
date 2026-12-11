@@ -151,7 +151,7 @@ test("R5 inicializa un snapshot v2 visible cuando no existe estado previo", asyn
   );
 });
 
-test("R5 migra stateVersion 1 a v2 y conserva el original y su evidencia", async () => {
+test("R5 migra stateVersion 1 a v3 y conserva el original y su evidencia", async () => {
   const legacy = makeLegacyState();
   const client = createClient({ [STORAGE_KEY]: legacy });
   const storage = createStorageApi(client, {
@@ -162,7 +162,7 @@ test("R5 migra stateVersion 1 a v2 y conserva el original y su evidencia", async
   const snapshot = await storage.loadState();
   const recovery = client.value(RECOVERY_KEY);
 
-  assert.equal(snapshot.schemaVersion, 2);
+  assert.equal(snapshot.schemaVersion, 3);
   assert.equal(snapshot.profile.origin, "legacy");
   assert.equal(snapshot.profile.confirmed, false);
   assert.equal(snapshot.activeRequestId, legacy.requestId);

@@ -55,9 +55,13 @@ function seedSnapshot(requestId = proposal.requestId) {
     workflowState: createInitialState(context),
   };
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     profile: {
-      ...createDefaultProfile({ confirmed: true }),
+      ...createDefaultProfile({
+        levels: ["primary"],
+        grade: 5,
+        confirmed: true,
+      }),
       id: "profile-test",
     },
     subjects: [],
@@ -70,6 +74,10 @@ function seedSnapshot(requestId = proposal.requestId) {
     requests: [request],
     activeRequestId: requestId,
     exportRecords: [],
+    evaluations: [],
+    attachments: [],
+    evidence: [],
+    evaluationResults: [],
   };
 }
 
@@ -112,7 +120,7 @@ function createFakeDeska(initialStored = null, options = {}) {
       },
       async put(file) {
         uploadedFiles.push(file);
-        return "file-image-1";
+        return `file-image-${uploadedFiles.length}`;
       },
       async remove(fileId) {
         removedFiles.push(fileId);
@@ -204,7 +212,7 @@ test("R5 MCP flow uses the active request and records revisions", async () => {
   app.destroy();
 });
 
-test("fresh app starts with an empty R5 workspace and no legacy D0 constants", async () => {
+test("fresh app starts with an unconfigured R6 profile and no legacy D0 constants", async () => {
   const fake = createFakeDeska();
   const view = mountRecorder();
   const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
@@ -212,7 +220,9 @@ test("fresh app starts with an empty R5 workspace and no legacy D0 constants", a
 
   assert.equal(fake.getReadyCalls(), 1);
   assert.equal(state.domain.requests.length, 0);
-  assert.equal(state.domain.profile.grade, 5);
+  assert.deepEqual(state.domain.profile.levels, []);
+  assert.equal(state.domain.profile.grade, null);
+  assert.equal(state.domain.profile.confirmed, false);
   assert.equal(state.requestText, "");
   assert.equal((await view.getPorts().onSaveActivity()).ok, false);
 
@@ -336,5 +346,207 @@ test("read-back confirms a durable write when set does not settle", async () => 
 
   const response = await fake.call("submit", "submit_activity", clone(proposal));
   assert.deepEqual(response.payload, { ok: true, revision: "r1" });
+  app.destroy();
+});
+
+test("R6 guarda un perfil multinivel editable y cambia el contexto real", async () => {
+  const fake = createFakeDeska();
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+
+  const saved = await view.getPorts().onSaveProfile({
+    levels: ["primary", "high_school"],
+    organizationMode: "balanced",
+    academicStructure: [
+      { level: "primary", stages: ["Grado 4", "Grado 5"] },
+      { level: "high_school", stages: ["Semestre 1"] },
+    ],
+    defaultMinutes: 45,
+    resources: ["pizarra"],
+    pedagogicalPreferences: ["trabajo en parejas"],
+    outputPreferences: ["ficha"],
+  });
+  const profile = view.getPorts().getState().domain.profile;
+
+  assert.equal(saved.ok, true);
+  assert.deepEqual(profile.levels, ["primary", "high_school"]);
+  assert.equal(profile.organizationMode, "balanced");
+  assert.equal(profile.defaultMinutes, 45);
+  assert.equal(profile.confirmed, true);
+  assert.equal(profile.editable, true);
+  app.destroy();
+});
+
+test("R6 no asocia la primera clase y permite generar fuera de fracciones", async () => {
+  const fake = createFakeDeska(seedSnapshot());
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+
+  const subject = await view.getPorts().onCreateSubject({
+    name: "Matemáticas",
+    level: "primary",
+  });
+  const group = await view.getPorts().onCreateGroup({
+    name: "4A",
+    grade: 4,
+    level: "primary",
+  });
+  await view.getPorts().onCreateClass({
+    title: "Multiplicaciones",
+    subjectId: subject.entity.id,
+    groupIds: [group.entity.id],
+    level: "primary",
+    durationMinutes: 30,
+  });
+
+  const prepared = await view.getPorts().onPrepareRequest({
+    requestText: "Necesito problemas breves de multiplicaciones para cuarto grado.",
+    topic: "Multiplicaciones",
+    objective: "Resolver multiplicaciones de una cifra explicando el procedimiento.",
+    durationMinutes: 25,
+    resources: ["papel"],
+    classId: null,
+    subjectId: null,
+    groupIds: [],
+    level: "primary",
+    grade: 4,
+    includeActivity: true,
+    workflow: "activity_generation",
+    confirmed: true,
+  });
+  const state = view.getPorts().getState();
+  const request = state.domain.requests.at(-1);
+
+  assert.equal(prepared.ok, true);
+  assert.equal(request.classId, null);
+  assert.equal(request.explicitContext, false);
+  assert.equal(request.reference, null);
+  assert.equal(request.alignmentStatus, "unverified_requires_review");
+  assert.equal(request.objective, "Resolver multiplicaciones de una cifra explicando el procedimiento.");
+  assert.match(fake.offers.at(-1).text, /Multiplicaciones/);
+  assert.match(fake.offers.at(-1).text, /Resolver multiplicaciones de una cifra/);
+  assert.doesNotMatch(fake.offers.at(-1).text, /Puedes elegir componentType/);
+  assert.doesNotMatch(fake.offers.at(-1).text, /fraction-lab/);
+  app.destroy();
+});
+
+test("R6 prepara una clase sin actividad sin pedir cuestionarios", async () => {
+  const fake = createFakeDeska(seedSnapshot());
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+
+  const prepared = await view.getPorts().onPrepareRequest({
+    requestText: "Prepara una clase expositiva sobre fracciones equivalentes.",
+    topic: "Fracciones equivalentes",
+    objective: "Comprender la equivalencia mediante representaciones.",
+    durationMinutes: 30,
+    includeActivity: false,
+    level: "primary",
+    grade: 5,
+    workflow: "lesson_plan",
+    confirmed: true,
+  });
+  const request = view.getPorts().getState().domain.requests.at(-1);
+
+  assert.equal(prepared.ok, true);
+  assert.equal(request.includeActivity, false);
+  assert.equal(request.workflow, "lesson_activity");
+  assert.match(fake.offers.at(-1).text, /NO incluye actividad/);
+  assert.match(fake.offers.at(-1).text, /sin preguntas/);
+  app.destroy();
+});
+
+test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimina archivos", async () => {
+  const fake = createFakeDeska(seedSnapshot());
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  const files = [
+    new File([new Uint8Array([1, 2, 3])], "synthetic-1.png", {
+      type: "image/png",
+    }),
+    new File([new Uint8Array([4, 5, 6])], "synthetic-2.png", {
+      type: "image/png",
+    }),
+  ];
+
+  const offered = await view.getPorts().onSubmitEvaluation({
+    requestId: "evidence-request-1",
+    title: "Revisión sintética de multiplicaciones",
+    purpose: "assess_with_key",
+    level: "primary",
+    groupIds: [],
+    criteria: "Comprueba el procedimiento y la respuesta.",
+    answerKey: "3 x 4 = 12",
+    consent: true,
+    files,
+  });
+  const state = view.getPorts().getState();
+  const request = state.domain.requests.find(
+    (item) => item.requestId === "evidence-request-1",
+  );
+
+  assert.equal(offered.ok, true);
+  assert.equal(fake.uploadedFiles.length, 2);
+  assert.equal(state.domain.evaluations.length, 1);
+  assert.equal(state.domain.attachments.length, 2);
+  assert.equal(state.domain.evidence.length, 1);
+  assert.equal(request.workflow, "photo_evaluation");
+  assert.equal(request.evaluationId, state.domain.evaluations[0].id);
+  assert.equal(fake.offers.at(-1).files.length, 2);
+
+  const evidence = state.domain.evidence[0];
+  const submitted = await fake.call("photo-result", "submit_activity", {
+    requestId: request.requestId,
+    attemptId: "photo-attempt-1",
+    baseRevision: "r0",
+    kind: "photo_evaluation",
+    evaluationId: request.evaluationId,
+    evidenceIds: [evidence.id],
+    transcribedText: "1) 3 x 4 = 12\n2) 3 x 5 = ?",
+    items: [
+      {
+        id: "q1",
+        prompt: "3 x 4",
+        response: "12",
+        kind: "objective",
+        status: "correct",
+        maxScore: 2,
+        awardedScore: 2,
+      },
+      {
+        id: "q2",
+        prompt: "3 x 5",
+        response: "?",
+        kind: "objective",
+        status: "illegible",
+        maxScore: 2,
+        awardedScore: null,
+      },
+    ],
+    procedures: ["Multiplicación de una cifra."],
+    ambiguousSegments: ["La segunda respuesta no es legible."],
+    reviewState: "needs_review",
+    isOfficialGrade: false,
+  });
+  assert.deepEqual(submitted.payload, { ok: true, revision: "r1" });
+
+  const status = await fake.call("photo-status", "get_activity_status", {
+    requestId: request.requestId,
+    attemptId: "photo-attempt-1",
+  });
+  assert.equal(status.payload.evaluationId, request.evaluationId);
+  assert.equal(status.payload.provisionalScore, 2);
+  assert.equal(status.payload.ambiguousSegments.length, 1);
+  assert.equal(status.payload.isOfficialGrade, false);
+
+  const removed = await view.getPorts().onRemoveEvidence(evidence.id, {
+    scope: "stored",
+    evidence,
+  });
+  const afterRemoval = view.getPorts().getState().domain;
+  assert.equal(removed.ok, true);
+  assert.equal(fake.removedFiles.length, 2);
+  assert.equal(afterRemoval.evidence[0].status, "removed");
+  assert.deepEqual(afterRemoval.evaluations[0].evidenceIds, []);
   app.destroy();
 });
