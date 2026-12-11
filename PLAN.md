@@ -24,6 +24,35 @@ R5 conserva el catálogo U01–U45/I01–I14, Codex, Deska local, los cinco agen
 
 La validación manual M5 queda reemplazada por automatización autorizada. Las pruebas reales exclusivas de Deska se registran como limitadas cuando no exista automatización oficial.
 
+## R6 — UX-02, estructura docente y completitud funcional
+
+**Checkpoint de partida:** `56f64b0`.  
+**Decisión del propietario:** se rechaza la arquitectura “trabajo-first / intención primero, contexto después”. Aulion conserva una arquitectura docente estructurada, predictible y navegable.
+
+| Bloque | Objetivo | Estado |
+|---|---|---|
+| R6-A | Perfil multinivel, onboarding y navegación adaptativa por grupos o materias | IN PROGRESS |
+| R6-B | Generación educativa general, clases con/sin actividad y contratos | PENDING |
+| R6-C | Evaluaciones, prácticas, claves, rúbricas, cotejo y resultados revisables | PENDING |
+| R6-D | Fotografías, evidencias, visión, devolución estructurada y lifecycle de archivos | PENDING |
+| R6-E | Completitud del catálogo, recuperación, exportaciones y accesibilidad | PENDING |
+| R6-F | Auditoría DS-04 y checkpoint integrado | PENDING |
+
+| Tarea | Responsable | Estado | Criterio |
+|---|---|---|---|
+| R6-CONTRACT | DS-00 + DS-01 + DS-02 | IN PROGRESS | Contrato versionado de perfil, clase/actividad, evaluación y evidencia. |
+| R6-PROFILE | DS-00 + DS-03 | PENDING | Preescolar, primaria, secundaria y media superior; varios niveles; onboarding real. |
+| R6-NAV | DS-03 | PENDING | Grupos primero en preescolar/primaria; materias primero en media superior; sin asociaciones silenciosas. |
+| R6-GENERAL | DS-02 | PENDING | Generación fuera de fracciones; referencia verificada o alineación pendiente explícita. |
+| R6-CLASS | DS-02 + DS-00 | PENDING | Plan válido sin actividad y actividad opcional mediante lenguaje natural. |
+| R6-EVALUATION | DS-02 | PENDING | Evaluaciones, rúbricas, cotejo, claves, feedback y agregados. |
+| R6-PHOTO | DS-01 + DS-02 | PENDING | Múltiples evidencias, visión, resultado estructurado, revisión y eliminación. |
+| R6-FILES | DS-01 | PENDING | Ciclo de archivos verificable sin presentar mocks como runtime. |
+| R6-RECOVERY | DS-00 + DS-03 | PENDING | Solicitudes, evaluaciones y trabajos anteriores recuperables. |
+| R6-QA | DS-04 | PENDING | Auditoría independiente por bloques y del SHA final. |
+
+No se añaden proveedores, backend, Computer Use ni Marketplace. La reserva de USD 2 permanece protegida.
+
 ## Estado de milestones
 
 | ID | Estado | Gate y evidencia |
