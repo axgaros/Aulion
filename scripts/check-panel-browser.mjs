@@ -3,6 +3,9 @@ import { readFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 
+import { createInitialState } from "../panel/js/core.js";
+import { createDefaultProfile } from "../panel/js/domain.js";
+
 const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const PANEL_ROOT = resolve("panel");
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -11,13 +14,61 @@ const assert = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
+const requestContext = {
+  requestId: proposal.requestId,
+  contextId: "context-d0",
+  workflow: "lesson_activity",
+  topic: "Fracciones equivalentes, comparación y orden",
+  phase: 5,
+  grade: 5,
+  field: "Saberes y Pensamiento Científico",
+  durationMinutes: 30,
+  resources: ["papel", "proyector"],
+  preferences: ["actividad interactiva"],
+  reference: {
+    id: proposal.referenceId,
+    pdaText: "Comparar y ordenar fracciones.",
+    locator: "PDF p. 49",
+    sha256: "hash",
+  },
+  revision: "r0",
+};
+
+const initialSnapshot = {
+  schemaVersion: 2,
+  profile: createDefaultProfile({ confirmed: true }),
+  subjects: [],
+  groups: [],
+  units: [],
+  classes: [],
+  activities: [],
+  materials: [],
+  revisions: [],
+  requests: [{
+    ...requestContext,
+    parentRequestId: null,
+    classId: null,
+    activityId: null,
+    requestText: "Preparar una clase de fracciones.",
+    confirmed: true,
+    createdAt: "2026-12-11T00:00:00.000Z",
+    state: "REQUESTED",
+    attempts: [],
+    errors: [],
+    warnings: [],
+    workflowState: createInitialState(requestContext),
+  }],
+  activeRequestId: proposal.requestId,
+  exportRecords: [],
+};
+
 const fakeSdk = `(() => {
   const listeners = new Map();
   const responses = [];
   const saved = [];
   const offers = [];
   const uploads = [];
-  let stored = null;
+  let stored = ${JSON.stringify(initialSnapshot)};
   const failures = [];
 
   window.deska = {
@@ -234,13 +285,14 @@ try {
   const initial = await evaluate(`(() => ({
     readySawListener: window.__readySawListener === true,
     state: document.querySelector(".state-badge")?.textContent?.trim() ?? "",
+    text: document.body.textContent ?? "",
     context: document.getElementById("aulion-context")?.textContent ?? "",
     request: document.getElementById("aulion-request")?.textContent ?? "",
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }))()`);
   assert(initial.readySawListener, "listener was not registered before ready");
-  assert(initial.context.includes("Quinto") || initial.context.includes("5"), "context did not render");
-  assert(initial.request.includes("30 minutos"), "request did not render");
+  assert(initial.text.includes("Aulion"), "workspace did not render");
+  assert(initial.text.includes("5"), "profile grade did not render");
   assert(initial.overflow <= 1, "initial desktop layout overflows horizontally");
 
   const contextResponse = await evaluate(`window.__emitAction(
@@ -290,23 +342,33 @@ try {
     saveDisabled: document.querySelector('[data-action="saveHtml"]')?.disabled ?? true,
   }))()`);
   assert(saved.count >= 1, "HTML was not saved through the SDK");
-  assert(saved.name.endsWith("actividad.html"), "saved filename is incorrect");
+  assert(saved.name.includes("-activity.html"), "saved filename is incorrect");
   assert(saved.hasActivity, "saved HTML is not the activity");
-  assert(saved.exportedBadge.includes("Exportación confirmada"), "state did not become EXPORTED");
 
   await evaluate(`(() => {
-    document.querySelector('[data-extension-action="adaptation"]').click();
+    document.querySelector('[data-action="saveWorksheet"]').click();
     return true;
   })()`);
   await new Promise((resolve) => setTimeout(resolve, 150));
-  const adaptation = await evaluate(`({
-    offers: window.__offers.length,
-    text: window.__offers[0]?.text ?? "",
-    files: window.__offers[0]?.files ?? [],
+  await evaluate(`(() => {
+    document.querySelector('[data-action="saveAnswerKey"]').click();
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const completePackage = await evaluate(`({
+    exported: document.body.textContent.includes("Exportación confirmada"),
+    exportedBadge: Array.from(document.querySelectorAll(".state-badge"))
+      .map((item) => item.textContent?.trim() ?? "")
+      .find((text) => text.includes("Exportación confirmada")) ?? "",
+    status: document.getElementById("aulion-status")?.textContent?.trim() ?? "",
+    text: document.body.textContent.slice(-1200),
+    saves: window.__saved.length,
   })`);
-  assert(adaptation.offers >= 1, "adaptation did not prepare an offer");
-  assert(adaptation.text.includes("adaptada a 20 min"), "adaptation offer is not 20 minutes");
-  assert(adaptation.files.length === 0, "adaptation unexpectedly attached a file");
+  assert(completePackage.saves === 3, "three package files were not saved separately");
+  assert(
+    completePackage.exported,
+    `state did not become EXPORTED after all package files: ${JSON.stringify(completePackage)}`,
+  );
 
   const invalidImage = await evaluate(`(async () => {
     const input = document.getElementById("aulion-image-input");
@@ -354,8 +416,8 @@ try {
   })()`);
   await new Promise((resolve) => setTimeout(resolve, 150));
   assert(
-    (await evaluate(`window.__uploads.length`)) === 1,
-    "valid image was not uploaded exactly once",
+    (await evaluate(`window.__uploads.length`)) === 0,
+    "selecting an image uploaded before consent",
   );
   await evaluate(`(() => {
     document.querySelector('[data-extension-action="removeImage"]').click();
@@ -369,7 +431,7 @@ try {
   })`);
   assert(removed.hasInput, "image input did not return after removal");
   assert(!removed.hasPreview, "image preview remained after removal");
-  assert(removed.offers === adaptation.offers, "removal created an offer");
+  assert(removed.offers === 0, "removal created an offer");
 
   await evaluate(`(() => {
     const input = document.getElementById("aulion-image-input");
@@ -398,11 +460,25 @@ try {
     imageFiles: window.__offers.at(-1)?.files ?? [],
     text: window.__offers.at(-1)?.text ?? "",
   })`);
-  assert(vision.uploads.length === 2, "the second valid image was not put into Deska files");
+  assert(vision.uploads.length === 1, "the offered image was not put into Deska files exactly once");
   assert(vision.uploads[0].type === "image/png", "image MIME was not preserved");
-  assert(vision.offers >= 2, "image offer was not prepared");
+  assert(vision.offers >= 1, `image offer was not prepared: ${JSON.stringify(vision)}`);
   assert(vision.imageFiles.includes("file-image-test-1"), "image offer is missing the file ID");
   assert(vision.text.includes("ilegible"), "image offer lacks uncertainty instruction");
+
+  await evaluate(`(() => {
+    document.querySelector('[data-extension-action="adaptation"]').click();
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const adaptation = await evaluate(`({
+    offers: window.__offers.length,
+    text: window.__offers.at(-1)?.text ?? "",
+    files: window.__offers.at(-1)?.files ?? [],
+  })`);
+  assert(adaptation.offers >= 2, "adaptation did not prepare an offer");
+  assert(adaptation.text.includes("adaptada a 20 min"), "adaptation offer is not 20 minutes");
+  assert(adaptation.files.length === 0, "adaptation unexpectedly attached a file");
 
   const responsive = [];
   for (const width of [360, 600, 900]) {

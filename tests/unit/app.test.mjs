@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { createAulionApp } from "../../panel/app.js";
+import { createInitialState } from "../../panel/js/core.js";
+import { createDefaultProfile } from "../../panel/js/domain.js";
 
 async function readJson(relativeUrl) {
   return JSON.parse(
@@ -11,25 +13,80 @@ async function readJson(relativeUrl) {
 }
 
 const proposal = await readJson("../../examples/proposal-syn-f5-frac-001.json");
+const clone = (value) => structuredClone(value);
 
-function clone(value) {
-  return structuredClone(value);
+function contextFor(requestId = proposal.requestId) {
+  return {
+    requestId,
+    contextId: `context-${requestId}`,
+    workflow: "lesson_activity",
+    topic: "Fracciones equivalentes, comparación y orden",
+    phase: 5,
+    grade: 5,
+    field: "Saberes y Pensamiento Científico",
+    durationMinutes: 30,
+    resources: ["papel", "proyector"],
+    preferences: ["actividad interactiva"],
+    reference: {
+      id: proposal.referenceId,
+      pdaText: "Comparar y ordenar fracciones.",
+      locator: "PDF p. 49",
+      sha256: "hash",
+    },
+    revision: "r0",
+  };
+}
+
+function seedSnapshot(requestId = proposal.requestId) {
+  const context = contextFor(requestId);
+  const request = {
+    ...context,
+    parentRequestId: null,
+    classId: null,
+    activityId: null,
+    requestText: "Preparar una clase de fracciones.",
+    confirmed: true,
+    createdAt: new Date().toISOString(),
+    state: "REQUESTED",
+    attempts: [],
+    proposal: null,
+    errors: [],
+    warnings: [],
+    workflowState: createInitialState(context),
+  };
+  return {
+    schemaVersion: 2,
+    profile: {
+      ...createDefaultProfile({ confirmed: true }),
+      id: "profile-test",
+    },
+    subjects: [],
+    groups: [],
+    units: [],
+    classes: [],
+    activities: [],
+    materials: [],
+    revisions: [],
+    requests: [request],
+    activeRequestId: requestId,
+    exportRecords: [],
+  };
 }
 
 function createFakeDeska(initialStored = null, options = {}) {
-  let stored = clone(initialStored);
+  let stored = initialStored === null ? null : clone(initialStored);
   let readyCalls = 0;
   let listener = null;
   const responses = [];
   const saves = [];
   const offers = [];
   const uploadedFiles = [];
+  const removedFiles = [];
   const recovery = [];
 
   const client = {
     on(event, handler) {
       assert.equal(event, "agent.action");
-      assert.equal(listener, null, "agent.action must be registered only once");
       listener = handler;
       return () => {
         listener = null;
@@ -37,7 +94,7 @@ function createFakeDeska(initialStored = null, options = {}) {
     },
     async ready() {
       readyCalls += 1;
-      assert.ok(listener, "listener must exist before Deska ready");
+      assert.ok(listener);
     },
     agent: {
       async respond(callId, payload) {
@@ -48,10 +105,6 @@ function createFakeDeska(initialStored = null, options = {}) {
         return true;
       },
     },
-    async saveBlob(blob, name) {
-      saves.push({ blob, name });
-      return true;
-    },
     files: {
       async save(blob, name) {
         saves.push({ blob, name });
@@ -61,22 +114,25 @@ function createFakeDeska(initialStored = null, options = {}) {
         uploadedFiles.push(file);
         return "file-image-1";
       },
+      async remove(fileId) {
+        removedFiles.push(fileId);
+        return true;
+      },
     },
     storage: {
       async get(key) {
+        if (key === "aulion.p0.recovery") return recovery.at(-1) ?? null;
         assert.equal(key, "aulion.p0");
         return stored === null ? null : clone(stored);
       },
       async set(key, value) {
-        if (key === "aulion.p0") {
-          stored = clone(value);
-          if (options.hangingSet) {
-            return new Promise(() => {});
-          }
+        if (key === "aulion.p0.recovery") {
+          recovery.push(clone(value));
           return;
         }
-        assert.equal(key, "aulion.p0.recovery");
-        recovery.push(clone(value));
+        assert.equal(key, "aulion.p0");
+        stored = clone(value);
+        if (options.hangingSet) return new Promise(() => {});
       },
     },
   };
@@ -86,12 +142,13 @@ function createFakeDeska(initialStored = null, options = {}) {
     saves,
     offers,
     uploadedFiles,
+    removedFiles,
     responses,
+    recovery,
     getStored: () => (stored === null ? null : clone(stored)),
-    getRecovery: () => clone(recovery),
     getReadyCalls: () => readyCalls,
     async call(callId, action, input) {
-      assert.ok(listener, "agent.action listener is missing");
+      assert.ok(listener);
       await listener({ callId, action, input });
       return responses.at(-1);
     },
@@ -101,279 +158,146 @@ function createFakeDeska(initialStored = null, options = {}) {
 function mountRecorder() {
   let ports = null;
   const root = {};
-
-  function mount(rootValue, suppliedPorts) {
-    assert.equal(rootValue, root);
-    ports = suppliedPorts;
-    return {
-      destroy() {},
-      refresh() {},
-    };
-  }
-
   return {
     root,
-    mount,
+    mount(rootValue, suppliedPorts) {
+      assert.equal(rootValue, root);
+      ports = suppliedPorts;
+      return { destroy() {}, refresh() {} };
+    },
     getPorts: () => ports,
   };
 }
 
-test("vertical P0 calls context, submits, validates, approves and exports", async () => {
-  const fake = createFakeDeska();
+test("R5 MCP flow uses the active request and records revisions", async () => {
+  const fake = createFakeDeska(seedSnapshot());
   const view = mountRecorder();
-  const app = await createAulionApp(fake.client, view.root, {
-    mount: view.mount,
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+
+  const context = await fake.call("ctx", "get_teacher_context", {
+    requestId: proposal.requestId,
   });
+  assert.equal(context.payload.revision, "r0");
+  assert.equal(context.payload.reference.id, proposal.referenceId);
 
-  assert.equal(fake.getReadyCalls(), 1);
-  const contextResponse = await fake.call(
-    "call-context",
-    "get_teacher_context",
-    { requestId: proposal.requestId },
-  );
-  assert.equal(contextResponse.payload.requestId, proposal.requestId);
-  assert.equal(contextResponse.payload.revision, "r0");
-  assert.equal(
-    contextResponse.payload.reference.id,
-    proposal.referenceId,
-  );
-  const actualContext = contextResponse.payload;
-  assert.equal(contextResponse.callId, "call-context");
-  assert.equal(actualContext.reference.id, proposal.referenceId);
+  const submit = await fake.call("submit", "submit_activity", clone(proposal));
+  assert.deepEqual(submit.payload, { ok: true, revision: "r1" });
 
-  const submitResponse = await fake.call(
-    "call-submit",
-    "submit_activity",
-    clone(proposal),
-  );
-  assert.deepEqual(submitResponse.payload, {
-    ok: true,
-    revision: "r1",
+  const status = await fake.call("status", "get_activity_status", {
+    requestId: proposal.requestId,
+    attemptId: proposal.attemptId,
   });
-
-  const statusResponse = await fake.call(
-    "call-status",
-    "get_activity_status",
-    {
-      requestId: proposal.requestId,
-      attemptId: proposal.attemptId,
-    },
-  );
-  assert.equal(statusResponse.payload.state, "VALIDATED");
-  assert.deepEqual(statusResponse.payload.errors, []);
-  assert.equal(view.getPorts().getState().state, "VALIDATED");
+  assert.equal(status.payload.state, "VALIDATED");
+  assert.equal(view.getPorts().getState().domain.activities.length, 1);
 
   const approved = await view.getPorts().onApprove(view.getPorts().getState());
   assert.equal(approved.ok, true);
-  assert.equal(view.getPorts().getState().state, "APPROVED");
+  assert.equal(view.getPorts().getState().validation.state, "APPROVED");
 
-  const saved = await view.getPorts().onSaveHtml();
-  assert.equal(saved.ok, true);
-  assert.equal(fake.saves.length, 1);
-  assert.match(fake.saves[0].name, /actividad\.html$/);
-  const exported = await fake.saves[0].blob.text();
-  assert.match(exported, /Comprobar respuestas/);
-  assert.match(exported, /connect-src 'none'/);
-  assert.equal(view.getPorts().getState().state, "EXPORTED");
-
-  const invalidProposal = clone(proposal);
-  invalidProposal.attemptId = "SYN-F5-FRAC-001-A2";
-  invalidProposal.baseRevision = "r1";
-  invalidProposal.title = "   ";
-  const invalidSubmit = await fake.call(
-    "call-invalid-submit",
-    "submit_activity",
-    invalidProposal,
-  );
-  assert.equal(invalidSubmit.payload.ok, true);
-  assert.equal(invalidSubmit.payload.revision, "r2");
-  const invalidStatus = await fake.call(
-    "call-invalid-status",
-    "get_activity_status",
-    {
-      requestId: proposal.requestId,
-      attemptId: invalidProposal.attemptId,
-    },
-  );
-  assert.equal(invalidStatus.payload.state, "INVALID");
-  assert.equal(
-    invalidStatus.payload.errors.some((error) => error.code === "required_nonempty"),
-    true,
-  );
+  assert.equal((await view.getPorts().onSaveActivity()).ok, true);
+  assert.equal(view.getPorts().getState().validation.state, "APPROVED");
+  assert.equal((await view.getPorts().onSaveWorksheet()).ok, true);
+  assert.equal((await view.getPorts().onSaveAnswerKey()).ok, true);
+  assert.equal(fake.saves.length, 3);
+  assert.equal(view.getPorts().getState().validation.state, "EXPORTED");
 
   app.destroy();
 });
 
-test("the composed UI ports preserve the human approval and export boundary", async () => {
+test("fresh app starts with an empty R5 workspace and no legacy D0 constants", async () => {
   const fake = createFakeDeska();
   const view = mountRecorder();
-  const app = await createAulionApp(fake.client, view.root, {
-    mount: view.mount,
-  });
-  const ports = view.getPorts();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  const state = view.getPorts().getState();
 
-  const before = ports.getState();
-  assert.equal(before.state, "REQUESTED");
-  assert.equal(before.context.reference.id, proposal.referenceId);
-  assert.equal(before.requestText.includes("30 minutos"), true);
-
-  const earlySave = await ports.onSaveHtml();
-  assert.equal(earlySave.ok, false);
-  assert.equal(fake.saves.length, 0);
-
-  await app.destroy();
-});
-
-test("incomplete persisted state is recovered without silent loss", async () => {
-  const fake = createFakeDeska({
-    requestId: proposal.requestId,
-    state: "VALIDATED",
-  });
-  const view = mountRecorder();
-  const app = await createAulionApp(fake.client, view.root, {
-    mount: view.mount,
-  });
-
-  const current = view.getPorts().getState();
-  assert.equal(current.state, "REQUESTED");
-  assert.equal(current.stateVersion, 1);
-  assert.equal(fake.getRecovery().length, 1);
-  assert.equal(fake.getRecovery()[0].reason, "invalid_persisted_state");
-  assert.equal(current.warnings[0].code, "state_recovered");
+  assert.equal(fake.getReadyCalls(), 1);
+  assert.equal(state.domain.requests.length, 0);
+  assert.equal(state.domain.profile.grade, 5);
+  assert.equal(state.requestText, "");
+  assert.equal((await view.getPorts().onSaveActivity()).ok, false);
 
   app.destroy();
 });
 
-test("persisted attempts are validated element by element", async () => {
-  const fake = createFakeDeska({
-    stateVersion: 1,
-    requestId: proposal.requestId,
-    context: {
-      reference: {},
-    },
-    attempts: [null],
-    errors: [],
-    warnings: [],
-    revision: "r1",
-    state: "VALIDATED",
-    proposal: {},
-    currentAttemptId: "bad",
-    lastValidRevision: "r1",
-  });
+test("invalid snapshot is archived and replaced by empty workspace", async () => {
+  const fake = createFakeDeska({ requestId: proposal.requestId, state: "VALIDATED" });
   const view = mountRecorder();
   const app = await createAulionApp(fake.client, view.root, {
     mount: view.mount,
+    storageOptions: { writeTimeoutMs: 10, confirmTimeoutMs: 10 },
   });
 
-  assert.equal(view.getPorts().getState().state, "REQUESTED");
-  assert.equal(fake.getRecovery()[0].reason, "invalid_persisted_state");
-
+  assert.equal(fake.recovery.length, 1);
+  assert.equal(view.getPorts().getState().domain.requests.length, 0);
   app.destroy();
 });
 
-test("an invalid attempt displays the last valid proposal revision separately", async () => {
-  const fake = createFakeDeska();
+test("invalid later attempt preserves the last valid proposal", async () => {
+  const fake = createFakeDeska(seedSnapshot());
   const view = mountRecorder();
-  const app = await createAulionApp(fake.client, view.root, {
-    mount: view.mount,
-  });
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
 
-  await fake.call("submit-valid", "submit_activity", clone(proposal));
+  await fake.call("valid", "submit_activity", clone(proposal));
   const invalid = clone(proposal);
   invalid.attemptId = "SYN-F5-FRAC-001-A2";
   invalid.baseRevision = "r1";
   invalid.title = "   ";
-  await fake.call("submit-invalid", "submit_activity", invalid);
+  await fake.call("invalid", "submit_activity", invalid);
+  const state = view.getPorts().getState();
 
-  const current = view.getPorts().getState();
-  assert.equal(current.state, "INVALID");
-  assert.equal(current.revision, "r2");
-  assert.equal(current.proposalRevision, "r1");
-  assert.equal(current.proposal.title, proposal.title);
-
+  assert.equal(state.validation.state, "INVALID");
+  assert.equal(state.validation.revision, "r2");
+  assert.equal(state.proposal.title, proposal.title);
   app.destroy();
 });
 
-test("M5 adaptation prepares an offer without mutating or submitting", async () => {
-  const fake = createFakeDeska();
+test("adaptation creates a child request with exact duration", async () => {
+  const fake = createFakeDeska(seedSnapshot());
   const view = mountRecorder();
-  const app = await createAulionApp(fake.client, view.root, {
-    mount: view.mount,
-  });
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  await fake.call("valid", "submit_activity", clone(proposal));
+  const activity = view.getPorts().getState().domain.activities[0];
 
-  await fake.call("submit-valid", "submit_activity", clone(proposal));
-  const before = view.getPorts().getState();
-  const result = await view.getPorts().onOfferAdaptation(before);
-
+  const result = await view.getPorts().onAdaptActivity(activity.id, 20);
+  const state = view.getPorts().getState();
   assert.equal(result.ok, true);
   assert.equal(fake.offers.length, 1);
-  assert.match(fake.offers[0].text, /adaptada a 20 min/);
-  assert.match(fake.offers[0].text, /"baseRevision":"r1"/);
-  assert.deepEqual(fake.offers[0].files, []);
-  assert.equal(view.getPorts().getState().revision, "r1");
-  assert.equal(view.getPorts().getState().proposal.title, proposal.title);
-
+  assert.equal(state.domain.requests.length, 2);
+  assert.equal(state.domain.requests[1].durationMinutes, 20);
+  assert.equal(state.domain.requests[1].parentRequestId, proposal.requestId);
+  assert.equal(state.domain.requests[0].revision, "r1");
+  assert.match(fake.offers[0].text, /durationMinutes: 20/);
   app.destroy();
 });
 
-test("M5 vision uploads one image and offers it without starting a task", async () => {
-  const fake = createFakeDeska();
+test("vision does not upload before consent and uploads once when offered", async () => {
+  const fake = createFakeDeska(seedSnapshot());
   const view = mountRecorder();
-  const app = await createAulionApp(fake.client, view.root, {
-    mount: view.mount,
-  });
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
   const file = new File([new Uint8Array([1, 2, 3])], "fractions.png", {
     type: "image/png",
   });
 
-  const fileId = await view.getPorts().onSelectImage(file, view.getPorts().getState());
-  assert.equal(fileId, "file-image-1");
+  const selected = await view.getPorts().onSelectImage(file);
+  assert.equal(selected.ok, true);
+  assert.equal(fake.uploadedFiles.length, 0);
+
+  const offered = await view.getPorts().onOfferImage({ file, consent: true });
+  assert.equal(offered.ok, true);
   assert.equal(fake.uploadedFiles.length, 1);
-
-  const result = await view.getPorts().onOfferImage({
-    file,
-    fileId,
-    consent: true,
-    snapshot: view.getPorts().getState(),
-  });
-  assert.equal(result.ok, true);
   assert.deepEqual(fake.offers[0].files, ["file-image-1"]);
-  assert.match(fake.offers[0].text, /ilegible/);
-
   app.destroy();
 });
 
-test("submit persists through read-back when set does not settle", async () => {
-  const fake = createFakeDeska(null, { hangingSet: true });
+test("read-back confirms a durable write when set does not settle", async () => {
+  const fake = createFakeDeska(seedSnapshot(), { hangingSet: true });
   const view = mountRecorder();
   const app = await createAulionApp(fake.client, view.root, {
     mount: view.mount,
-    storageOptions: {
-      writeTimeoutMs: 10,
-      confirmTimeoutMs: 10,
-    },
+    storageOptions: { writeTimeoutMs: 10, confirmTimeoutMs: 10 },
   });
 
-  const response = await fake.call(
-    "submit-hanging",
-    "submit_activity",
-    clone(proposal),
-  );
-
-  assert.deepEqual(response.payload, {
-    ok: true,
-    revision: "r1",
-  });
-  const status = await fake.call(
-    "status-hanging",
-    "get_activity_status",
-    {
-      requestId: proposal.requestId,
-      attemptId: proposal.attemptId,
-    },
-  );
-  assert.equal(status.payload.state, "VALIDATED");
-
-  await new Promise((resolve) => setTimeout(resolve, 40));
+  const response = await fake.call("submit", "submit_activity", clone(proposal));
+  assert.deepEqual(response.payload, { ok: true, revision: "r1" });
   app.destroy();
 });

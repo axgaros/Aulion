@@ -1854,6 +1854,15 @@ function buildHome(documentRef, workspace, options) {
 
   content.append(buildSummary(documentRef, workspace));
 
+  if (workspace.legacy.proposal) {
+    content.append(buildLegacyWorkspace(
+      documentRef,
+      workspace.legacy,
+      options.ports,
+      options,
+    ));
+  }
+
   const recents = makeElement(documentRef, "section", "panel-card");
   const header = makeElement(documentRef, "div", "section-header");
   header.append(
@@ -2847,11 +2856,18 @@ function buildShell(documentRef, workspace, options) {
 
   main.append(buildWorkspaceContent(documentRef, workspace, options));
   frame.append(main);
-  frame.append(
-    workspace.isLegacy
-      ? buildLegacyActionsSection(documentRef, workspace.legacy, options.ports, options)
-      : buildR5Footer(documentRef, workspace, options),
-  );
+  if (workspace.isLegacy || workspace.legacy.proposal) {
+    frame.append(
+      buildLegacyActionsSection(
+        documentRef,
+        workspace.legacy,
+        options.ports,
+        options,
+      ),
+    );
+  } else {
+    frame.append(buildR5Footer(documentRef, workspace, options));
+  }
   shell.append(frame);
   return shell;
 }

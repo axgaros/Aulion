@@ -296,6 +296,9 @@ export function createRequest(domain, input, options = {}) {
     contextId: text(input.contextId, 80) || `context-${id}`,
     workflow: text(input.workflow, 40) || "lesson_activity",
     topic,
+    phase: integer(input.phase, 1, 6, domain.profile.phase ?? null),
+    grade: integer(input.grade, 1, 6, domain.profile.grade ?? null),
+    field: text(input.field, 120) || domain.profile.field || "",
     requestText,
     durationMinutes,
     resources: stringList(input.resources ?? domain.profile.resources),
@@ -304,6 +307,8 @@ export function createRequest(domain, input, options = {}) {
     state: "REQUESTED",
     revision: "r0",
     attempts: [],
+    errors: [],
+    warnings: [],
     confirmed: input.confirmed === true,
     createdAt: new Date().toISOString(),
   };
@@ -388,7 +393,21 @@ export function recordRevision(domain, requestId, revision, options = {}) {
       ...bounded.domain,
       requests: bounded.domain.requests.map((item) =>
         item.requestId === requestId
-          ? { ...item, revision: `r${item.attempts.length + 1}`, state: record.state, attempts: [...item.attempts, record.id] }
+          ? {
+              ...item,
+              revision: `r${item.attempts.length + 1}`,
+              state: record.state,
+              attempts: [
+                ...item.attempts,
+                {
+                  attemptId: record.attemptId,
+                  revision: `r${item.attempts.length + 1}`,
+                  state: record.state,
+                  errors: [],
+                  warnings: [],
+                },
+              ],
+            }
           : item,
       ),
       activities: bounded.domain.activities.map((item) =>

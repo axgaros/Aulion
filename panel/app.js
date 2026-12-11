@@ -1,50 +1,35 @@
+import curriculum from "./knowledge/curriculum.json" with { type: "json" };
+
 import {
-  createInitialState,
-  createAdaptedProposal,
   approveProposal,
+  createAdaptedProposal,
+  createInitialState,
   submitProposal,
   transitionToExported,
 } from "./js/core.js";
+import {
+  createActivity,
+  createChildRequest,
+  createClass,
+  createDefaultProfile,
+  createGroup,
+  createRequest,
+  createSubject,
+  createUnit,
+  linkActivityToClass,
+} from "./js/domain.js";
 import { createDeskaAdapter } from "./js/deska-adapter.js";
 import { createStorageApi } from "./js/storage.js";
 import { prepareAgentOffer } from "./js/agent.js";
-import { mount } from "./js/ui.js";
 import {
   renderActivityHtml,
   renderAnswerKey,
   renderPrintableSheet,
 } from "./js/export.js";
+import { mount } from "./js/ui.js";
 
-const REQUEST_ID = "D0-SYN-F5-FRAC-001";
-const REQUEST_TEXT =
-  "Mañana tengo 30 minutos para reforzar fracciones en quinto, papel y proyector. Haz una clase y una actividad interactiva e imprimible con clave.";
-const REFERENCE = Object.freeze({
-  id: "aulion-sep-f5-q5-fracciones-equivalentes",
-  pdaText:
-    "Resuelve situaciones problemáticas que implican comparar y ordenar fracciones a partir de construir fracciones equivalentes al multiplicar o dividir al numerador y al denominador por un mismo número.",
-  locator: "PDF p. 49 / impresa p. 49, columna Quinto grado, contenido Estudio de los números",
-  sha256:
-    "EB1F3B146E45B34A715F310EDE78F016B25D991EC32EB8E43AC69A7755F7FB90",
-});
-
-const CONTEXT = Object.freeze({
-  requestId: REQUEST_ID,
-  contextId: "D0-SYN-CONTEXT-001",
-  workflow: "lesson_activity",
-  topic: "Fracciones equivalentes, comparación y orden",
-  phase: 5,
-  grade: 5,
-  field: "Saberes y Pensamiento Científico",
-  durationMinutes: 30,
-  resources: ["papel", "proyector", "pizarra"],
-  preferences: [
-    "actividad interactiva",
-    "ficha imprimible",
-    "clave separada",
-  ],
-  reference: REFERENCE,
-  revision: "r0",
-});
+const REFERENCES = Object.freeze(curriculum.references ?? []);
+const EXPORT_KINDS = Object.freeze(["activity", "worksheet", "key"]);
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -54,95 +39,207 @@ function makeError(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
-function requireInputText(input, field) {
-  if (!isRecord(input) || typeof input[field] !== "string" || !input[field].trim()) {
-    throw makeError("invalid_input", `${field} must be a non-empty string`);
-  }
-
-  return input[field].trim();
+function nextId(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function attemptFor(state, input) {
-  if (!isRecord(input)) {
-    throw makeError("invalid_input", "input must be an object");
+function normalizeWorkspace(value) {
+  if (!isRecord(value) || value.schemaVersion !== 2) {
+    throw makeError("failed", "El almacenamiento no produjo un snapshot R5 válido.");
   }
-
-  const requestId = requireInputText(input, "requestId");
-  const attemptId = requireInputText(input, "attemptId");
-
-  if (requestId !== state.requestId) {
-    throw makeError("request_not_found", "requestId does not match the active request");
-  }
-
-  const attempt = state.attempts.find((item) => item.attemptId === attemptId);
-  if (!attempt) {
-    throw makeError("invalid_input", "attemptId is unknown");
-  }
-
-  return attempt;
-}
-
-function snapshot(state) {
-  const showingLastValid =
-    state.state === "INVALID" &&
-    isRecord(state.lastValidProposal) &&
-    typeof state.lastValidRevision === "string";
-  const displayedProposal = showingLastValid
-    ? state.lastValidProposal
-    : state.proposal;
-  const displayedRevision = showingLastValid
-    ? state.lastValidRevision
-    : state.revision;
 
   return {
+    schemaVersion: 2,
+    profile: isRecord(value.profile)
+      ? value.profile
+      : createDefaultProfile(),
+    subjects: Array.isArray(value.subjects) ? value.subjects : [],
+    groups: Array.isArray(value.groups) ? value.groups : [],
+    units: Array.isArray(value.units) ? value.units : [],
+    classes: Array.isArray(value.classes) ? value.classes : [],
+    activities: Array.isArray(value.activities) ? value.activities : [],
+    materials: Array.isArray(value.materials) ? value.materials : [],
+    revisions: Array.isArray(value.revisions) ? value.revisions : [],
+    requests: Array.isArray(value.requests) ? value.requests : [],
+    activeRequestId: typeof value.activeRequestId === "string"
+      ? value.activeRequestId
+      : null,
+    exportRecords: Array.isArray(value.exportRecords) ? value.exportRecords : [],
+  };
+}
+
+function activeRequest(workspace) {
+  if (!workspace.activeRequestId) return null;
+  return workspace.requests.find(
+    (request) => request.requestId === workspace.activeRequestId,
+  ) ?? null;
+}
+
+function requestContext(request) {
+  return {
+    requestId: request.requestId,
+    contextId: request.contextId,
+    workflow: request.workflow,
+    topic: request.topic,
+    phase: request.phase,
+    grade: request.grade,
+    field: request.field,
+    durationMinutes: request.durationMinutes,
+    resources: request.resources,
+    preferences: request.preferences,
+    reference: request.reference,
+    revision: request.revision,
+    parentRequestId: request.parentRequestId,
+    classId: request.classId,
+    activityId: request.activityId,
+    confirmed: request.confirmed,
+    requestText: request.requestText,
+  };
+}
+
+function workflowFor(request) {
+  if (isRecord(request.workflowState)) {
+    return request.workflowState;
+  }
+
+  const state = createInitialState(requestContext(request));
+  return {
     ...state,
-    proposal: displayedProposal,
-    proposalRevision: displayedRevision,
-    request: {
-      requestId: REQUEST_ID,
-      text: REQUEST_TEXT,
-    },
-    requestText: REQUEST_TEXT,
-    validation: {
-      state: state.state,
-      revision: state.revision,
-      errors: state.errors ?? [],
-      warnings: state.warnings ?? [],
+    revision: request.revision || "r0",
+    state: request.state || "REQUESTED",
+    attempts: Array.isArray(request.attempts) ? request.attempts : [],
+    proposal: isRecord(request.proposal) ? request.proposal : null,
+    errors: Array.isArray(request.errors) ? request.errors : [],
+    warnings: Array.isArray(request.warnings) ? request.warnings : [],
+  };
+}
+
+function findReference(topic) {
+  const normalized = String(topic ?? "").toLowerCase();
+  if (normalized.includes("fraccion") || normalized.includes("fracción")) {
+    return REFERENCES.find((item) => item.id.includes("fracciones")) ?? null;
+  }
+  if (normalized.includes("decimal")) {
+    return REFERENCES.find((item) => item.id.includes("decimales")) ?? null;
+  }
+  return null;
+}
+
+function filename(request, revision, suffix) {
+  const safeRequest = request.requestId.replace(/[^a-z0-9_-]/gi, "-");
+  const safeRevision = revision.replace(/[^a-z0-9_-]/gi, "-");
+  return `aulion-${safeRequest}-${safeRevision}-${suffix}.html`;
+}
+
+function createRequestWithWorkflow(
+  workspace,
+  input,
+) {
+  const result = createRequest(workspace, {
+    ...input,
+    confirmed: true,
+  });
+  if (!result.ok) return result;
+
+  const request = {
+    ...result.request,
+    proposal: null,
+    workflowState: createInitialState(requestContext(result.request)),
+  };
+  return {
+    ...result,
+    request,
+    domain: {
+      ...result.domain,
+      requests: result.domain.requests.map((item) =>
+        item.requestId === request.requestId ? request : item,
+      ),
     },
   };
 }
 
-function filename(revision, suffix) {
-  const safeRevision = String(revision).replace(/[^a-z0-9_-]/gi, "-");
-  return `aulion-${safeRevision}-${suffix}.html`;
+function upsertValidActivity(workspace, request, workflowState, revision) {
+  const activityId = request.activityId || nextId("activity");
+  const proposal = workflowState.proposal;
+  const existing = workspace.activities.find((item) => item.id === activityId);
+  const revisionRecord = {
+    id: nextId("revision"),
+    activityId,
+    requestId: request.requestId,
+    attemptId: revision.attemptId,
+    parentRevisionId: request.parentRequestId
+      ? workspace.revisions.find((item) => item.requestId === request.parentRequestId)?.id ?? null
+      : null,
+    state: "VALIDATED",
+    proposal: structuredClone(proposal),
+    changes: request.parentRequestId
+      ? { durationMinutes: request.durationMinutes, adapted: true }
+      : {},
+    createdAt: new Date().toISOString(),
+  };
+  const nextActivities = existing
+    ? workspace.activities.map((item) =>
+        item.id === activityId
+          ? {
+              ...item,
+              title: proposal.title,
+              objective: proposal.objective,
+              referenceId: proposal.referenceId,
+              revisionIds: [...item.revisionIds, revisionRecord.id],
+            }
+          : item,
+      )
+    : [
+        ...workspace.activities,
+        {
+          id: activityId,
+          title: proposal.title,
+          objective: proposal.objective,
+          subjectId: request.subjectId ?? null,
+          referenceId: proposal.referenceId,
+          componentType: "assessment",
+          parameters: {},
+          revisionIds: [revisionRecord.id],
+          createdAt: new Date().toISOString(),
+        },
+      ];
+
+  return {
+    ...workspace,
+    activities: nextActivities,
+    revisions: [...workspace.revisions, revisionRecord],
+  };
 }
 
-function isValidPersistedState(stored) {
-  return (
-    isRecord(stored) &&
-    stored.stateVersion === 1 &&
-    stored.requestId === REQUEST_ID &&
-    isRecord(stored.context) &&
-    isRecord(stored.context.reference) &&
-    Array.isArray(stored.attempts) &&
-    stored.attempts.every((attempt) => (
-      isRecord(attempt) &&
-      typeof attempt.attemptId === "string" &&
-      typeof attempt.revision === "string" &&
-      typeof attempt.state === "string" &&
-      isRecord(attempt.proposal) &&
-      Array.isArray(attempt.errors) &&
-      Array.isArray(attempt.warnings)
-    )) &&
-    Array.isArray(stored.errors) &&
-    Array.isArray(stored.warnings) &&
-    typeof stored.revision === "string" &&
-    typeof stored.state === "string" &&
-    Object.hasOwn(stored, "proposal") &&
-    (stored.proposal === null || isRecord(stored.proposal)) &&
-    (stored.currentAttemptId === null || typeof stored.currentAttemptId === "string") &&
-    (stored.lastValidRevision === null || typeof stored.lastValidRevision === "string")
-  );
+function snapshotEnvelope(workspace, uiState) {
+  const request = activeRequest(workspace);
+  const workflow = request ? workflowFor(request) : null;
+  const validation = workflow
+    ? {
+        state: workflow.state,
+        revision: workflow.revision,
+        errors: workflow.errors ?? [],
+        warnings: workflow.warnings ?? [],
+      }
+    : {};
+
+  return {
+    snapshot: workspace,
+    domain: workspace,
+    selectedView: uiState.selectedView,
+    selection: uiState.selection,
+    filters: uiState.filters,
+    search: uiState.search,
+    busy: uiState.busy,
+    request: request ? { text: request.requestText, revision: request.revision } : undefined,
+    requestText: request?.requestText ?? "",
+    context: workflow?.context,
+    proposal: workflow?.proposal,
+    proposalRevision: workflow?.proposalRevision,
+    validation,
+    errors: workflow?.errors ?? [],
+    warnings: workflow?.warnings ?? [],
+  };
 }
 
 export async function createAulionApp(deska, root, options = {}) {
@@ -151,253 +248,526 @@ export async function createAulionApp(deska, root, options = {}) {
   }
 
   const adapter = createDeskaAdapter(deska);
-  const storage = createStorageApi(deska, options.storageOptions);
+  const storage = createStorageApi(deska, {
+    legacyCompatibility: false,
+    ...options.storageOptions,
+  });
   const listeners = new Set();
-  let state = null;
+  const uiState = {
+    selectedView: "home",
+    selection: {},
+    filters: {},
+    search: "",
+    busy: false,
+  };
+  let workspace = null;
   let mounted = null;
 
   const notify = () => {
-    const value = snapshot(state);
-    for (const listener of listeners) {
-      listener(value);
-    }
+    const value = snapshotEnvelope(workspace, uiState);
+    for (const listener of listeners) listener(value);
   };
 
-  const queuePersist = (snapshot) =>
-    storage.withWriteQueue(() => storage.saveState(snapshot));
+  const ensureWorkspace = async () => {
+    if (workspace) return workspace;
+    const stored = normalizeWorkspace(await storage.loadState());
+    workspace = {
+      ...stored,
+      profile: isRecord(stored.profile) ? stored.profile : createDefaultProfile(),
+    };
+    if (!isRecord(stored.profile)) {
+      workspace = await storage.saveState(workspace) ?? workspace;
+    }
+    storage.setCurrentRequestId(workspace.activeRequestId);
+    return workspace;
+  };
 
-  const persist = async () => {
-    await queuePersist(state);
+  const commit = async (mutator, control) => {
+    await ensureWorkspace();
+    const next = await storage.commitState(
+      (current) => mutator(normalizeWorkspace(current)),
+      control,
+    );
+    workspace = normalizeWorkspace(next);
+    storage.setCurrentRequestId(workspace.activeRequestId);
     notify();
+    return workspace;
   };
 
-  const ensureState = async () => {
-    if (state) return state;
-
-    const stored = await storage.loadState();
-    const validStored = isValidPersistedState(stored);
-
-    if (validStored) {
-      state = stored;
-    } else {
-      if (stored !== null && stored !== undefined) {
-        await storage.saveRecovery({
-          reason: "invalid_persisted_state",
-          previous: stored,
-        });
-      }
-      state = createInitialState(CONTEXT);
-      if (stored !== null && stored !== undefined) {
-        state.warnings = [{
-          field: "storage",
-          code: "state_recovered",
-          message: "El estado local incompatible se conservó en la copia de recuperación y se inició una solicitud segura.",
-        }];
-      }
-      await persist();
-    }
-
-    return state;
-  };
-
-  const executeSave = async (render, suffix) => {
-    await ensureState();
-
-    if (!["APPROVED", "EXPORTED"].includes(state.state)) {
-      return { ok: false, message: "La propuesta todavía no está aprobada." };
-    }
-
-    const html = render(state);
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const saved = await adapter.saveBlob(blob, filename(state.revision, suffix));
-
-    if (!saved) {
-      return {
-        ok: false,
-        cancelled: true,
-        message: "El guardado fue cancelado; la revisión no se marca como exportada.",
-      };
-    }
-
-    const transition = transitionToExported(state, state.revision);
-    if (!transition.ok) {
-      return { ok: false, message: transition.message ?? "No se pudo actualizar el estado." };
-    }
-
-    state = transition.state;
-    await persist();
-    return { ok: true, saved: true, message: "Archivo guardado." };
+  const prepareOffer = async (request, instruction, fileOptions) => {
+    await prepareAgentOffer(
+      requestContext(request),
+      instruction,
+      fileOptions,
+      deska,
+    );
   };
 
   const handlers = {
     async get_teacher_context(input) {
-      const requestId = requireInputText(input, "requestId");
-      await ensureState();
-
-      if (requestId !== state.requestId) {
-        throw makeError("request_not_found", "requestId does not match the active request");
+      await ensureWorkspace();
+      const requestId = typeof input?.requestId === "string" ? input.requestId.trim() : "";
+      const request = workspace.requests.find((item) => item.requestId === requestId);
+      if (!request) {
+        throw makeError("not_found", "La solicitud no existe en este workspace.");
       }
-
-      return {
-        ...state.context,
-        requestId: state.requestId,
-        revision: state.revision,
-      };
+      if (workspace.activeRequestId !== requestId) {
+        throw makeError("conflict", "La solicitud no es la selección activa.");
+      }
+      return requestContext(request);
     },
 
     async submit_activity(input) {
-      await ensureState();
-      const result = submitProposal(state, input, state.context);
-
-      if (!result.ok) {
-        throw makeError(result.code, result.message);
+      const requestId = typeof input?.requestId === "string" ? input.requestId.trim() : "";
+      const current = await ensureWorkspace();
+      const currentRequest = current.requests.find((item) => item.requestId === requestId);
+      if (!currentRequest || currentRequest.readOnly || !currentRequest.confirmed) {
+        throw makeError("not_found", "La solicitud no admite respuestas del agente.");
       }
 
-      state = result.state;
-      await persist();
-      return {
-        ok: true,
-        revision: result.revision,
-      };
+      let responseRevision = null;
+      await commit((domain) => {
+        const request = domain.requests.find((item) => item.requestId === requestId);
+        if (!request) throw makeError("not_found", "Solicitud no encontrada.");
+        const state = workflowFor(request);
+        const result = submitProposal(state, input, requestContext(request));
+        if (!result.ok) throw makeError(result.code, result.message);
+
+        responseRevision = result.revision;
+        let next = {
+          ...domain,
+          requests: domain.requests.map((item) =>
+            item.requestId === requestId
+              ? {
+                  ...item,
+                  revision: result.revision,
+                  state: result.state.state,
+                  workflowState: result.state,
+                  attempts: result.state.attempts,
+                  proposal: result.state.proposal,
+                  lastValidProposal: result.state.lastValidProposal,
+                  lastValidRevision: result.state.lastValidRevision,
+                  invalidProposal: result.state.invalidProposal,
+                  errors: result.state.errors,
+                  warnings: result.state.warnings,
+                }
+              : item,
+          ),
+        };
+
+        if (result.valid) {
+          next = upsertValidActivity(next, request, result.state, {
+            attemptId: input.attemptId,
+          });
+        }
+        return next;
+      }, { requestId, expectedRevision: input.baseRevision });
+
+      return { ok: true, revision: responseRevision };
     },
 
     async get_activity_status(input) {
-      await ensureState();
-      const attempt = attemptFor(state, input);
-
+      await ensureWorkspace();
+      const requestId = typeof input?.requestId === "string" ? input.requestId.trim() : "";
+      const attemptId = typeof input?.attemptId === "string" ? input.attemptId.trim() : "";
+      const request = workspace.requests.find((item) => item.requestId === requestId);
+      if (!request) throw makeError("not_found", "Solicitud no encontrada.");
+      const attempt = (request.attempts ?? []).find((item) => item.attemptId === attemptId);
+      if (!attempt) throw makeError("not_found", "Intento no encontrado.");
       return {
-        requestId: state.requestId,
-        attemptId: attempt.attemptId,
+        requestId,
+        attemptId,
         revision: attempt.revision,
         state: attempt.state,
-        errors: attempt.errors ?? [],
-        warnings: attempt.warnings ?? [],
+        errors: Array.isArray(attempt.errors) ? attempt.errors : [],
+        warnings: Array.isArray(attempt.warnings) ? attempt.warnings : [],
       };
     },
   };
 
   adapter.registerAgentActions(handlers);
   await deska.ready();
-  await ensureState();
+  await ensureWorkspace();
 
   const ports = {
-    getState: () => snapshot(state),
+    getState: () => snapshotEnvelope(workspace, uiState),
     subscribe(listener) {
-      if (typeof listener !== "function") {
-        throw new TypeError("listener must be a function");
-      }
-
+      if (typeof listener !== "function") throw new TypeError("listener must be a function");
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    onReview: async () => ({
-      ok: true,
-      message: "La propuesta puede revisarse antes de aprobarla.",
-    }),
-    async onApprove(current) {
-      await ensureState();
-      const revision = current?.revision ?? current?.validation?.revision;
-      const result = approveProposal(state, revision);
-
-      if (!result.ok) {
-        return { ok: false, message: result.message };
-      }
-
-      state = result.state;
-      await persist();
-      return { ok: true, message: "Propuesta aprobada por el docente." };
+    async onNavigate(view, selection = {}) {
+      uiState.selectedView = view;
+      uiState.selection = isRecord(selection) ? selection : {};
+      notify();
+      return { ok: true };
     },
-    onSaveHtml: () => executeSave(renderActivityHtml, "actividad"),
-    onSaveWorksheet: () => executeSave(renderPrintableSheet, "ficha"),
-    onSaveAnswerKey: () => executeSave(renderAnswerKey, "clave"),
-    async onOfferAdaptation() {
-      await ensureState();
-
-      if (!isRecord(state.proposal) || !["VALIDATED", "APPROVED", "EXPORTED"].includes(state.state)) {
-        return { ok: false, message: "La revisión actual todavía no puede adaptarse." };
+    async onSearch(query) {
+      uiState.search = typeof query === "string" ? query.slice(0, 240) : "";
+      notify();
+      return { ok: true };
+    },
+    async onFilter(filters) {
+      uiState.filters = isRecord(filters) ? filters : {};
+      notify();
+      return { ok: true };
+    },
+    async onSelectActivity(activityId) {
+      uiState.selectedView = "activities";
+      uiState.selection = { activityId };
+      notify();
+      return { ok: true };
+    },
+    async onSaveProfile(profile) {
+      await commit((domain) => ({
+        ...domain,
+        profile: createDefaultProfile(profile),
+      }));
+      return { ok: true, message: "Preferencias guardadas." };
+    },
+    async onCreateSubject(input) {
+      let created;
+      await commit((domain) => {
+        const result = createSubject(domain, input);
+        if (!result.ok) throw makeError(result.code, result.message);
+        created = result.entity;
+        return result.domain;
+      });
+      return { ok: true, message: "Materia creada.", entity: created };
+    },
+    async onCreateGroup(input) {
+      let created;
+      await commit((domain) => {
+        const result = createGroup(domain, input);
+        if (!result.ok) throw makeError(result.code, result.message);
+        created = result.entity;
+        return result.domain;
+      });
+      return { ok: true, message: "Grupo creado.", entity: created };
+    },
+    async onCreateUnit(input) {
+      let created;
+      await commit((domain) => {
+        const result = createUnit(domain, input);
+        if (!result.ok) throw makeError(result.code, result.message);
+        created = result.entity;
+        return result.domain;
+      });
+      return { ok: true, message: "Unidad creada.", entity: created };
+    },
+    async onCreateClass(input) {
+      let created;
+      await commit((domain) => {
+        const result = createClass(domain, input);
+        if (!result.ok) throw makeError(result.code, result.message);
+        created = result.entity;
+        return result.domain;
+      });
+      return { ok: true, message: "Clase creada.", entity: created };
+    },
+    async onPrepareRequest(form) {
+      const reference = findReference(form?.topic);
+      if (!reference) {
+        return {
+          ok: false,
+          message: "El tema no pertenece al catálogo curricular verificado. Selecciona una referencia válida.",
+        };
+      }
+      let request;
+      await commit((domain) => {
+        const selectedClass = domain.classes.find(
+          (item) => item.id === uiState.selection.classId,
+        ) ?? domain.classes[0] ?? null;
+        const result = createRequestWithWorkflow(domain, {
+          requestText: form.requestText,
+          topic: form.topic,
+          durationMinutes: form.durationMinutes,
+          resources: form.resources,
+          preferences: domain.profile.preferences,
+          classId: selectedClass?.id ?? null,
+          workflow: "lesson_activity",
+          reference,
+        });
+        if (!result.ok) throw makeError(result.code, result.message);
+        request = result.request;
+        return result.domain;
+      });
+      await prepareOffer(
+        request,
+        `Prepara la solicitud ${request.requestId}. Devuelve una propuesta estructurada completa; no apruebes ni exportes.`,
+      );
+      return {
+        ok: true,
+        offered: true,
+        message: "Solicitud confirmada y oferta preparada. Usa Enviar a tarea en Deska.",
+      };
+    },
+    async onAdaptActivity(activityId, durationMinutes) {
+      const activity = workspace.activities.find((item) => item.id === activityId);
+      const latestRevision = [...workspace.revisions]
+        .reverse()
+        .find((item) => item.activityId === activityId && item.state === "VALIDATED");
+      const parentRequest = latestRevision
+        ? workspace.requests.find((item) => item.requestId === latestRevision.requestId)
+        : null;
+      if (!activity || !latestRevision || !parentRequest) {
+        return { ok: false, message: "La actividad no tiene una revisión validada adaptable." };
+      }
+      if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 180) {
+        return { ok: false, message: "La duración adaptada no es válida." };
       }
 
-      const adapted = createAdaptedProposal(state.proposal, {
-        attemptId: `adapt-${state.revision}-${Date.now()}`,
-        baseRevision: state.revision,
-        durationMinutes: 20,
+      let child;
+      await commit((domain) => {
+        const result = createChildRequest(domain, parentRequest.requestId, {
+          requestText: `Adaptar “${activity.title}” a ${durationMinutes} minutos conservando objetivo y referencia.`,
+          topic: activity.title,
+          durationMinutes,
+          resources: parentRequest.resources,
+          activityId,
+          workflow: "lesson_activity",
+        });
+        if (!result.ok) throw makeError(result.code, result.message);
+        child = {
+          ...result.request,
+          proposal: null,
+          workflowState: createInitialState(requestContext(result.request)),
+        };
+        return {
+          ...result.domain,
+          requests: result.domain.requests.map((item) =>
+            item.requestId === child.requestId ? child : item,
+          ),
+        };
       });
 
-      if (!adapted.ok) {
-        return { ok: false, message: adapted.message };
-      }
-
-      try {
-        await prepareAgentOffer(
-          state.context,
-          [
-            "Prepara una adaptación D0 de 20 minutos a partir del material validado.",
-            "No modifiques el original y no apruebes ni exportes.",
-            "Usa el siguiente objeto como base, con baseRevision vigente y un attemptId nuevo.",
-            JSON.stringify(adapted.proposal),
-          ].join("\n"),
-          undefined,
-          deska,
-        );
-        return {
-          ok: true,
-          offered: true,
-          message: "Oferta de adaptación preparada. Pulsa Send to task/Enviar a tarea en Deska.",
-        };
-      } catch (error) {
-        return {
-          ok: false,
-          message: `No se pudo preparar la adaptación: ${error.message}`,
-        };
-      }
+      const adapted = createAdaptedProposal(latestRevision.proposal, {
+        attemptId: nextId("adapt"),
+        baseRevision: "r0",
+        durationMinutes,
+      });
+      if (!adapted.ok) return { ok: false, message: adapted.message };
+      const proposal = {
+        ...adapted.proposal,
+        requestId: child.requestId,
+      };
+      await prepareOffer(
+        child,
+        [
+          `Registra la adaptación de ${durationMinutes} minutos mediante submit_activity.`,
+          "No cambies attemptId, baseRevision ni requestId.",
+          JSON.stringify(proposal),
+        ].join("\n"),
+      );
+      return {
+        ok: true,
+        offered: true,
+        message: "Solicitud hija y oferta de adaptación preparadas.",
+      };
     },
-    async onSelectImage(file) {
-      if (!(file instanceof Blob)) {
-        return { ok: false, message: "La imagen seleccionada no es válida." };
+    async onReinforceActivity(activityId, observation) {
+      const activity = workspace.activities.find((item) => item.id === activityId);
+      const parent = workspace.requests.find((item) => item.activityId === activityId);
+      if (!activity || !parent || !observation?.trim()) {
+        return { ok: false, message: "Falta una actividad y una observación colectiva válida." };
       }
-
-      try {
-        return await adapter.putFile(file);
-      } catch (error) {
-        return {
-          ok: false,
-          message: `No se pudo guardar la imagen en el panel: ${error.message}`,
-        };
-      }
+      let child;
+      await commit((domain) => {
+        const result = createChildRequest(domain, parent.requestId, {
+          requestText: `Preparar refuerzo colectivo para “${activity.title}”. Observación: ${observation.trim()}`,
+          topic: activity.title,
+          durationMinutes: Math.min(parent.durationMinutes, 20),
+          resources: parent.resources,
+          activityId,
+          workflow: "reinforcement",
+        });
+        if (!result.ok) throw makeError(result.code, result.message);
+        child = result.request;
+        return result.domain;
+      });
+      await prepareOffer(
+        child,
+        "Prepara una ficha breve de refuerzo vinculada solo a la observación colectiva. No diagnostiques alumnos ni emitas notas oficiales.",
+      );
+      return { ok: true, offered: true, message: "Oferta de refuerzo preparada." };
     },
-    onRemoveImage: async () => ({ ok: true }),
-    async onOfferImage({ file, fileId, consent }) {
-      await ensureState();
-
-      if (!consent) {
-        return { ok: false, message: "Falta el consentimiento para ofrecer la imagen." };
+    async onEvaluateActivity(activityId, criteria) {
+      const activity = workspace.activities.find((item) => item.id === activityId);
+      const parent = workspace.requests.find((item) => item.activityId === activityId);
+      if (!activity || !parent || !criteria?.trim()) {
+        return { ok: false, message: "Falta una actividad y criterios observables." };
       }
-
-      try {
-        const savedFileId = fileId || (await adapter.putFile(file));
-        await prepareAgentOffer(
-          state.context,
-          [
-            "Revisa provisionalmente la fotografía adjunta con fines docentes.",
-            "Transcribe solo lo legible, marca expresamente lo incierto o ilegible y no inventes contenido.",
-            "No asignes notas oficiales, no apruebes y no exportes.",
-            "Devuelve una propuesta estructurada para submit_activity y después consulta get_activity_status.",
-          ].join("\n"),
-          { files: [savedFileId] },
-          deska,
-        );
-        return {
-          ok: true,
-          offered: true,
-          message: "Oferta visual preparada. Pulsa Send to task/Enviar a tarea en Deska.",
-        };
-      } catch (error) {
-        return {
-          ok: false,
-          message: `No se pudo preparar la oferta visual: ${error.message}`,
-        };
-      }
+      let child;
+      await commit((domain) => {
+        const result = createChildRequest(domain, parent.requestId, {
+          requestText: `Preparar evaluación de práctica para “${activity.title}”. Criterios: ${criteria.trim()}`,
+          topic: activity.title,
+          durationMinutes: parent.durationMinutes,
+          resources: parent.resources,
+          activityId,
+          workflow: "evaluation",
+        });
+        if (!result.ok) throw makeError(result.code, result.message);
+        child = result.request;
+        return result.domain;
+      });
+      await prepareOffer(
+        child,
+        "Prepara reactivos objetivos y clave de práctica. No uses notas oficiales ni califiques respuestas abiertas.",
+      );
+      return { ok: true, offered: true, message: "Oferta de evaluación preparada." };
     },
+    async onReview() {
+      return { ok: true, message: "Revisa objetivo, evidencias, tiempos y clave antes de aprobar." };
+    },
+    async onApprove() {
+      const request = activeRequest(workspace);
+      if (!request) return { ok: false, message: "No hay solicitud activa." };
+      let approved;
+      await commit((domain) => {
+        const current = domain.requests.find((item) => item.requestId === domain.activeRequestId);
+        const state = workflowFor(current);
+        approved = approveProposal(state, state.revision);
+        if (!approved.ok) throw makeError(approved.code, approved.message);
+        return {
+          ...domain,
+          requests: domain.requests.map((item) =>
+            item.requestId === current.requestId
+              ? { ...item, state: approved.state.state, workflowState: approved.state }
+              : item,
+          ),
+        };
+      }, { requestId: request.requestId, expectedRevision: request.revision });
+      return { ok: true, message: "Propuesta aprobada por el docente." };
+    },
+  };
+
+  const executeSave = async (kind, renderer) => {
+    const request = activeRequest(workspace);
+    if (!request) return { ok: false, message: "No hay solicitud activa." };
+    const state = workflowFor(request);
+    if (!["APPROVED", "EXPORTED"].includes(state.state)) {
+      return { ok: false, message: "La propuesta todavía no está aprobada." };
+    }
+    const html = renderer(state);
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const saved = await adapter.saveBlob(
+      blob,
+      filename(request, state.revision, kind),
+    );
+    if (!saved) {
+      return { ok: false, cancelled: true, message: "Guardado cancelado." };
+    }
+
+    await commit((domain) => {
+      const current = domain.requests.find((item) => item.requestId === domain.activeRequestId);
+      const currentState = workflowFor(current);
+      const existing = domain.materials.filter(
+        (item) =>
+          item.requestId === current.requestId &&
+          item.revision === currentState.revision &&
+          item.kind === kind,
+      );
+      let next = {
+        ...domain,
+        materials: existing.length > 0
+          ? domain.materials
+          : [
+              ...domain.materials,
+              {
+                id: nextId("material"),
+                activityId: current.activityId,
+                requestId: current.requestId,
+                revision: currentState.revision,
+                kind,
+                state: "saved",
+                createdAt: new Date().toISOString(),
+              },
+            ],
+        exportRecords: existing.length > 0
+          ? domain.exportRecords
+          : [
+              ...domain.exportRecords,
+              {
+                requestId: current.requestId,
+                revision: currentState.revision,
+                kind,
+                state: "saved",
+                createdAt: new Date().toISOString(),
+              },
+            ],
+      };
+
+      const savedKinds = new Set(
+        next.materials
+          .filter(
+            (item) =>
+              item.requestId === current.requestId &&
+              item.revision === currentState.revision &&
+              item.state === "saved",
+          )
+          .map((item) => item.kind),
+      );
+      if (EXPORT_KINDS.every((item) => savedKinds.has(item))) {
+        const transition = transitionToExported(currentState, currentState.revision);
+        if (transition.ok) {
+          next = {
+            ...next,
+            requests: next.requests.map((item) =>
+              item.requestId === current.requestId
+                ? {
+                    ...item,
+                    state: transition.state.state,
+                    workflowState: transition.state,
+                  }
+                : item,
+            ),
+          };
+        }
+      }
+      return next;
+    }, { requestId: request.requestId, expectedRevision: request.revision });
+    return { ok: true, saved: true, message: `${kind} guardado.` };
+  };
+
+  ports.onSaveActivity = () => executeSave("activity", renderActivityHtml);
+  ports.onSaveWorksheet = () => executeSave("worksheet", renderPrintableSheet);
+  ports.onSaveAnswerKey = () => executeSave("key", renderAnswerKey);
+  ports.onSaveHtml = ports.onSaveActivity;
+  ports.onOfferAdaptation = async () => {
+    const activity = workspace.activities[0];
+    if (!activity) {
+      return { ok: false, message: "No hay una actividad validada para adaptar." };
+    }
+    return ports.onAdaptActivity(activity.id, 20);
+  };
+
+  ports.onSelectImage = async (file) => {
+    if (!(file instanceof Blob)) {
+      return { ok: false, message: "La imagen seleccionada no es válida." };
+    }
+    return { ok: true, message: "Imagen preparada localmente; aún no se ha enviado." };
+  };
+  ports.onRemoveImage = async () => ({ ok: true, message: "Selección retirada." });
+  ports.onOfferImage = async ({ file, consent }) => {
+    const request = activeRequest(workspace);
+    if (!request) return { ok: false, message: "No hay solicitud activa." };
+    if (!consent) return { ok: false, message: "Falta el consentimiento." };
+    try {
+      const fileId = await adapter.putFile(file);
+      await prepareOffer(
+        request,
+        "Interpreta la imagen solo como evidencia. Transcribe lo visible, marca ilegibles y no inventes ni asignes notas oficiales.",
+        { files: [fileId] },
+      );
+      return {
+        ok: true,
+        offered: true,
+        message: "Oferta visual preparada. Usa Enviar a tarea en Deska.",
+      };
+    } catch (error) {
+      return { ok: false, message: `No se pudo preparar la oferta visual: ${error.message}` };
+    }
   };
 
   if (typeof deska.files?.put !== "function") {
@@ -413,7 +783,7 @@ export async function createAulionApp(deska, root, options = {}) {
       mounted?.destroy();
       listeners.clear();
     },
-    getState: () => snapshot(state),
+    getState: () => snapshotEnvelope(workspace, uiState),
   });
 }
 

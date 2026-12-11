@@ -1131,7 +1131,8 @@ export function createStorageApi(client = getDefaultClient(), options = {}) {
     }
 
     return withWriteQueue(async (current) => {
-      const next = await mutator(cloneJson(current));
+      const base = current === undefined ? await loadState() : current;
+      const next = await mutator(cloneJson(base));
       await persistSnapshot(next);
       return next;
     }, queueControl);
