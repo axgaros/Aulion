@@ -115,6 +115,34 @@ function filename(revision, suffix) {
   return `aulion-${safeRevision}-${suffix}.html`;
 }
 
+function isValidPersistedState(stored) {
+  return (
+    isRecord(stored) &&
+    stored.stateVersion === 1 &&
+    stored.requestId === REQUEST_ID &&
+    isRecord(stored.context) &&
+    isRecord(stored.context.reference) &&
+    Array.isArray(stored.attempts) &&
+    stored.attempts.every((attempt) => (
+      isRecord(attempt) &&
+      typeof attempt.attemptId === "string" &&
+      typeof attempt.revision === "string" &&
+      typeof attempt.state === "string" &&
+      isRecord(attempt.proposal) &&
+      Array.isArray(attempt.errors) &&
+      Array.isArray(attempt.warnings)
+    )) &&
+    Array.isArray(stored.errors) &&
+    Array.isArray(stored.warnings) &&
+    typeof stored.revision === "string" &&
+    typeof stored.state === "string" &&
+    Object.hasOwn(stored, "proposal") &&
+    (stored.proposal === null || isRecord(stored.proposal)) &&
+    (stored.currentAttemptId === null || typeof stored.currentAttemptId === "string") &&
+    (stored.lastValidRevision === null || typeof stored.lastValidRevision === "string")
+  );
+}
+
 export async function createAulionApp(deska, root, options = {}) {
   if (!deska || !root) {
     throw new TypeError("createAulionApp requires Deska and a root element");
@@ -142,16 +170,7 @@ export async function createAulionApp(deska, root, options = {}) {
     if (state) return state;
 
     const stored = await storage.loadState();
-    const validStored =
-      isRecord(stored) &&
-      stored.stateVersion === 1 &&
-      stored.requestId === REQUEST_ID &&
-      isRecord(stored.context) &&
-      isRecord(stored.context.reference) &&
-      Array.isArray(stored.attempts) &&
-      typeof stored.revision === "string" &&
-      typeof stored.state === "string" &&
-      Object.hasOwn(stored, "proposal");
+    const validStored = isValidPersistedState(stored);
 
     if (validStored) {
       state = stored;

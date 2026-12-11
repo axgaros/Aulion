@@ -233,6 +233,33 @@ test("incomplete persisted state is recovered without silent loss", async () => 
   app.destroy();
 });
 
+test("persisted attempts are validated element by element", async () => {
+  const fake = createFakeDeska({
+    stateVersion: 1,
+    requestId: proposal.requestId,
+    context: {
+      reference: {},
+    },
+    attempts: [null],
+    errors: [],
+    warnings: [],
+    revision: "r1",
+    state: "VALIDATED",
+    proposal: {},
+    currentAttemptId: "bad",
+    lastValidRevision: "r1",
+  });
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, {
+    mount: view.mount,
+  });
+
+  assert.equal(view.getPorts().getState().state, "REQUESTED");
+  assert.equal(fake.getRecovery()[0].reason, "invalid_persisted_state");
+
+  app.destroy();
+});
+
 test("an invalid attempt displays the last valid proposal revision separately", async () => {
   const fake = createFakeDeska();
   const view = mountRecorder();

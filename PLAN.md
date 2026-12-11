@@ -14,7 +14,7 @@
 | M1 | PASS | Deska 2.10.0; SDK/acciones, agente Flash, permisos, instancia oculta, persistencia y visión comprobados. Evidencia en `audit/M1_DESKTOP.md`. |
 | M2 | PASS | Contrato `aulion-p0` revisión 3, tres acciones, estados, límites, interfaces y D0 congelados; ver `audit/M2_CONTRACT.md`. |
 | M3 | IN PROGRESS | Código y pruebas Node integrados; carga visual y llamada MCP en Deska requieren operación manual del propietario. Ver `audit/M3_BUILD.md`. |
-| M4 | PENDING | Depende de trayectoria vertical estable M3. |
+| M4 | IN PROGRESS | Exportación offline PASS en Edge headless; prueba visual/usuario y runtime Deska pendientes. |
 | M5 | PENDING | Depende del commit estable D0 y spikes aplicables. |
 | M6 | PENDING | DS-04 audita por hitos; regresión final obligatoria. |
 | M7 | PENDING | Freeze, video, README y verificación de subida. |
@@ -45,7 +45,9 @@
 | M3-CORE | DS-02 | BUILD/PASS | Validación, estados, exportadores offline y skill; pruebas 32/32. |
 | M3-UI | DS-03 | BUILD/PASS | Community Panel y estados reales; auditoría estática y montaje Node PASS. |
 | M3-INTEGRATION | DS-00 | BUILD | `app.js` compone los tres frentes; prueba vertical Node 2/2 y verificador estático M3 PASS. |
-| M3-FIX | DS-00 | PASS | Hallazgos QA-M3-01 a QA-M3-04 corregidos; `tests/unit/*.test.mjs` 46/46. Runtime Desktop sigue manual. |
+| M3-FIX | DS-00 | PASS | Hallazgos QA-M3-01 a QA-M3-04 y R01 corregidos; `tests/unit/*.test.mjs` 47/47. Runtime Desktop sigue manual. |
+| M3-QA-RECHECK | DS-04 | PASS | Segunda auditoría: Node gate PASS, Desktop BLOCKED; evidencia `audit/M3_QA_RECHECK.md`. |
+| M4-EXPORT | DS-02 + DS-00 | PASS | Edge headless: 4/4 correctas, 0/4 incorrectas, reinicio, ficha sin clave, clave y cero red. |
 
 ## Contratos P0 congelados
 
@@ -83,4 +85,5 @@ Prueba manual pendiente de M3: en Deska Desktop 2.10.0, cargar `C:\Users\axelg\D
 | 2026-12-11 | Computer Use revocado. | Prohibición permanente registrada en `AGENTS.md`, `PLAN.md` y perfiles DS-00 a DS-04. |
 | 2026-12-11 | M2 PASS. | Contrato `aulion-p0` revisión 3, tres acciones, nueve estados, propuesta D0 y `node scripts\check-m2.mjs` en `audit/M2_CONTRACT.md`. |
 | 2026-12-11 | M3 BUILD. | Trayectoria vertical integrada en Node; `tests/unit/*.test.mjs` 43/43 y `scripts/check-m3.mjs` PASS; runtime Deska pendiente de operación manual. |
-| 2026-12-11 | M3 FIX. | QA independiente DS-04 y correcciones locales: 46/46 pruebas Node; ver `audit/M3_QA.md` y `audit/M3_FIX.md`. |
+| 2026-12-11 | M3 FIX. | QA independiente DS-04 y correcciones locales: 47/47 pruebas Node; ver `audit/M3_QA.md`, `audit/M3_QA_RECHECK.md` y `audit/M3_FIX.md`. |
+| 2026-12-11 | M4 BUILD. | Prueba real de exportación offline en Edge headless PASS; evidencia en `audit/M4_BUILD.md`. |
