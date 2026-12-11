@@ -292,7 +292,7 @@ try {
   }))()`);
   assert(initial.readySawListener, "listener was not registered before ready");
   assert(initial.text.includes("Aulion"), "workspace did not render");
-  assert(initial.text.includes("5"), "profile grade did not render");
+  assert(initial.text.includes("Primaria"), "profile level did not render");
   assert(initial.overflow <= 1, "initial desktop layout overflows horizontally");
 
   const contextResponse = await evaluate(`window.__emitAction(

@@ -30,14 +30,46 @@ skills/aulion/SKILL.md
 
 El panel prepara ofertas; la persona pulsa **Enviar a tarea** y conserva la aprobación y exportación.
 
-## Flujo principal
+## Primer inicio y organización
 
-1. Configura el perfil y crea materia, grupo o clase según necesites.
-2. Describe la solicitud y confirma tema, grado, duración, recursos y tipo de componente.
-3. Envía la oferta a una tarea real.
-4. El agente llama `get_teacher_context`, `submit_activity` y `get_activity_status`.
-5. Revisa la propuesta. Solo una acción humana aprueba.
-6. Guarda por separado actividad HTML, ficha y clave. La revisión pasa a `EXPORTED` cuando las tres existen.
+1. Completa **Preferencias** o el panel inicial de perfil. Elige uno o varios niveles: Preescolar, Primaria, Secundaria y Media superior. Educación superior y posgrado no están admitidos.
+2. Indica la organización habitual: grupos primero, materias primero o combinada. La navegación muestra la relación real entre grupos, materias, campos formativos, clases y trabajo.
+3. Añade nombres iniciales de materias, campos o grupos. Después puedes crear entidades completas en **Materias** y **Grupos**.
+4. El perfil queda editable y no se reemplaza silenciosamente por quinto de primaria.
+
+## Preparar una actividad
+
+1. Abre **Actividades** y pulsa la acción de preparación disponible.
+2. Elige contexto explícitamente: clase, materia o campo, grupo y nivel. **Sin clase** crea una actividad independiente; no se usa la primera clase del workspace.
+3. Describe con tus palabras lo que necesitas. No hay selector visible de familias técnicas.
+4. Completa tema, objetivo, duración y recursos. El objetivo se envía al agente.
+5. Si existe una referencia oficial verificada se enlaza; si no existe, la propuesta declara `alignmentStatus: unverified_requires_review` y no inventa datos curriculares.
+6. La oferta pasa a la tarea; el agente registra una propuesta y el docente revisa y aprueba.
+
+## Clases con o sin actividad
+
+En **Mis clases**, abre una clase y usa la preparación. Debes indicar explícitamente:
+
+- **Sí incluye actividad:** se muestra una descripción libre de la actividad.
+- **No incluye actividad:** se oculta esa preparación y se genera una planeación sin preguntas, cuestionarios ni componentes inventados.
+
+La propuesta sin actividad se valida con `includeActivity: false`; no es sólo un formulario oculto.
+
+## Evaluaciones y fotografías
+
+1. Abre **Evaluaciones**. Este espacio funciona sin una propuesta previa.
+2. Elige finalidad, nombre, contexto opcional, criterios y clave, rúbrica o lista de cotejo.
+3. Selecciona hasta diez evidencias PNG, JPEG o WebP, revisa las vistas previas y confirma el consentimiento.
+4. El panel valida y almacena mediante el host, prepara una oferta con todas las imágenes y crea una solicitud `photo_evaluation`.
+5. El agente debe devolver un resultado estructurado: transcripción, respuestas, procedimientos, fragmentos ambiguos, criterios, puntuación provisional y retroalimentación.
+6. El resultado aparece dentro de la evaluación. Puedes marcarlo como revisado y guardar un concentrado CSV. No es una nota oficial.
+7. **Retirar evidencia** elimina la selección o referencia local. Si el archivo ya fue almacenado, sólo se informa eliminación efectiva cuando `files.remove` confirma el borrado del host. Pueden permanecer copias en el historial de la tarea.
+
+## Resultado de una propuesta
+
+1. El agente llama `get_teacher_context`, `submit_activity` y `get_activity_status`.
+2. Revisa la propuesta. Solo una acción humana aprueba.
+3. Guarda por separado actividad HTML, ficha y clave. La revisión pasa a `EXPORTED` cuando las tres existen.
 
 ## Acciones MCP
 
@@ -87,8 +119,10 @@ La configuración local del proyecto selecciona `deepseek-flash` y razonamiento 
 ## Límites conocidos
 
 - La carga y persistencia dentro de Deska se acreditaron en M1, M3 y M4; la evolución R5 conserva pruebas de contrato, Node y Edge headless, pero no afirma una ejecución manual R5 equivalente.
-- `files.remove` está probado con SDK simulado; la confirmación en Deska real sigue limitada.
-- W04 incluye práctica y assessment; rúbricas, listas de cotejo y exámenes formales están aplazados.
-- W06 incluye solicitud de refuerzo desde observación colectiva; no implementa diagnóstico automático ni refuerzo derivado de fotos.
-- Solo existe una referencia SEP literal verificada. No debe asignarse esa referencia a temas distintos.
+- R6 migra el snapshot v2 a v3 y mantiene pruebas automatizadas, pero el runtime nativo de Deska posterior al fix de `storage.js` todavía requiere una llamada real de confirmación.
+- `files.remove` y la eliminación de referencias están probados con SDK simulado y lifecycle determinista. No se declara borrado total del host o de copias de tarea sin evidencia nativa.
+- W04 admite evaluación de práctica, claves, rúbricas y listas de cotejo estructuradas y resultados revisables; no genera expedientes ni notas oficiales.
+- W06 permite agregar errores, patrones y reforzamiento desde resultados estructurados. La interpretación real de fotografías depende del runtime visual y no se simula como PASS.
+- I01–I14 tienen contrato, UI, cálculo local y pruebas sintéticas, pero la visión, persistencia de archivos y eliminación en Deska real siguen sujetas a acreditación del host.
+- Solo existe una referencia SEP literal verificada. Otros temas pueden generarse con alineación pendiente explícita; no debe asignárseles esa referencia.
 

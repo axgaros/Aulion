@@ -150,6 +150,9 @@ export const UI_PORT_NAMES = Object.freeze([
   "onRemoveEvidence",
   "onSubmitEvaluation",
   "onSelectEvaluation",
+  "onReviewEvaluationResult",
+  "onAggregateEvaluation",
+  "onExportEvaluationCsv",
 ]);
 
 function isRecord(value) {
@@ -2756,7 +2759,7 @@ function buildActivityActionForm(documentRef, workspace, activity, options) {
       documentRef,
       "p",
       "helper-copy",
-      "Prepara evaluación de práctica con reactivos objetivos y clave. En este corte no genera rúbricas, listas de cotejo ni notas oficiales.",
+      "Prepara una evaluación de práctica con clave, rúbrica o lista de cotejo según los criterios observables. Las puntuaciones son provisionales y nunca notas oficiales.",
     ));
     grid.append(makeTextareaField(documentRef, {
       label: "Criterios",
@@ -3177,7 +3180,7 @@ function buildEvaluationComposer(documentRef, workspace, options) {
       documentRef,
       "p",
       "field-help",
-      "PNG, JPEG o WebP; hasta 10 MB por archivo y 12 archivos por revisión.",
+      "PNG, JPEG o WebP; hasta 10 MB por archivo y 10 archivos por revisión.",
     ),
   );
   const fileLabel = makeElement(documentRef, "label", "upload-button");
@@ -3343,7 +3346,7 @@ function buildStoredEvidenceCard(documentRef, workspace, evidence, options) {
   return card;
 }
 
-function buildStructuredResultCard(documentRef, result) {
+function buildStructuredResultCard(documentRef, result, options) {
   const card = makeElement(documentRef, "article", "result-card");
   const header = makeElement(documentRef, "div", "section-header");
   header.append(
@@ -3367,7 +3370,11 @@ function buildStructuredResultCard(documentRef, result) {
     result.score,
   );
   const total = firstText(result.maxScore, result.totalPossible, result.pointsPossible);
-  const transcript = firstText(result.transcript, result.transcription);
+  const transcript = firstText(
+    result.transcript,
+    result.transcribedText,
+    result.transcription,
+  );
   if (transcript) {
     appendListBlock(documentRef, card, "Transcripción", [transcript]);
   }
@@ -3383,7 +3390,8 @@ function buildStructuredResultCard(documentRef, result) {
   const ambiguous = listText(
     result.ambiguousFragments
     ?? result.illegibleFragments
-    ?? result.ambiguities,
+    ?? result.ambiguities
+    ?? result.ambiguousSegments,
     12,
   );
   if (ambiguous.length > 0) {
@@ -3413,6 +3421,21 @@ function buildStructuredResultCard(documentRef, result) {
       ));
     }
     card.append(makeHeading(documentRef, 4, "Elementos interpretados"), list);
+  }
+  if (
+    typeof options.onReviewEvaluationResult === "function"
+    && !["reviewed", "approved"].includes(firstText(result.reviewState))
+  ) {
+    const actions = makeElement(documentRef, "div", "form-actions");
+    const review = makeElement(documentRef, "button", "", "Marcar como revisado");
+    review.type = "button";
+    review.dataset.variant = "primary";
+    review.dataset.focusKey = `review-result-${firstText(result.id, result.resultId)}`;
+    review.addEventListener("click", () => {
+      void options.onReviewEvaluationResult(result);
+    });
+    actions.append(review);
+    card.append(actions);
   }
   return card;
 }
@@ -3503,6 +3526,24 @@ function buildEvaluations(documentRef, workspace, options) {
       "La devolución del agente se asocia a la evaluación y a sus archivos. Una respuesta ilegible nunca se penaliza automáticamente.",
     ),
   );
+  if (
+    options.selectedEvaluationId
+    && typeof options.onExportEvaluationCsv === "function"
+  ) {
+    const exportCsv = makeElement(
+      documentRef,
+      "button",
+      "",
+      "Guardar concentrado CSV",
+    );
+    exportCsv.type = "button";
+    exportCsv.dataset.variant = "quiet";
+    exportCsv.dataset.focusKey = "evaluation-export-csv";
+    exportCsv.addEventListener("click", () => {
+      void options.onExportEvaluationCsv(options.selectedEvaluationId);
+    });
+    resultsPanel.append(exportCsv);
+  }
   const results = options.selectedEvaluationId
     ? workspace.evaluationResults.filter((result) => (
         firstText(result.evaluationId, result.assessmentId) === options.selectedEvaluationId
@@ -3518,7 +3559,7 @@ function buildEvaluations(documentRef, workspace, options) {
   } else {
     const grid = makeElement(documentRef, "div", "result-grid");
     for (const result of results) {
-      grid.append(buildStructuredResultCard(documentRef, result));
+      grid.append(buildStructuredResultCard(documentRef, result, options));
     }
     resultsPanel.append(grid);
   }
@@ -4478,6 +4519,8 @@ export function mount(root, ports = {}) {
       onRemoveStoredEvidence: removeStoredEvidence,
       onSubmitEvaluationForm: submitEvaluation,
       onSelectEvaluation: selectEvaluation,
+      onReviewEvaluationResult: reviewEvaluationResult,
+      onExportEvaluationCsv: exportEvaluationCsv,
     };
     const shell = buildShell(documentRef, workspace, options);
 
@@ -5152,6 +5195,30 @@ export function mount(root, ports = {}) {
     }
   };
 
+  const reviewEvaluationResult = async (result) => {
+    const resultId = firstText(result?.id, result?.resultId);
+    if (!resultId) {
+      return;
+    }
+    await invoke(
+      "onReviewEvaluationResult",
+      [resultId, [], "reviewed"],
+      "Marcar resultado como revisado",
+    );
+  };
+
+  const exportEvaluationCsv = async (evaluationId) => {
+    const id = firstText(evaluationId, selectedEvaluationId);
+    if (!id) {
+      return;
+    }
+    await invoke(
+      "onExportEvaluationCsv",
+      [id],
+      "Guardar concentrado CSV",
+    );
+  };
+
   const selectEvidenceFiles = async (fileList) => {
     if (destroyed || pendingAction) {
       return;
@@ -5162,8 +5229,8 @@ export function mount(root, ports = {}) {
       render();
       return;
     }
-    if (evidenceSelections.length + files.length > 12) {
-      evidenceError = "Puedes adjuntar como máximo 12 evidencias por revisión.";
+    if (evidenceSelections.length + files.length > 10) {
+      evidenceError = "Puedes adjuntar como máximo 10 evidencias por revisión.";
       render();
       return;
     }

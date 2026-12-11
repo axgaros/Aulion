@@ -1052,7 +1052,7 @@ export async function createAulionApp(deska, root, options = {}) {
       });
       await prepareOffer(
         child,
-        "Prepara reactivos objetivos y clave de práctica. No uses notas oficiales ni califiques respuestas abiertas.",
+        "Usa kind=evaluation. Prepara una evaluación de práctica con clave, rúbrica o lista de cotejo coherente con los criterios. Usa evaluationPlan para los criterios ponderados. No emitas notas oficiales ni califiques automáticamente respuestas abiertas.",
       );
       return { ok: true, offered: true, message: "Oferta de evaluación preparada." };
     },
@@ -1521,12 +1521,30 @@ export async function createAulionApp(deska, root, options = {}) {
     return { ok: true, aggregate: aggregate.aggregate };
   };
 
-  ports.onExportEvaluationCsv = (evaluationId) => {
+  ports.onExportEvaluationCsv = async (evaluationId) => {
     const result = renderEvaluationResultsCsv(
       evaluationId,
       workspace.evaluationResults,
     );
-    return result;
+    if (!result.ok) return result;
+    const blob = new Blob([result.csv], {
+      type: "text/csv;charset=utf-8",
+    });
+    const saved = await adapter.saveBlob(
+      blob,
+      `aulion-${evaluationId}-concentrado.csv`,
+    );
+    return saved
+      ? {
+          ok: true,
+          saved: true,
+          message: "Concentrado CSV guardado. Las puntuaciones siguen siendo provisionales.",
+        }
+      : {
+          ok: false,
+          cancelled: true,
+          message: "Guardado del concentrado cancelado.",
+        };
   };
 
   ports.onSelectImage = async (file) => {

@@ -264,6 +264,20 @@ function stageLabel(level, grade) {
   return `Grado ${grade}`;
 }
 
+function numberList(value, min, max, limit = 20) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(
+    value
+      .map((item) => Number(item))
+      .filter(
+        (item) =>
+          Number.isInteger(item) &&
+          item >= min &&
+          item <= max,
+      ),
+  )].slice(0, limit);
+}
+
 export function createDefaultProfile(overrides = {}) {
   const explicitLevels = Array.isArray(overrides.levels)
     ? [...new Set(overrides.levels.filter((item) => EDUCATION_LEVELS.includes(item)))]
@@ -275,6 +289,8 @@ export function createDefaultProfile(overrides = {}) {
       ? [singleLevel]
       : [];
   const grade = integer(overrides.grade, 1, 12, null);
+  const grades = numberList(overrides.grades, 1, 12);
+  const semesters = numberList(overrides.semesters, 1, 12);
   const inheritedLevel = grade === null
     ? null
     : levels.length === 1
@@ -292,6 +308,18 @@ export function createDefaultProfile(overrides = {}) {
       stages: [stageLabel(inheritedLevel, grade)],
     });
   }
+  if (academicStructure.length === 0 && grades.length > 0) {
+    academicStructure.push({
+      level: normalizedLevels.includes("primary") ? "primary" : inheritedLevel,
+      stages: grades.map((value) => stageLabel("primary", value)),
+    });
+  }
+  if (academicStructure.length === 0 && semesters.length > 0) {
+    academicStructure.push({
+      level: "high_school",
+      stages: semesters.map((value) => stageLabel("high_school", value)),
+    });
+  }
   return {
     version: R6_SCHEMA_VERSION,
     id: text(overrides.id, 80) || "profile-local",
@@ -299,6 +327,11 @@ export function createDefaultProfile(overrides = {}) {
     organizationMode: oneOf(overrides.organizationMode, ORGANIZATION_MODES)
       ?? organizationModeForLevels(normalizedLevels),
     academicStructure,
+    grades,
+    semesters,
+    fields: stringList(overrides.fields),
+    subjectNames: stringList(overrides.subjectNames),
+    groupNames: stringList(overrides.groupNames),
     grade,
     phase: integer(overrides.phase, 1, 6, phaseForGrade(grade)),
     field: text(overrides.field, 120),
@@ -312,6 +345,7 @@ export function createDefaultProfile(overrides = {}) {
       : "default",
     confirmed: overrides.confirmed === true,
     editable: true,
+    onboardingCompleted: overrides.onboardingCompleted === true,
     updatedAt: text(overrides.updatedAt, 40) || new Date().toISOString(),
   };
 }

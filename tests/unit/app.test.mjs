@@ -332,7 +332,8 @@ test("practice evaluation prepares criteria-driven work but no official grade", 
   const state = view.getPorts().getState();
   assert.equal(result.ok, true);
   assert.equal(state.domain.requests.at(-1).workflow, "evaluation");
-  assert.match(fake.offers[0].text, /No uses notas oficiales/i);
+  assert.match(fake.offers[0].text, /No emitas notas oficiales/i);
+  assert.match(fake.offers[0].text, /rúbrica o lista de cotejo/i);
   app.destroy();
 });
 
@@ -362,9 +363,15 @@ test("R6 guarda un perfil multinivel editable y cambia el contexto real", async 
       { level: "high_school", stages: ["Semestre 1"] },
     ],
     defaultMinutes: 45,
+    grades: [4, 5],
+    semesters: [1],
+    fields: ["Saberes y Pensamiento Científico"],
     resources: ["pizarra"],
     pedagogicalPreferences: ["trabajo en parejas"],
     outputPreferences: ["ficha"],
+    subjectNames: ["Matemáticas"],
+    groupNames: ["4A", "5B"],
+    onboardingCompleted: true,
   });
   const profile = view.getPorts().getState().domain.profile;
 
@@ -372,6 +379,11 @@ test("R6 guarda un perfil multinivel editable y cambia el contexto real", async 
   assert.deepEqual(profile.levels, ["primary", "high_school"]);
   assert.equal(profile.organizationMode, "balanced");
   assert.equal(profile.defaultMinutes, 45);
+  assert.deepEqual(profile.grades, [4, 5]);
+  assert.deepEqual(profile.semesters, [1]);
+  assert.deepEqual(profile.subjectNames, ["Matemáticas"]);
+  assert.deepEqual(profile.groupNames, ["4A", "5B"]);
+  assert.equal(profile.onboardingCompleted, true);
   assert.equal(profile.confirmed, true);
   assert.equal(profile.editable, true);
   app.destroy();
@@ -538,6 +550,21 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
   assert.equal(status.payload.provisionalScore, 2);
   assert.equal(status.payload.ambiguousSegments.length, 1);
   assert.equal(status.payload.isOfficialGrade, false);
+
+  const resultId = status.payload.resultId;
+  const reviewed = await view.getPorts().onReviewEvaluationResult(
+    resultId,
+    [],
+    "reviewed",
+  );
+  assert.equal(reviewed.ok, true);
+  assert.equal(reviewed.result.reviewState, "reviewed");
+
+  const exported = await view.getPorts().onExportEvaluationCsv(
+    request.evaluationId,
+  );
+  assert.equal(exported.ok, true);
+  assert.equal(fake.saves.at(-1).name.endsWith(".csv"), true);
 
   const removed = await view.getPorts().onRemoveEvidence(evidence.id, {
     scope: "stored",
