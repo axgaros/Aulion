@@ -256,6 +256,19 @@ export function getProfileLevels(profile = {}) {
   ));
 }
 
+export function getAvailableProfileLevels(profile = {}) {
+  const configured = new Set(getProfileLevels(profile));
+  return LEVELS.filter((level) => configured.has(level.value));
+}
+
+function getLevelSelectConfig(profile) {
+  const available = getAvailableProfileLevels(profile);
+  return {
+    available,
+    value: available.length === 1 ? available[0].value : "",
+  };
+}
+
 export function resolvePreferredOrganization(profile = {}) {
   const explicit = firstText(
     profile.organization,
@@ -2341,6 +2354,7 @@ function buildActivityGenerator(documentRef, workspace, options, selectedActivit
     workspace.profile.defaultMinutes,
     "30",
   );
+  const levelSelect = getLevelSelectConfig(workspace.profile);
   const contextTitle = makeElement(documentRef, "div", "form-section-heading form-field--wide");
   contextTitle.append(
     makeHeading(documentRef, 3, "Contexto de la actividad"),
@@ -2395,12 +2409,17 @@ function buildActivityGenerator(documentRef, workspace, options, selectedActivit
     makeSelect(documentRef, {
       label: "Nivel educativo",
       name: "level",
-      value: getPrimaryLevel(workspace.profile),
+      value: levelSelect.value,
       required: true,
       focusKey: "activity-level",
       options: [
-        { value: "", label: "Selecciona el nivel" },
-        ...LEVELS.map((level) => ({ value: level.value, label: level.label })),
+        ...(levelSelect.available.length > 1
+          ? [{ value: "", label: "Selecciona el nivel" }]
+          : []),
+        ...levelSelect.available.map((level) => ({
+          value: level.value,
+          label: level.label,
+        })),
       ],
     }),
     makeTextareaField(documentRef, {
@@ -4338,6 +4357,7 @@ function buildSubjectForm(documentRef, workspace, options) {
   details.append(makeElement(documentRef, "summary", "", "Crear materia"));
   const form = makeElement(documentRef, "form", "form-panel");
   const grid = makeElement(documentRef, "div", "form-grid");
+  const levelSelect = getLevelSelectConfig(options.profile);
   grid.append(
     makeFormField(documentRef, {
       label: "Nombre de la materia",
@@ -4353,11 +4373,16 @@ function buildSubjectForm(documentRef, workspace, options) {
     makeSelect(documentRef, {
       label: "Nivel educativo",
       name: "level",
-      value: getPrimaryLevel(options.profile),
+      value: levelSelect.value,
       required: true,
       options: [
-        { value: "", label: "Selecciona el nivel" },
-        ...LEVELS.map((level) => ({ value: level.value, label: level.label })),
+        ...(levelSelect.available.length > 1
+          ? [{ value: "", label: "Selecciona el nivel" }]
+          : []),
+        ...levelSelect.available.map((level) => ({
+          value: level.value,
+          label: level.label,
+        })),
       ],
     }),
   );
@@ -4521,6 +4546,7 @@ function buildGroupForm(documentRef, workspace, options) {
   details.append(makeElement(documentRef, "summary", "", "Crear grupo"));
   const form = makeElement(documentRef, "form", "form-panel");
   const grid = makeElement(documentRef, "div", "form-grid");
+  const levelSelect = getLevelSelectConfig(options.profile);
   grid.append(
     makeFormField(documentRef, {
       label: "Nombre del grupo",
@@ -4536,11 +4562,16 @@ function buildGroupForm(documentRef, workspace, options) {
     makeSelect(documentRef, {
       label: "Nivel educativo",
       name: "level",
-      value: getPrimaryLevel(options.profile),
+      value: levelSelect.value,
       required: true,
       options: [
-        { value: "", label: "Selecciona el nivel" },
-        ...LEVELS.map((level) => ({ value: level.value, label: level.label })),
+        ...(levelSelect.available.length > 1
+          ? [{ value: "", label: "Selecciona el nivel" }]
+          : []),
+        ...levelSelect.available.map((level) => ({
+          value: level.value,
+          label: level.label,
+        })),
       ],
     }),
   );

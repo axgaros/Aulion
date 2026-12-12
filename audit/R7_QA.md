@@ -39,6 +39,9 @@ DS-04 emitió un primer NO-GO con dos P0 y cinco P1.
 - Los nombres de materias y grupos capturados en el perfil se materializan
   como entidades al guardar y también al abrir un perfil ya configurado. La
   sincronización compara nombres normalizados y no duplica registros.
+- Los selectores de nivel de Actividades, Materias y Grupos se construyen
+  exclusivamente desde `profile.levels`. Con un solo nivel queda preseleccionado;
+  con varios sólo se muestran esos niveles.
 
 ## 3. Hallazgos DS-04 y cierre
 

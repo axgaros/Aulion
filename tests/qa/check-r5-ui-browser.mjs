@@ -830,6 +830,26 @@ try {
     failures.push("evaluation form runtime");
   }
 
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")]
+      .find((item) => item.textContent.trim() === "Actividades");
+    button?.click();
+    return Boolean(button);
+  })()`);
+  await wait(120);
+  const activityLevels = await evaluate(`(() => {
+    const form = document.querySelector('[data-r6-form="activity-generator"] form');
+    const select = form?.querySelector('select[name="level"]');
+    return [...(select?.options ?? [])].map((option) => option.value);
+  })()`);
+  results.activityLevels = activityLevels;
+  if (
+    activityLevels.length !== 1 ||
+    activityLevels[0] !== "primary"
+  ) {
+    failures.push("activity level options");
+  }
+
   results.browserExceptions = exceptions;
   results.externalRequests = requests.filter(
     (url) => /^https?:/i.test(url)
