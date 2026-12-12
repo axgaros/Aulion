@@ -1,12 +1,12 @@
 # Aulion R6 - estado del catálogo funcional
 
-**SHA de referencia:** `c0e333c`  
+**SHA de referencia:** checkpoint R6 corregido posterior a `4362a7c`  
 **Fecha:** 2026-12-11  
 **Regla:** una interfaz visible no equivale a una capacidad acreditada. Este inventario distingue implementación local, prueba automatizada y dependencia del runtime real.
 
 | ID | Capacidad | Estado R6 | Evidencia o límite |
 |---|---|---|---|
-| U01 | Planeaciones didácticas | Parcial | Clase con o sin actividad genera una solicitud y una propuesta; exportación formal de planeación aún limitada. |
+| U01 | Planeaciones didácticas | Completa automatizada | Clase sin actividad genera y exporta HTML de planeación dedicado. |
 | U02 | Programas analíticos | Pendiente | No hay generador ni contrato de programa analítico. |
 | U03 | Consultar contenidos curriculares SEP | Parcial | Una referencia literal verificada; otros temas usan alineación pendiente explícita. |
 | U04 | Revisar planeaciones existentes | Parcial | Revisión/adaptación de actividades existentes; revisión integral de planeaciones no acreditada. |
@@ -23,8 +23,8 @@
 | U15 | Exámenes | Parcial | Assessment y evaluación de práctica; plantilla formal de examen pendiente. |
 | U16 | Evaluaciones diagnósticas | Parcial | Propósito de evaluación y criterios; diagnóstico pedagógico no automatizado. |
 | U17 | Evaluaciones formativas | Completa automatizada | Assessment con clave, feedback y puntuación provisional local. |
-| U18 | Rúbricas | Parcial | Validación de `evaluationPlan` rubrica; editor y exportación dedicados pendientes. |
-| U19 | Listas de cotejo | Parcial | Validación estructural y captura; editor/exportación dedicados pendientes. |
+| U18 | Rúbricas | Completa automatizada | Modo de evaluación, `evaluationPlan`, niveles validados y exportación dedicada. |
+| U19 | Listas de cotejo | Completa automatizada | Modo de evaluación, criterios obligatorios y exportación dedicada. |
 | U20 | Bancos de preguntas | Parcial | Preguntas dentro de actividades; repositorio reutilizable global pendiente. |
 | U21 | Calificar fotografías | Parcial / host | Cola, consentimiento, contrato y evaluación local; visión real bloqueada. |
 | U22 | Calificaciones revisables | Completa local | Cálculo determinista, revisión docente y CSV provisional; no nota oficial. |

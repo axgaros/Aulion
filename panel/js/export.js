@@ -2357,6 +2357,64 @@ function typedActivityScript() {
 `;
 }
 
+function renderLessonPlan(state) {
+  const proposal = exportableProposal(state);
+  if (state.context?.includeActivity !== false) {
+    throw new Error("PLAN_EXPORT_REQUIRES_INCLUDE_ACTIVITY_FALSE");
+  }
+  const title = proposal.title || "Planeación de clase";
+  const body = `<main class="sheet">
+  <p class="eyebrow">Planeación sin actividad</p>
+  <h1>${escapeHtml(title)}</h1>
+  <div class="meta">${contextMeta(state)}</div>
+  <p class="lead"><strong>Objetivo:</strong> ${escapeHtml(proposal.objective)}</p>
+  ${referenceBlock(state, proposal)}
+  <h2>Secuencia de clase</h2>
+  ${renderSegments(proposal)}
+  <p class="reference">Esta planeación no incluye cuestionario, ficha de ejercicios, clave ni componente interactivo.</p>
+</main>`;
+  return htmlDocument(title, body, "");
+}
+
+function renderEvaluationPlan(state) {
+  const proposal = exportableProposal(state);
+  const plan = proposal.evaluationPlan;
+  if (!plan || typeof plan !== "object" || !Array.isArray(plan.criteria)) {
+    throw new Error("EVALUATION_PLAN_REQUIRED");
+  }
+  const modeLabels = {
+    answer_key: "Clave de respuestas",
+    rubric: "Rúbrica",
+    checklist: "Lista de cotejo",
+  };
+  const criteria = plan.criteria.map((criterion, index) => {
+    const levels = Array.isArray(criterion.levels)
+      ? `<ul>${criterion.levels.map((level) =>
+          `<li><strong>${escapeHtml(level.label)} · ${escapeHtml(level.points)} pts</strong> ${escapeHtml(level.description)}</li>`,
+        ).join("")}</ul>`
+      : "";
+    return `<li>
+  <strong>${index + 1}. ${escapeHtml(criterion.label)}</strong>
+  ${criterion.expected ? `<p><strong>Esperado:</strong> ${escapeHtml(criterion.expected)}</p>` : ""}
+  ${Number.isInteger(criterion.points) ? `<p><strong>Ponderación:</strong> ${escapeHtml(criterion.points)}</p>` : ""}
+  ${criterion.required !== undefined ? `<p><strong>Obligatorio:</strong> ${criterion.required ? "Sí" : "No"}</p>` : ""}
+  ${levels}
+</li>`;
+  }).join("");
+  const title = proposal.title || "Evaluación";
+  const body = `<main class="sheet">
+  <p class="eyebrow">${escapeHtml(modeLabels[plan.mode] || "Evaluación")}</p>
+  <h1>${escapeHtml(title)}</h1>
+  <div class="meta">${contextMeta(state)}</div>
+  <p class="lead"><strong>Objetivo:</strong> ${escapeHtml(proposal.objective)}</p>
+  ${referenceBlock(state, proposal)}
+  <h2>Criterios de evaluación</h2>
+  <ol>${criteria}</ol>
+  <p class="reference">Documento de práctica. Las puntuaciones requieren revisión docente y no son una calificación escolar oficial.</p>
+</main>`;
+  return htmlDocument(title, body, "");
+}
+
 function renderActivityHtml(state) {
   const proposal = exportableProposal(state);
   const typed = resolveTypedProposal(proposal);
@@ -2516,5 +2574,7 @@ export {
   evaluateTypedManifest,
   renderActivityHtml,
   renderAnswerKey,
+  renderEvaluationPlan,
+  renderLessonPlan,
   renderPrintableSheet,
 };

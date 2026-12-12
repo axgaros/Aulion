@@ -99,7 +99,13 @@ const P0_STATES = new Set([
   "CANCELLED",
   "ERROR",
 ]);
-const EXPORT_KINDS = new Set(["activity", "worksheet", "key", "plan"]);
+const EXPORT_KINDS = new Set([
+  "activity",
+  "worksheet",
+  "key",
+  "plan",
+  "evaluation_plan",
+]);
 const EXPORT_STATES = new Set(["pending", "saved", "cancelled", "failed"]);
 const EVALUATION_STATUSES = new Set([
   "draft",
@@ -1531,9 +1537,13 @@ function levelForMigration(profile, grade) {
 
 function migrateProfileV2(profile, now) {
   if (profile === null || profile === undefined) return null;
-  const grade = Number.isInteger(profile.grade) ? profile.grade : null;
-  const inferredLevel = levelForMigration(profile, grade);
-  const levels = Array.isArray(profile.levels)
+  const confirmed = profile.confirmed === true;
+  const legacyGrade = Number.isInteger(profile.grade) ? profile.grade : null;
+  const grade = confirmed ? legacyGrade : null;
+  const inferredLevel = confirmed
+    ? levelForMigration(profile, grade)
+    : null;
+  const levels = confirmed && Array.isArray(profile.levels)
     ? [...new Set(profile.levels.filter((level) => EDUCATION_LEVELS.includes(level)))]
     : inferredLevel
       ? [inferredLevel]
@@ -1549,6 +1559,7 @@ function migrateProfileV2(profile, now) {
           ? "groups_first"
           : "balanced";
   const academicStructure = Array.isArray(profile.academicStructure)
+    && confirmed
     ? cloneJson(profile.academicStructure)
         .filter(
           (item) =>
@@ -1581,6 +1592,16 @@ function migrateProfileV2(profile, now) {
   return {
     ...cloneJson(profile),
     version: SNAPSHOT_SCHEMA_VERSION,
+    grade,
+    phase: confirmed && Number.isInteger(profile.phase) ? profile.phase : null,
+    ...(confirmed
+      ? {}
+      : {
+          legacyGrade,
+          legacyLevels: Array.isArray(profile.levels)
+            ? cloneJson(profile.levels)
+            : [],
+        }),
     levels,
     organizationMode,
     academicStructure,

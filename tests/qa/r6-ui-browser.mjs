@@ -47,7 +47,8 @@ check(
   "class:explicit-activity-choice",
   ui.includes('name: "includeActivity"')
     && ui.includes('name: "activityBrief"')
-    && ui.includes('workflow: includesActivity ? "lesson_activity" : "lesson_plan"'),
+    && ui.includes('includeActivity: includesActivity')
+    && ui.includes('workflow: "lesson_activity"'),
 );
 check(
   "activity:natural-language-no-technical-selector",
@@ -73,6 +74,13 @@ check(
   "evaluation:structured-results",
   ["transcript", "ambiguousFragments", "provisionalScore", "feedback", "reviewState"]
     .every((name) => ui.includes(name)),
+);
+check(
+  "evaluation:human-review-controls",
+  ui.includes("Revisión por reactivo")
+    && ui.includes("Aprobar resultado provisional")
+    && ui.includes("reviewState")
+    && ui.includes("data-result-score"),
 );
 check(
   "responsive:360-600-900",

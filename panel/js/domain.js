@@ -1240,7 +1240,8 @@ export function transitionAttachmentStatus(domain, attachmentId, nextStatus, det
           }
         : attachment.consent,
     removal:
-      nextStatus === "removed"
+      nextStatus === "removed" ||
+      (nextStatus === "error" && details.hostRemovalStatus !== undefined)
         ? {
             requestedAt: now,
             hostRemovalStatus: oneOf(
@@ -1493,6 +1494,9 @@ export function reviewEvaluationResult(domain, resultId, input = {}) {
   const updated = {
     ...result,
     reviewState,
+    items: input.items === undefined
+      ? result.items
+      : cloneJsonList(input.items, 100),
     teacherCorrections: input.teacherCorrections === undefined
       ? result.teacherCorrections
       : cloneJsonList(input.teacherCorrections, 100),
@@ -1516,7 +1520,13 @@ export function reviewEvaluationResult(domain, resultId, input = {}) {
 export function markMaterial(domain, input, options = {}) {
   const activity = domain.activities.find((item) => item.id === input?.activityId);
   if (!activity) return { ok: false, code: "not_found", message: "Actividad no encontrada.", domain };
-  const kind = ["activity", "worksheet", "key", "plan"].includes(input.kind)
+  const kind = [
+    "activity",
+    "worksheet",
+    "key",
+    "plan",
+    "evaluation_plan",
+  ].includes(input.kind)
     ? input.kind
     : null;
   if (!kind || !text(input.revision, 20)) {

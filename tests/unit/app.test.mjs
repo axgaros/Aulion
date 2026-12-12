@@ -328,12 +328,50 @@ test("practice evaluation prepares criteria-driven work but no official grade", 
   const result = await view.getPorts().onEvaluateActivity(
     activity.id,
     "Explica la comparación y usa productos cruzados.",
+    "rubric",
   );
   const state = view.getPorts().getState();
   assert.equal(result.ok, true);
   assert.equal(state.domain.requests.at(-1).workflow, "evaluation");
   assert.match(fake.offers[0].text, /No emitas notas oficiales/i);
-  assert.match(fake.offers[0].text, /rúbrica o lista de cotejo/i);
+  assert.match(fake.offers[0].text, /evaluationPlan.mode=rubric/);
+
+  const evaluationRequest = state.domain.requests.at(-1);
+  await fake.call("rubric-submit", "submit_activity", {
+    requestId: evaluationRequest.requestId,
+    attemptId: "rubric-attempt-1",
+    baseRevision: "r0",
+    kind: "evaluation",
+    title: "Rúbrica de comparación de fracciones",
+    objective: activity.objective,
+    referenceId: evaluationRequest.reference?.id ?? null,
+    alignmentStatus: evaluationRequest.alignmentStatus,
+    includeActivity: true,
+    segments: [{
+      label: "Revisión del procedimiento",
+      minutes: 30,
+      instruction: "Revisar la comparación y la explicación.",
+      resource: "papel",
+    }],
+    questions: [],
+    evaluationPlan: {
+      mode: "rubric",
+      criteria: [{
+        id: "comparison",
+        label: "Comparación",
+        levels: [
+          { label: "Inicial", points: 0, description: "No justifica." },
+          { label: "Logrado", points: 2, description: "Justifica con productos cruzados." },
+        ],
+      }],
+    },
+  });
+  assert.equal((await view.getPorts().onApprove()).ok, true);
+  assert.equal((await view.getPorts().onSaveEvaluationPlan()).ok, true);
+  assert.equal(
+    fake.saves.at(-1).name.endsWith("-evaluation_plan.html"),
+    true,
+  );
   app.destroy();
 });
 
@@ -465,6 +503,32 @@ test("R6 prepara una clase sin actividad sin pedir cuestionarios", async () => {
   assert.equal(request.workflow, "lesson_activity");
   assert.match(fake.offers.at(-1).text, /NO incluye actividad/);
   assert.match(fake.offers.at(-1).text, /sin preguntas/);
+
+  await fake.call("plan-submit", "submit_activity", {
+    requestId: request.requestId,
+    attemptId: "plan-attempt-1",
+    baseRevision: "r0",
+    kind: "lesson_activity",
+    title: "Planeación de fracciones equivalentes",
+    objective: request.objective,
+    referenceId: request.reference?.id ?? null,
+    alignmentStatus: request.alignmentStatus,
+    includeActivity: false,
+    segments: [{
+      label: "Explicación y comprobación",
+      minutes: 30,
+      instruction: "Explicar la equivalencia y comprobar la comprensión del grupo.",
+      resource: "pizarrón",
+    }],
+    questions: [],
+  });
+  assert.equal((await view.getPorts().onApprove()).ok, true);
+  const savedPlan = await view.getPorts().onSavePlan();
+  const exportedState = view.getPorts().getState();
+  assert.equal(savedPlan.ok, true);
+  assert.equal(exportedState.validation.state, "EXPORTED");
+  assert.equal(exportedState.domain.activities.length, 0);
+  assert.equal(fake.saves.at(-1).name.endsWith("-plan.html"), true);
   app.destroy();
 });
 
@@ -537,7 +601,7 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
     ],
     procedures: ["Multiplicación de una cifra."],
     ambiguousSegments: ["La segunda respuesta no es legible."],
-    reviewState: "needs_review",
+    reviewState: "approved",
     isOfficialGrade: false,
   });
   assert.deepEqual(submitted.payload, { ok: true, revision: "r1" });
@@ -548,23 +612,56 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
   });
   assert.equal(status.payload.evaluationId, request.evaluationId);
   assert.equal(status.payload.provisionalScore, 2);
+  assert.equal(status.payload.resultState, "provisional");
   assert.equal(status.payload.ambiguousSegments.length, 1);
   assert.equal(status.payload.isOfficialGrade, false);
 
   const resultId = status.payload.resultId;
   const reviewed = await view.getPorts().onReviewEvaluationResult(
     resultId,
-    [],
+    [{ itemId: "q2", awardedScore: 1, feedback: "Procedimiento parcial." }],
     "reviewed",
   );
   assert.equal(reviewed.ok, true);
   assert.equal(reviewed.result.reviewState, "reviewed");
+  assert.equal(reviewed.result.provisionalScore, 3);
+
+  const approvedResult = await view.getPorts().onReviewEvaluationResult(
+    resultId,
+    [],
+    "approved",
+  );
+  assert.equal(approvedResult.ok, true);
+  assert.equal(approvedResult.result.reviewState, "approved");
+  assert.equal(approvedResult.result.teacherApproved, true);
 
   const exported = await view.getPorts().onExportEvaluationCsv(
     request.evaluationId,
   );
   assert.equal(exported.ok, true);
   assert.equal(fake.saves.at(-1).name.endsWith(".csv"), true);
+
+  const originalRemove = fake.client.files.remove;
+  fake.client.files.remove = async () => false;
+  const failedRemoval = await view.getPorts().onRemoveEvidence(evidence.id, {
+    scope: "stored",
+    evidence,
+  });
+  const pendingState = view.getPorts().getState().domain;
+  assert.equal(failedRemoval.ok, false);
+  assert.equal(failedRemoval.code, "host_remove_not_confirmed");
+  assert.deepEqual(
+    pendingState.attachments.map((item) => ({
+      status: item.status,
+      removal: item.removal?.hostRemovalStatus,
+    })),
+    [
+      { status: "error", removal: "pending" },
+      { status: "error", removal: "pending" },
+    ],
+  );
+  assert.notEqual(pendingState.evidence[0].status, "removed");
+  fake.client.files.remove = originalRemove;
 
   const removed = await view.getPorts().onRemoveEvidence(evidence.id, {
     scope: "stored",

@@ -503,6 +503,109 @@ test("los renderizadores rechazan estados no aprobados o de otra revisión", () 
   );
 });
 
+test("una clase sin actividad exporta planeación y no artefactos de actividad", () => {
+  const context = {
+    requestId: "plan-request-1",
+    contextId: "plan-context-1",
+    workflow: "lesson_activity",
+    objective: "Explicar fracciones equivalentes con representaciones.",
+    includeActivity: false,
+    topic: "Fracciones equivalentes",
+    phase: 5,
+    grade: 5,
+    field: "Saberes",
+    durationMinutes: 20,
+    resources: ["papel"],
+    preferences: [],
+    reference: null,
+    revision: "r0",
+  };
+  const initial = core.createInitialState(context);
+  const submitted = core.submitProposal(initial, {
+    requestId: context.requestId,
+    attemptId: "plan-attempt-1",
+    baseRevision: "r0",
+    kind: "lesson_activity",
+    title: "Planeación sin actividad",
+    objective: context.objective,
+    referenceId: null,
+    alignmentStatus: "unverified_requires_review",
+    includeActivity: false,
+    segments: [{
+      label: "Explicación y práctica guiada",
+      minutes: 20,
+      instruction: "Explicar con representaciones y comprobar comprensión.",
+      resource: "papel",
+    }],
+    questions: [],
+  }, context);
+  assert.equal(submitted.valid, true);
+  const approved = core.approveProposal(submitted.state, submitted.revision);
+  const html = exporter.renderLessonPlan(approved.state);
+
+  assert.match(html, /Planeación sin actividad/);
+  assert.match(html, /no incluye cuestionario/i);
+  assert.doesNotMatch(html, /Guardar clave/);
+  assert.doesNotMatch(html, /type="radio"/);
+});
+
+test("una rúbrica estructurada se valida y exporta como evaluación dedicada", () => {
+  const context = {
+    requestId: "rubric-request-1",
+    contextId: "rubric-context-1",
+    workflow: "evaluation",
+    objective: "Valorar la explicación del procedimiento.",
+    includeActivity: true,
+    topic: "Multiplicaciones",
+    phase: 5,
+    grade: 5,
+    field: "Saberes",
+    durationMinutes: 20,
+    resources: ["papel"],
+    preferences: [],
+    reference: null,
+    revision: "r0",
+  };
+  const initial = core.createInitialState(context);
+  const submitted = core.submitProposal(initial, {
+    requestId: context.requestId,
+    attemptId: "rubric-attempt-1",
+    baseRevision: "r0",
+    kind: "evaluation",
+    title: "Rúbrica de multiplicaciones",
+    objective: context.objective,
+    referenceId: null,
+    alignmentStatus: "unverified_requires_review",
+    includeActivity: true,
+    segments: [{
+      label: "Revisión",
+      minutes: 20,
+      instruction: "Revisar el procedimiento y la respuesta.",
+      resource: "papel",
+    }],
+    questions: [],
+    evaluationPlan: {
+      mode: "rubric",
+      criteria: [{
+        id: "procedure",
+        label: "Procedimiento",
+        levels: [
+          { label: "Inicial", points: 0, description: "No explica los pasos." },
+          { label: "Logrado", points: 2, description: "Explica todos los pasos." },
+        ],
+      }],
+    },
+  }, context);
+  assert.equal(submitted.valid, true);
+  const approved = core.approveProposal(submitted.state, submitted.revision);
+  const html = exporter.renderEvaluationPlan(approved.state);
+
+  assert.match(html, /Rúbrica/);
+  assert.match(html, /Procedimiento/);
+  assert.match(html, /Logrado/);
+  assert.match(html, /no son una calificación escolar oficial/i);
+});
+
 test("los tres HTML son autocontenidos e incluyen impresión", () => {
   const state = approvedState();
   const activity = exporter.renderActivityHtml(state);

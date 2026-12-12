@@ -46,6 +46,8 @@ Entrega una propuesta docente estructurada que el maestro pueda revisar. El agen
 - Puntuación objetiva de práctica no es nota oficial.
 - No uses imágenes reales identificables ni califiques respuestas abiertas automáticamente.
 - Para claves, rúbricas o listas de cotejo, declara criterios verificables y conserva la revisión humana.
+- Usa `evaluationPlan.mode` `answer_key`, `rubric` o `checklist`; cada rúbrica necesita al menos dos niveles ordenados por puntos.
+- Nunca devuelvas `reviewed` ni `approved`. El agente sólo puede producir `provisional` o `needs_review`; revisar y aprobar requiere una acción humana local.
 - Si W04/W06 no está habilitado en la versión actual, declara el límite y no simules la capacidad.
 
 ## Fotografías

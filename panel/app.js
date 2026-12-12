@@ -32,6 +32,7 @@ import { prepareAgentOffer } from "./js/agent.js";
 import { prepareActivity, stableStringify } from "./js/activity-engine.js";
 import {
   aggregateEvaluationResults,
+  applyTeacherReview,
   calculateProvisionalScore,
   renderEvaluationResultsCsv,
 } from "./js/evaluation-engine.js";
@@ -39,12 +40,14 @@ import { createFileLifecycle } from "./js/file-lifecycle.js";
 import {
   renderActivityHtml,
   renderAnswerKey,
+  renderEvaluationPlan,
+  renderLessonPlan,
   renderPrintableSheet,
 } from "./js/export.js";
 import { mount } from "./js/ui.js";
 
 const REFERENCES = Object.freeze(curriculum.references ?? []);
-const EXPORT_KINDS = Object.freeze(["activity", "worksheet", "key"]);
+const ACTIVITY_EXPORT_KINDS = Object.freeze(["activity", "worksheet", "key"]);
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -337,8 +340,6 @@ function reviewStateFromAgent(value) {
   const normalized = typeof value === "string"
     ? value.trim().toLowerCase()
     : "";
-  if (normalized === "approved") return "approved";
-  if (normalized === "reviewed") return "reviewed";
   if (normalized === "needs_review" || normalized === "review_required") {
     return "needs_review";
   }
@@ -565,6 +566,14 @@ export async function createAulionApp(deska, root, options = {}) {
             );
           }
           const items = Array.isArray(input.items) ? input.items : [];
+          const totalMaxScore = items.reduce(
+            (total, item) =>
+              total + Math.max(
+                0,
+                Number(item.maxScore ?? item.points ?? 1),
+              ),
+            0,
+          );
           const provisional = calculateProvisionalScore({
             items: items.map((item) => ({
               ...item,
@@ -593,7 +602,7 @@ export async function createAulionApp(deska, root, options = {}) {
               (provisional.ok ? provisional.provisionalScore : null),
             maxScore:
               input.maxScore ??
-              (provisional.ok ? provisional.evaluatedMaximum : 100),
+              totalMaxScore,
             errors: input.errors,
             feedback: input.feedback,
             reviewState: reviewStateFromAgent(input.reviewState),
@@ -1030,7 +1039,7 @@ export async function createAulionApp(deska, root, options = {}) {
       );
       return { ok: true, offered: true, message: "Oferta de refuerzo preparada." };
     },
-    async onEvaluateActivity(activityId, criteria) {
+    async onEvaluateActivity(activityId, criteria, evaluationMode = "answer_key") {
       const activity = workspace.activities.find((item) => item.id === activityId);
       const parent = workspace.requests.find((item) => item.activityId === activityId);
       if (!activity || !parent || !criteria?.trim()) {
@@ -1047,12 +1056,27 @@ export async function createAulionApp(deska, root, options = {}) {
           workflow: "evaluation",
         });
         if (!result.ok) throw makeError(result.code, result.message);
-        child = result.request;
-        return result.domain;
+        child = {
+          ...result.request,
+          evaluationMode: ["answer_key", "rubric", "checklist"].includes(evaluationMode)
+            ? evaluationMode
+            : "answer_key",
+        };
+        return {
+          ...result.domain,
+          requests: result.domain.requests.map((item) =>
+            item.requestId === child.requestId ? child : item,
+          ),
+        };
       });
       await prepareOffer(
         child,
-        "Usa kind=evaluation. Prepara una evaluación de práctica con clave, rúbrica o lista de cotejo coherente con los criterios. Usa evaluationPlan para los criterios ponderados. No emitas notas oficiales ni califiques automáticamente respuestas abiertas.",
+        [
+          "Usa kind=evaluation. Prepara una evaluación de práctica coherente con los criterios.",
+          `Usa evaluationPlan.mode=${child.evaluationMode}.`,
+          "Incluye criterios verificables y ponderaciones; para rubric usa al menos dos niveles por criterio.",
+          "No emitas notas oficiales ni califiques automáticamente respuestas abiertas.",
+        ].join("\n"),
       );
       return { ok: true, offered: true, message: "Oferta de evaluación preparada." };
     },
@@ -1137,6 +1161,11 @@ export async function createAulionApp(deska, root, options = {}) {
             ],
       };
 
+      const requiredKinds = current.includeActivity === false
+        ? ["plan"]
+        : currentState.proposal?.evaluationPlan
+          ? ["evaluation_plan"]
+          : ACTIVITY_EXPORT_KINDS;
       const savedKinds = new Set(
         next.materials
           .filter(
@@ -1147,7 +1176,7 @@ export async function createAulionApp(deska, root, options = {}) {
           )
           .map((item) => item.kind),
       );
-      if (EXPORT_KINDS.every((item) => savedKinds.has(item))) {
+      if (requiredKinds.every((item) => savedKinds.has(item))) {
         const transition = transitionToExported(currentState, currentState.revision);
         if (transition.ok) {
           next = {
@@ -1172,6 +1201,11 @@ export async function createAulionApp(deska, root, options = {}) {
   ports.onSaveActivity = () => executeSave("activity", renderActivityHtml);
   ports.onSaveWorksheet = () => executeSave("worksheet", renderPrintableSheet);
   ports.onSaveAnswerKey = () => executeSave("key", renderAnswerKey);
+  ports.onSavePlan = () => executeSave("plan", renderLessonPlan);
+  ports.onSaveEvaluationPlan = () => executeSave(
+    "evaluation_plan",
+    renderEvaluationPlan,
+  );
   ports.onSaveHtml = ports.onSaveActivity;
   ports.onOfferAdaptation = async () => {
     const activity = workspace.activities[0];
@@ -1236,27 +1270,74 @@ export async function createAulionApp(deska, root, options = {}) {
         message: "No hay un identificador de archivo del host para eliminar.",
       };
     }
-    for (const hostId of hostIds) {
+
+    await commit((domain) => {
+      let next = domain;
+      for (const attachment of attachments) {
+        if (attachment.status === "removed") continue;
+        const transition = transitionAttachmentStatus(
+          next,
+          attachment.id,
+          "error",
+          {
+            hostRemovalStatus: "pending",
+            referenceDeleted: false,
+            taskCopiesMayRemain: true,
+          },
+        );
+        if (!transition.ok) {
+          throw makeError(transition.code, transition.message);
+        }
+        next = transition.domain;
+      }
+      return next;
+    });
+
+    const removedAttachmentIds = [];
+    for (const attachment of attachments) {
+      const currentAttachment = workspace.attachments.find(
+        (item) => item.id === attachment.id,
+      );
+      if (currentAttachment?.status === "removed") {
+        removedAttachmentIds.push(attachment.id);
+        continue;
+      }
+      const hostId = attachment.hostFileId;
+      if (!hostId) {
+        return {
+          ok: false,
+          code: "host_file_missing",
+          message: "La referencia no conserva un identificador del host.",
+          pendingAttachmentIds: attachments
+            .filter((item) => !removedAttachmentIds.includes(item.id))
+            .map((item) => item.id),
+        };
+      }
       try {
         const removed = await adapter.removeFile(hostId);
         if (removed !== true) {
           return {
             ok: false,
+            code: "host_remove_not_confirmed",
             message: "El host no confirmó la eliminación del archivo.",
+            pendingAttachmentIds: attachments
+              .filter((item) => !removedAttachmentIds.includes(item.id))
+              .map((item) => item.id),
           };
         }
       } catch (error) {
         return {
           ok: false,
+          code: "host_remove_failed",
           message: `El archivo no pudo eliminarse: ${error.message}`,
+          pendingAttachmentIds: attachments
+            .filter((item) => !removedAttachmentIds.includes(item.id))
+            .map((item) => item.id),
         };
       }
-    }
-    await commit((domain) => {
-      let next = domain;
-      for (const attachment of attachments) {
+      await commit((domain) => {
         const transition = transitionAttachmentStatus(
-          next,
+          domain,
           attachment.id,
           "removed",
           {
@@ -1268,16 +1349,19 @@ export async function createAulionApp(deska, root, options = {}) {
         if (!transition.ok) {
           throw makeError(transition.code, transition.message);
         }
-        next = transition.domain;
-      }
+        return transition.domain;
+      });
+      removedAttachmentIds.push(attachment.id);
+    }
+    await commit((domain) => {
       return {
-        ...next,
-        evidence: next.evidence.map((item) =>
+        ...domain,
+        evidence: domain.evidence.map((item) =>
           item.id === evidence.id
             ? { ...item, status: "removed" }
             : item,
         ),
-        evaluations: next.evaluations.map((item) =>
+        evaluations: domain.evaluations.map((item) =>
           item.id === evidence.evaluationId
             ? {
                 ...item,
@@ -1499,11 +1583,23 @@ export async function createAulionApp(deska, root, options = {}) {
   };
 
   ports.onReviewEvaluationResult = async (resultId, corrections, reviewState = "reviewed") => {
+    const current = workspace.evaluationResults.find(
+      (item) => item.id === resultId,
+    );
+    if (!current) {
+      return { ok: false, message: "Resultado no encontrado." };
+    }
+    const engineReview = applyTeacherReview(current, corrections, {
+      reviewState,
+    });
+    if (!engineReview.ok) return engineReview;
     let reviewed;
     await commit((domain) => {
       const result = reviewEvaluationResult(domain, resultId, {
         reviewState,
-        teacherCorrections: corrections,
+        provisionalScore: engineReview.result.provisionalScore,
+        teacherCorrections: engineReview.result.teacherCorrections,
+        items: engineReview.result.items,
       });
       if (!result.ok) throw makeError(result.code, result.message);
       reviewed = result.result;

@@ -241,6 +241,32 @@ test("R6 migra snapshot v2 a v3 sin perdida y de forma idempotente", async () =>
   assert.equal(writesAfterReload, writesBeforeReload);
 });
 
+test("R6 no convierte un grado v2 no confirmado en contexto docente", async () => {
+  const legacy = makeV2Snapshot();
+  legacy.profile = {
+    ...legacy.profile,
+    levels: undefined,
+    academicStructure: undefined,
+    confirmed: false,
+  };
+  delete legacy.profile.levels;
+  delete legacy.profile.academicStructure;
+  const client = createClient({ [STORAGE_KEY]: legacy });
+  const storage = createStorageApi(client, {
+    legacyCompatibility: false,
+    now: () => "2026-12-11T16:00:00.000Z",
+  });
+
+  const migrated = await storage.loadState();
+
+  assert.equal(migrated.profile.confirmed, false);
+  assert.deepEqual(migrated.profile.levels, []);
+  assert.deepEqual(migrated.profile.academicStructure, []);
+  assert.equal(migrated.profile.organizationMode, "balanced");
+  assert.equal(migrated.profile.grade, null);
+  assert.equal(migrated.profile.legacyGrade, 5);
+});
+
 test("R6 no asocia contextos implicitos y conserva ids explicitos", () => {
   let workspace = createEmptyWorkspace({
     profile: {

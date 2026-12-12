@@ -68,6 +68,8 @@ const ACTION_LABELS = Object.freeze({
   saveHtml: "Guardar HTML",
   saveWorksheet: "Guardar ficha",
   saveAnswerKey: "Guardar clave",
+  savePlan: "Guardar planeación",
+  saveEvaluationPlan: "Guardar evaluación",
   adaptation: "Preparar adaptación",
   selectImage: "Validar imagen",
   removeImage: "Retirar imagen",
@@ -80,6 +82,8 @@ const ACTION_PORTS = Object.freeze({
   saveHtml: "onSaveHtml",
   saveWorksheet: "onSaveWorksheet",
   saveAnswerKey: "onSaveAnswerKey",
+  savePlan: "onSavePlan",
+  saveEvaluationPlan: "onSaveEvaluationPlan",
 });
 
 const VIEW_DEFINITIONS = Object.freeze([
@@ -141,6 +145,7 @@ export const UI_PORT_NAMES = Object.freeze([
   "onSaveWorksheet",
   "onSaveAnswerKey",
   "onSavePlan",
+  "onSaveEvaluationPlan",
   "onOfferImage",
   "onSelectImage",
   "onRemoveImage",
@@ -743,13 +748,17 @@ function getLegacyCapabilities(view, ports) {
   const hasPort = (action) => typeof ports[ACTION_PORTS[action]] === "function";
   const proposalReady = hasProposal(view);
   const revisionReady = Boolean(view.revision);
+  const includeActivity = view.context?.includeActivity !== false;
+  const hasEvaluationPlan = Boolean(view.proposal?.evaluationPlan);
 
   return Object.freeze({
     review: hasPort("review") && proposalReady && REVIEW_STATES.has(view.state),
     approve: hasPort("approve") && proposalReady && revisionReady && view.state === "VALIDATED",
-    saveHtml: hasPort("saveHtml") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
-    saveWorksheet: hasPort("saveWorksheet") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
-    saveAnswerKey: hasPort("saveAnswerKey") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
+    saveHtml: includeActivity && !hasEvaluationPlan && hasPort("saveHtml") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
+    saveWorksheet: includeActivity && !hasEvaluationPlan && hasPort("saveWorksheet") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
+    saveAnswerKey: includeActivity && !hasEvaluationPlan && hasPort("saveAnswerKey") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
+    savePlan: !includeActivity && hasPort("savePlan") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
+    saveEvaluationPlan: includeActivity && hasEvaluationPlan && hasPort("saveEvaluationPlan") && proposalReady && revisionReady && EXPORT_STATES.has(view.state),
   });
 }
 
@@ -1045,6 +1054,68 @@ function buildProposalSection(documentRef, view) {
       questionList.append(item);
     });
     section.append(questionList);
+  }
+
+  if (isRecord(proposal.evaluationPlan)) {
+    const plan = proposal.evaluationPlan;
+    const modeLabels = {
+      answer_key: "Clave de respuestas",
+      rubric: "Rúbrica",
+      checklist: "Lista de cotejo",
+    };
+    section.append(makeHeading(
+      documentRef,
+      3,
+      modeLabels[firstText(plan.mode)] || "Plan de evaluación",
+    ));
+    const criteria = Array.isArray(plan.criteria) ? plan.criteria : [];
+    const list = makeElement(documentRef, "ol", "segment-list");
+    for (const [index, criterion] of criteria.entries()) {
+      const item = makeElement(documentRef, "li", "segment-item");
+      item.append(makeElement(
+        documentRef,
+        "strong",
+        "",
+        firstText(criterion.label, `Criterio ${index + 1}`),
+      ));
+      if (criterion.expected) {
+        item.append(makeElement(
+          documentRef,
+          "p",
+          "item-detail",
+          `Esperado: ${asText(criterion.expected, 300)}`,
+        ));
+      }
+      if (criterion.points !== undefined) {
+        item.append(makeElement(
+          documentRef,
+          "p",
+          "item-detail",
+          `Ponderación: ${asText(criterion.points, 8)}`,
+        ));
+      }
+      const levels = listRecords(criterion.levels, 8);
+      if (levels.length > 0) {
+        item.append(makeElement(
+          documentRef,
+          "p",
+          "item-detail",
+          levels.map((level) =>
+            `${firstText(level.label)} (${firstText(level.points)}): ${firstText(level.description)}`,
+          ).join(" · "),
+        ));
+      }
+      if (criterion.required !== undefined) {
+        item.append(makeElement(
+          documentRef,
+          "p",
+          "item-detail",
+          `Obligatorio: ${criterion.required ? "Sí" : "No"}`,
+        ));
+      }
+      list.append(item);
+    }
+    section.append(list);
   }
 
   return section;
@@ -1433,7 +1504,13 @@ function buildLegacyActionsSection(documentRef, view, ports, options) {
       reviewGroup.append(button);
     }
   }
-  for (const action of ["saveHtml", "saveWorksheet", "saveAnswerKey"]) {
+  for (const action of [
+    "saveHtml",
+    "saveWorksheet",
+    "saveAnswerKey",
+    "savePlan",
+    "saveEvaluationPlan",
+  ]) {
     const button = buildLegacyActionButton(
       documentRef,
       action,
@@ -2761,6 +2838,18 @@ function buildActivityActionForm(documentRef, workspace, activity, options) {
       "helper-copy",
       "Prepara una evaluación de práctica con clave, rúbrica o lista de cotejo según los criterios observables. Las puntuaciones son provisionales y nunca notas oficiales.",
     ));
+    grid.append(makeSelect(documentRef, {
+      label: "Formato de evaluación",
+      name: "evaluationMode",
+      value: "answer_key",
+      required: true,
+      focusKey: "evaluate-mode",
+      options: [
+        { value: "answer_key", label: "Clave de respuestas" },
+        { value: "rubric", label: "Rúbrica" },
+        { value: "checklist", label: "Lista de cotejo" },
+      ],
+    }));
     grid.append(makeTextareaField(documentRef, {
       label: "Criterios",
       name: "criteria",
@@ -3387,6 +3476,33 @@ function buildStructuredResultCard(documentRef, result, options) {
     card.append(scoreLine);
   }
 
+  const procedures = listText(
+    (Array.isArray(result.procedures) ? result.procedures : []).map((item) =>
+      isRecord(item)
+        ? firstText(item.description, item.instruction, item.text, item.value)
+        : item,
+    ),
+    20,
+  );
+  if (procedures.length > 0) {
+    appendListBlock(documentRef, card, "Procedimientos interpretados", procedures);
+  }
+  const criteriaScores = listText(
+    (Array.isArray(result.criteriaScores) ? result.criteriaScores : []).map((item) => {
+      if (!isRecord(item)) return item;
+      return [
+        firstText(item.criterionId, item.label, item.description),
+        firstText(item.score) && firstText(item.maxScore)
+          ? `${firstText(item.score)} / ${firstText(item.maxScore)}`
+          : firstText(item.score),
+        firstText(item.evidence),
+      ].filter(Boolean).join(" · ");
+    }),
+    20,
+  );
+  if (criteriaScores.length > 0) {
+    appendListBlock(documentRef, card, "Criterios y puntuaciones parciales", criteriaScores);
+  }
   const ambiguous = listText(
     result.ambiguousFragments
     ?? result.illegibleFragments
@@ -3422,6 +3538,49 @@ function buildStructuredResultCard(documentRef, result, options) {
     }
     card.append(makeHeading(documentRef, 4, "Elementos interpretados"), list);
   }
+  if (items.length > 0) {
+    const editor = makeElement(documentRef, "div", "result-editor");
+    editor.append(makeHeading(documentRef, 4, "Revisión por reactivo"));
+    for (const item of items) {
+      const itemId = firstText(item.id, item.itemId);
+      const row = makeElement(documentRef, "div", "result-editor-row");
+      row.dataset.resultItem = itemId;
+      row.append(
+        makeFormField(documentRef, {
+          label: firstText(item.label, item.prompt, itemId),
+          name: `review-score-${itemId}`,
+          type: "number",
+          value: firstText(item.awardedScore, item.score),
+          focusKey: `review-score-${itemId}`,
+        }),
+        makeFormField(documentRef, {
+          label: "Feedback revisado",
+          name: `review-feedback-${itemId}`,
+          value: firstText(item.feedback),
+          focusKey: `review-feedback-${itemId}`,
+        }),
+      );
+      const scoreControl = row.querySelector('input[type="number"]');
+      if (scoreControl) {
+        scoreControl.min = "0";
+        scoreControl.step = "0.5";
+        const maximum = Number(firstText(item.maxScore, item.points));
+        if (Number.isFinite(maximum)) scoreControl.max = String(maximum);
+        scoreControl.dataset.resultScore = "true";
+      }
+      const feedbackControl = row.querySelector('.form-field:last-child input');
+      if (feedbackControl) feedbackControl.dataset.resultFeedback = "true";
+      editor.append(row);
+    }
+    card.append(editor);
+  }
+  const collectCorrections = () => [...card.querySelectorAll("[data-result-item]")]
+    .map((row) => ({
+      itemId: row.dataset.resultItem,
+      awardedScore: Number(row.querySelector("[data-result-score]")?.value ?? 0),
+      feedback: row.querySelector("[data-result-feedback]")?.value ?? "",
+    }))
+    .filter((correction) => correction.itemId);
   if (
     typeof options.onReviewEvaluationResult === "function"
     && !["reviewed", "approved"].includes(firstText(result.reviewState))
@@ -3432,9 +3591,16 @@ function buildStructuredResultCard(documentRef, result, options) {
     review.dataset.variant = "primary";
     review.dataset.focusKey = `review-result-${firstText(result.id, result.resultId)}`;
     review.addEventListener("click", () => {
-      void options.onReviewEvaluationResult(result);
+      void options.onReviewEvaluationResult(result, "reviewed", collectCorrections());
     });
-    actions.append(review);
+    const approve = makeElement(documentRef, "button", "", "Aprobar resultado provisional");
+    approve.type = "button";
+    approve.dataset.variant = "primary";
+    approve.dataset.focusKey = `approve-result-${firstText(result.id, result.resultId)}`;
+    approve.addEventListener("click", () => {
+      void options.onReviewEvaluationResult(result, "approved", collectCorrections());
+    });
+    actions.append(review, approve);
     card.append(actions);
   }
   return card;
@@ -4811,7 +4977,7 @@ export function mount(root, ports = {}) {
         formData.durationMinutes,
         numericValue(classItem.durationMinutes, 30),
       ),
-      workflow: includesActivity ? "lesson_activity" : "lesson_plan",
+      workflow: "lesson_activity",
       confirmed: true,
       context: {
         classId: entityId(classItem),
@@ -4872,7 +5038,7 @@ export function mount(root, ports = {}) {
     }
     await invoke(
       "onEvaluateActivity",
-      [activityId, formData.criteria],
+      [activityId, formData.criteria, formData.evaluationMode || "answer_key"],
       "Evaluar actividad",
       () => {
         activeActionPanel = "";
@@ -5195,15 +5361,21 @@ export function mount(root, ports = {}) {
     }
   };
 
-  const reviewEvaluationResult = async (result) => {
+  const reviewEvaluationResult = async (
+    result,
+    reviewState = "reviewed",
+    corrections = [],
+  ) => {
     const resultId = firstText(result?.id, result?.resultId);
     if (!resultId) {
       return;
     }
     await invoke(
       "onReviewEvaluationResult",
-      [resultId, [], "reviewed"],
-      "Marcar resultado como revisado",
+      [resultId, corrections, reviewState],
+      reviewState === "approved"
+        ? "Aprobar resultado provisional"
+        : "Guardar revisión del resultado",
     );
   };
 
