@@ -1,7 +1,7 @@
 # Aulion R8 - integridad operativa
 
-**Base:** `68a5f21`  
-**Fecha:** 2026-12-11  
+**Base:** `68a5f21`
+**Fecha:** 2026-12-11
 **Alcance:** correcciones locales P0; runtime Deska nativo pendiente.
 
 **Reauditoría DS-04:** GO para el alcance local automatizado. El runtime
