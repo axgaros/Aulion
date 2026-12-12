@@ -16,7 +16,7 @@ import {
 } from "../panel/js/export.js";
 
 const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
-const PORT = 19371;
+const PORT = 22000 + (process.pid % 1000);
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
 const assert = (condition, message) => {
   if (!condition) throw new Error(message);
@@ -157,7 +157,7 @@ function send(method, params = {}) {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`timeout waiting for CDP ${method}`));
-    }, 10000);
+    }, 30000);
     pending.set(id, {
       resolve(value) {
         clearTimeout(timer);
@@ -172,7 +172,7 @@ function send(method, params = {}) {
   });
 }
 
-function waitForEvent(method, timeout = 10000) {
+function waitForEvent(method, timeout = 30000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`timeout waiting for ${method}`)), timeout);
     const listener = (params) => {

@@ -557,17 +557,33 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
       type: "image/png",
     }),
   ];
+  const createdSubject = await view.getPorts().onCreateSubject({
+    name: "Matemáticas",
+    level: "primary",
+  });
+  const createdGroup = await view.getPorts().onCreateGroup({
+    name: "5A",
+    grade: 5,
+    level: "primary",
+    subjectIds: [createdSubject.entity.id],
+  });
 
   const offered = await view.getPorts().onSubmitEvaluation({
     requestId: "evidence-request-1",
     title: "Revisión sintética de multiplicaciones",
     purpose: "assess_with_key",
     level: "primary",
-    groupIds: [],
+    subjectId: createdSubject.entity.id,
+    groupIds: [createdGroup.entity.id],
     criteria: "Comprueba el procedimiento y la respuesta.",
-    answerKey: "3 x 4 = 12",
+    criteriaConfirmed: true,
     consent: true,
     files,
+    deliveries: [{
+      id: "delivery-test-1",
+      label: "Trabajo 01",
+      fileIndexes: [0, 1],
+    }],
   });
   const state = view.getPorts().getState();
   const request = state.domain.requests.find(
@@ -578,19 +594,21 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
   assert.equal(fake.uploadedFiles.length, 2);
   assert.equal(state.domain.evaluations.length, 1);
   assert.equal(state.domain.attachments.length, 2);
-  assert.equal(state.domain.evidence.length, 1);
+  assert.equal(state.domain.evidence.length, 2);
   assert.equal(request.workflow, "photo_evaluation");
   assert.equal(request.evaluationId, state.domain.evaluations[0].id);
   assert.equal(fake.offers.at(-1).files.length, 2);
 
   const evidence = state.domain.evidence[0];
+  const allEvidenceIds = state.domain.evidence.map((item) => item.id);
   const submitted = await fake.call("photo-result", "submit_activity", {
     requestId: request.requestId,
     attemptId: "photo-attempt-1",
     baseRevision: "r0",
     kind: "photo_evaluation",
     evaluationId: request.evaluationId,
-    evidenceIds: [evidence.id],
+    evidenceIds: allEvidenceIds,
+    deliveryId: "delivery-test-1",
     transcribedText: "1) 3 x 4 = 12\n2) 3 x 5 = ?",
     items: [
       {
@@ -677,7 +695,7 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
     })),
     [
       { status: "error", removal: "pending" },
-      { status: "error", removal: "pending" },
+      { status: "stored", removal: undefined },
     ],
   );
   assert.notEqual(pendingState.evidence[0].status, "removed");
@@ -689,8 +707,140 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
   });
   const afterRemoval = view.getPorts().getState().domain;
   assert.equal(removed.ok, true);
-  assert.equal(fake.removedFiles.length, 2);
+  assert.equal(fake.removedFiles.length, 1);
   assert.equal(afterRemoval.evidence[0].status, "removed");
-  assert.deepEqual(afterRemoval.evaluations[0].evidenceIds, []);
+  assert.deepEqual(
+    afterRemoval.evaluations[0].evidenceIds,
+    [allEvidenceIds[1]],
+  );
+  app.destroy();
+});
+
+test("R7 conserva criterios separados y varias entregas en una sola evaluación", async () => {
+  const fake = createFakeDeska(seedSnapshot());
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  const subject = await view.getPorts().onCreateSubject({
+    name: "Matemáticas",
+    level: "primary",
+  });
+  const group = await view.getPorts().onCreateGroup({
+    name: "5A",
+    grade: 5,
+    level: "primary",
+    subjectIds: [subject.entity.id],
+  });
+  const setupDomain = view.getPorts().getState().domain;
+  assert.equal(setupDomain.subjects.some((item) => item.id === subject.entity.id), true);
+  assert.equal(setupDomain.groups.some((item) => item.id === group.entity.id), true);
+  const files = [
+    new File([new Uint8Array([1])], "trabajo-01-pagina-01.png", {
+      type: "image/png",
+    }),
+    new File([new Uint8Array([2])], "trabajo-01-pagina-02.png", {
+      type: "image/png",
+    }),
+    new File([new Uint8Array([3])], "trabajo-02-pagina-01.png", {
+      type: "image/png",
+    }),
+  ];
+  const criteriaFile = new File(
+    [new TextEncoder().encode("Criterio: respuesta y procedimiento.")],
+    "rubrica.txt",
+    { type: "text/plain" },
+  );
+
+  const result = await view.getPorts().onSubmitEvaluation({
+    requestId: "r7-multi-delivery",
+    title: "Multiplicaciones por entrega",
+    subjectId: subject.entity.id,
+    groupIds: [group.entity.id],
+    level: "primary",
+    criteria: "",
+    criteriaConfirmed: true,
+    criteriaFiles: [criteriaFile],
+    consent: true,
+    files,
+    deliveries: [
+      {
+        id: "delivery-01",
+        label: "Trabajo 01",
+        fileIndexes: [0, 1],
+      },
+      {
+        id: "delivery-02",
+        label: "Trabajo 02",
+        fileIndexes: [2],
+      },
+    ],
+  });
+  assert.equal(result.ok, true);
+  const domain = view.getPorts().getState().domain;
+  assert.equal(domain.evaluations.length, 1);
+  assert.equal(domain.evidence.length, 3);
+  assert.equal(domain.evaluations[0].deliveries.length, 2);
+  assert.deepEqual(
+    domain.evaluations[0].deliveries.map((delivery) => ({
+      id: delivery.id,
+      pages: delivery.pageEvidenceIds.length,
+    })),
+    [
+      { id: "delivery-01", pages: 2 },
+      { id: "delivery-02", pages: 1 },
+    ],
+  );
+  assert.equal(
+    domain.attachments.filter((item) => item.role === "criteria").length,
+    1,
+  );
+  assert.equal(
+    domain.attachments.filter((item) => item.role === "evidence").length,
+    3,
+  );
+
+  const request = domain.requests.find(
+    (item) => item.requestId === "r7-multi-delivery",
+  );
+  const context = await fake.call(
+    "r7-context",
+    "get_teacher_context",
+    { requestId: request.requestId },
+  );
+  assert.equal(context.payload.criteriaText, "");
+  assert.equal(context.payload.criteriaConfirmed, true);
+  assert.equal(context.payload.criteriaAttachmentIds.length, 1);
+  assert.equal(context.payload.deliveries.length, 2);
+
+  const submitted = await fake.call("r7-results", "submit_activity", {
+    requestId: request.requestId,
+    attemptId: "r7-attempt",
+    baseRevision: "r0",
+    kind: "photo_evaluation",
+    evaluationId: request.evaluationId,
+    deliveryResults: domain.evaluations[0].deliveries.map((delivery) => ({
+      deliveryId: delivery.id,
+      evidenceIds: delivery.pageEvidenceIds,
+      items: [{
+        id: `${delivery.id}-q1`,
+        response: "8",
+        kind: "objective",
+        status: "correct",
+        maxScore: 2,
+        awardedScore: 2,
+      }],
+      provisionalScore: 2,
+      maxScore: 2,
+      reviewState: "provisional",
+      isOfficialGrade: false,
+    })),
+  });
+  assert.deepEqual(submitted.payload, { ok: true, revision: "r1" });
+  assert.equal(view.getPorts().getState().domain.evaluationResults.length, 2);
+  assert.deepEqual(
+    view.getPorts().getState().domain.evaluationResults.map(
+      (item) => item.deliveryId,
+    ),
+    ["delivery-01", "delivery-02"],
+  );
   app.destroy();
 });

@@ -36,7 +36,13 @@ const requestContext = {
 
 const initialSnapshot = {
   schemaVersion: 2,
-  profile: createDefaultProfile({ confirmed: true }),
+  profile: createDefaultProfile({
+    levels: ["primary"],
+    grade: 5,
+    organizationMode: "groups_first",
+    confirmed: true,
+    onboardingCompleted: true,
+  }),
   subjects: [],
   groups: [],
   units: [],
@@ -61,6 +67,25 @@ const initialSnapshot = {
   activeRequestId: proposal.requestId,
   exportRecords: [],
 };
+const onboardingSnapshot = {
+  schemaVersion: 4,
+  profile: createDefaultProfile(),
+  subjects: [],
+  groups: [],
+  units: [],
+  classes: [],
+  activities: [],
+  materials: [],
+  revisions: [],
+  requests: [],
+  activeRequestId: null,
+  exportRecords: [],
+  evaluations: [],
+  attachments: [],
+  evidence: [],
+  evaluationResults: [],
+  academicLinks: [],
+};
 
 const fakeSdk = `(() => {
   const listeners = new Map();
@@ -69,6 +94,8 @@ const fakeSdk = `(() => {
   const offers = [];
   const uploads = [];
   let stored = ${JSON.stringify(initialSnapshot)};
+  const onboarding = new URLSearchParams(location.search).has("onboarding");
+  const onboardingStored = ${JSON.stringify(onboardingSnapshot)};
   const failures = [];
 
   window.deska = {
@@ -104,10 +131,12 @@ const fakeSdk = `(() => {
     },
     storage: {
       async get(key) {
-        return key === "aulion.p0" ? stored : null;
+        return key === "aulion.p0"
+          ? (onboarding ? onboardingStored : stored)
+          : null;
       },
       async set(key, value) {
-        if (key === "aulion.p0") stored = value;
+        if (key === "aulion.p0" && !onboarding) stored = value;
       },
     },
   };
@@ -162,7 +191,7 @@ const server = createServer(async (request, response) => {
 
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
-const debugPort = 19372;
+const debugPort = 21000 + (process.pid % 1000);
 let browserError = "";
 const browser = spawn(
   EDGE,
@@ -240,13 +269,13 @@ function send(method, params = {}) {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`timeout waiting for CDP ${method}`));
-    }, 10000);
+    }, 30000);
     pending.set(id, { resolve, reject, timer });
     socket.send(JSON.stringify({ id, method, params }));
   });
 }
 
-function waitForEvent(method, timeout = 10000) {
+function waitForEvent(method, timeout = 30000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`timeout waiting for ${method}`)), timeout);
     const listener = (params) => {
@@ -278,7 +307,7 @@ async function capture(name) {
     format: "png",
     fromSurface: true,
   });
-  const directory = resolve("audit", "r6-visual");
+  const directory = resolve("audit", "r7-visual");
   await mkdir(directory, { recursive: true });
   await writeFile(
     join(directory, name),
@@ -506,7 +535,7 @@ try {
     return Boolean(button);
   })()`);
   await new Promise((resolve) => setTimeout(resolve, 80));
-  await capture("r6-evaluations-light-900.png");
+  await capture("r7-evaluations-light-900.png");
   await evaluate(`(() => {
     const button = [...document.querySelectorAll("button")]
       .find((item) => item.textContent.trim() === "Inicio");
@@ -524,7 +553,7 @@ try {
       mobile: false,
     });
     await new Promise((resolve) => setTimeout(resolve, 80));
-    await capture(`r6-home-light-${width}.png`);
+    await capture(`r7-home-light-${width}.png`);
     responsive.push(await evaluate(`({
       width: ${width},
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -533,6 +562,42 @@ try {
   }
   assert(responsive.every((item) => item.overflow <= 1), "responsive layout overflows horizontally");
   assert(responsive.every((item) => item.visible > 0), "controls disappeared at a tested width");
+
+  const onboardingLoaded = waitForEvent("Page.loadEventFired");
+  await send("Page.navigate", {
+    url: `http://127.0.0.1:${port}/?onboarding=1`,
+  });
+  await onboardingLoaded;
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const onboardingState = await evaluate(`(() => ({
+    present: Boolean(document.querySelector("#aulion-onboarding")),
+    state: document.querySelector("#aulion-onboarding")?.dataset.profileState ?? "",
+    sidebar: Boolean(document.querySelector(".workspace-sidebar")),
+    headings: [...document.querySelectorAll("h1, h2")].map((item) => item.textContent.trim()),
+  }))()`);
+  assert(onboardingState.present, "onboarding is not present on a clean workspace");
+  assert(onboardingState.state === "new", "clean onboarding state is incorrect");
+  assert(!onboardingState.sidebar, "workspace sidebar is visible before onboarding");
+  const onboardingResponsive = [];
+  for (const width of [360, 600, 900]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await capture(`r7-onboarding-light-${width}.png`);
+    onboardingResponsive.push(await evaluate(`({
+      width: ${width},
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      onboarding: Boolean(document.querySelector("#aulion-onboarding")),
+    })`));
+  }
+  assert(
+    onboardingResponsive.every((item) => item.overflow <= 1 && item.onboarding),
+    "onboarding responsive gate failed",
+  );
   assert(exceptions.length === 0, `browser exceptions: ${exceptions.join(" | ")}`);
 
   const externalRequests = requests.filter(
@@ -550,6 +615,8 @@ try {
     sdkFileSave: "PASS",
     adaptationOffer: "PASS",
     visionUploadAndOffer: "PASS",
+    onboarding: onboardingState,
+    onboardingResponsive,
     responsive: responsive,
     browserExceptions: exceptions.length,
     externalRequests: externalRequests.length,

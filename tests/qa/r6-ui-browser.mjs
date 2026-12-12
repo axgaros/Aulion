@@ -71,6 +71,26 @@ check(
     && ui.includes("onRemoveEvidence"),
 );
 check(
+  "evaluation:simplified-context",
+  (() => {
+    const start = ui.indexOf("function buildEvaluationComposer");
+    const end = ui.indexOf("function buildEvaluationListItem");
+    const block = start >= 0 && end > start ? ui.slice(start, end) : "";
+    return block.includes('section.dataset.r7Form = "evaluation"')
+      && !block.includes('name: "purpose"')
+      && !block.includes('name: "level"')
+      && block.includes('focusKey: "evaluation-subject"')
+      && block.includes('focusKey: "evaluation-group"');
+  })(),
+);
+check(
+  "evaluation:criteria-and-deliveries-separated",
+  ui.includes('criteriaInput.dataset.fileRole = "criteria"')
+    && ui.includes('fileInput.dataset.fileRole = "deliveries"')
+    && ui.includes("deliveryLabel")
+    && ui.includes("MAX_EVALUATION_FILES"),
+);
+check(
   "evaluation:structured-results",
   ["transcript", "ambiguousFragments", "provisionalScore", "feedback", "reviewState"]
     .every((name) => ui.includes(name)),
@@ -78,7 +98,7 @@ check(
 check(
   "evaluation:human-review-controls",
   ui.includes("Revisión por reactivo")
-    && ui.includes("Aprobar resultado provisional")
+    && ui.includes("Aprobar resultado revisado")
     && ui.includes("reviewState")
     && ui.includes("data-result-score"),
 );

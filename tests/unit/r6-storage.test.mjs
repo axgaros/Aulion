@@ -191,7 +191,7 @@ function createStoredAttachment(domain, id) {
   return result.domain;
 }
 
-test("R6 migra snapshot v2 a v3 sin perdida y de forma idempotente", async () => {
+test("R7 migra snapshot v2 a v4 sin perdida y de forma idempotente", async () => {
   const legacy = makeV2Snapshot();
   const client = createClient({ [STORAGE_KEY]: legacy });
   const storage = createStorageApi(client, {
@@ -202,7 +202,7 @@ test("R6 migra snapshot v2 a v3 sin perdida y de forma idempotente", async () =>
   const migrated = await storage.loadState();
 
   assert.equal(migrated.schemaVersion, SNAPSHOT_SCHEMA_VERSION);
-  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.schemaVersion, 4);
   assert.deepEqual(migrated.profile.levels, ["primary"]);
   assert.equal(migrated.profile.organizationMode, "groups_first");
   assert.equal(migrated.profile.editable, true);
@@ -225,6 +225,18 @@ test("R6 migra snapshot v2 a v3 sin perdida y de forma idempotente", async () =>
   assert.deepEqual(migrated.evaluations, []);
   assert.deepEqual(migrated.evidence, []);
   assert.deepEqual(migrated.evaluationResults, []);
+  assert.deepEqual(
+    migrated.academicLinks.map((link) => ({
+      subjectId: link.subjectId,
+      groupId: link.groupId,
+      state: link.state,
+    })),
+    [{
+      subjectId: "subject-1",
+      groupId: "group-1",
+      state: "active",
+    }],
+  );
   assert.equal(validateSnapshot(migrated).ok, true);
   assert.deepEqual(client.value(STORAGE_KEY), migrated);
   assert.equal(client.value(RECOVERY_KEY).reason, "v2_migration");
@@ -401,6 +413,17 @@ test("R6 persiste evaluaciones, archivos y resultados sin mezclar evidencias", a
     },
     idFactory: ids(),
   });
+  const subject = createSubject(workspace, {
+    name: "Matematicas",
+    level: "secondary",
+  });
+  workspace = subject.domain;
+  const group = createGroup(workspace, {
+    name: "2A",
+    grade: 2,
+    level: "secondary",
+  });
+  workspace = group.domain;
   workspace = createStoredAttachment(workspace, "attachment-a");
   workspace = createStoredAttachment(workspace, "attachment-b");
 
@@ -408,7 +431,12 @@ test("R6 persiste evaluaciones, archivos y resultados sin mezclar evidencias", a
     id: "evaluation-a",
     title: "Practica A",
     purpose: "evaluate_with_key",
-    context: {},
+    context: {
+      subjectId: subject.entity.id,
+      groupIds: [group.entity.id],
+      level: "secondary",
+      contextConfirmed: true,
+    },
     criteria: [{
       id: "criterion-a",
       description: "Procedimiento correcto",
@@ -423,7 +451,12 @@ test("R6 persiste evaluaciones, archivos y resultados sin mezclar evidencias", a
     id: "evaluation-b",
     title: "Practica B",
     purpose: "review_procedure",
-    context: {},
+    context: {
+      subjectId: subject.entity.id,
+      groupIds: [group.entity.id],
+      level: "secondary",
+      contextConfirmed: true,
+    },
   });
   assert.equal(evaluationB.ok, true);
   workspace = evaluationB.domain;

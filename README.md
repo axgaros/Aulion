@@ -58,12 +58,13 @@ La propuesta sin actividad se valida con `includeActivity: false`; no es sólo u
 ## Evaluaciones y fotografías
 
 1. Abre **Evaluaciones**. Este espacio funciona sin una propuesta previa.
-2. Elige finalidad, nombre, contexto opcional, criterios y clave, rúbrica o lista de cotejo.
-3. Selecciona hasta diez evidencias PNG, JPEG o WebP, revisa las vistas previas y confirma el consentimiento.
-4. El panel valida y almacena mediante el host, prepara una oferta con todas las imágenes y crea una solicitud `photo_evaluation`.
-5. El agente debe devolver un resultado estructurado: transcripción, respuestas, procedimientos, fragmentos ambiguos, criterios, puntuación provisional y retroalimentación.
-6. El resultado aparece dentro de la evaluación. Puedes marcarlo como revisado y guardar un concentrado CSV. No es una nota oficial.
-7. **Retirar evidencia** elimina la selección o referencia local. Si el archivo ya fue almacenado, sólo se informa eliminación efectiva cuando `files.remove` confirma el borrado del host. Pueden permanecer copias en el historial de la tarea.
+2. Escribe el nombre y elige materia y grupo. Puedes añadir una clase relacionada sólo si pertenece al mismo contexto.
+3. En **Criterios de evaluación**, combina texto y archivos compatibles. Los criterios se guardan por separado de los trabajos.
+4. En **Trabajos para evaluar**, selecciona páginas PNG, JPEG o WebP, revisa la vista previa y escribe la entrega a la que pertenece cada página. Las páginas con el mismo nombre forman una entrega.
+5. Confirma el consentimiento y envía el lote. Puedes añadir más lotes a la misma evaluación; no necesitas crear una evaluación por cada diez imágenes.
+6. El agente devuelve un resultado estructurado por entrega: transcripción, respuestas, procedimientos, fragmentos ambiguos, criterios, puntuación provisional y retroalimentación.
+7. El resultado aparece dentro de la evaluación. Primero se marca como revisado y después puede aprobarse. El concentrado CSV conserva su carácter provisional y no es una nota oficial.
+8. **Retirar evidencia** elimina la selección o referencia local. Si el archivo ya fue almacenado, sólo se informa eliminación efectiva cuando `files.remove` confirma el borrado del host. Pueden permanecer copias en el historial de la tarea.
 
 ## Resultado de una propuesta
 
@@ -110,6 +111,8 @@ Con navegador headless autorizado:
 ```powershell
 node scripts/check-panel-browser.mjs
 node scripts/check-export-browser.mjs
+node tests/qa/r6-ui-browser.mjs
+node tests/qa/check-r5-ui-browser.mjs
 ```
 
 ## Configuración de agentes
@@ -119,10 +122,10 @@ La configuración local del proyecto selecciona `deepseek-flash` y razonamiento 
 ## Límites conocidos
 
 - La carga y persistencia dentro de Deska se acreditaron en M1, M3 y M4; la evolución R5 conserva pruebas de contrato, Node y Edge headless, pero no afirma una ejecución manual R5 equivalente.
-- R6 migra el snapshot v2 a v3 y mantiene pruebas automatizadas, pero el runtime nativo de Deska posterior al fix de `storage.js` todavía requiere una llamada real de confirmación.
+- R7 migra snapshots v2/v3 a v4, conserva relaciones materia-grupo y modela entregas con varias páginas. La comprobación nativa posterior al fix de `storage.js` sigue limitada al host.
 - `files.remove` y la eliminación de referencias están probados con SDK simulado y lifecycle determinista. No se declara borrado total del host o de copias de tarea sin evidencia nativa.
 - W04 admite evaluación de práctica, claves, rúbricas y listas de cotejo estructuradas y resultados revisables; no genera expedientes ni notas oficiales.
 - W06 permite agregar errores, patrones y reforzamiento desde resultados estructurados. La interpretación real de fotografías depende del runtime visual y no se simula como PASS.
-- I01–I14 tienen contrato, UI, cálculo local y pruebas sintéticas, pero la visión, persistencia de archivos y eliminación en Deska real siguen sujetas a acreditación del host.
+- I01–I14 tienen contrato, UI, cálculo local y pruebas sintéticas. La visión real, la transcripción manuscrita, la persistencia nativa y la eliminación física en Deska siguen sujetas a acreditación del host.
 - Solo existe una referencia SEP literal verificada. Otros temas pueden generarse con alineación pendiente explícita; no debe asignárseles esa referencia.
 

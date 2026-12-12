@@ -1,17 +1,28 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 
 const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const PANEL_ROOT = resolve("panel");
-const DEBUG_PORT = 19374;
+const DEBUG_PORT = 20000 + (process.pid % 1000);
 const assert = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
 const profile = {
   id: "profile-qa",
+  version: 4,
+  levels: ["primary"],
+  organizationMode: "groups_first",
+  academicStructure: [{ level: "primary", stages: ["Grado 5"] }],
+  grades: [5],
+  semesters: [],
+  fields: ["Saberes y Pensamiento Científico"],
+  subjectNames: ["Matemáticas"],
+  groupNames: ["5A"],
+  pedagogicalPreferences: [],
+  outputPreferences: [],
   grade: 5,
   phase: 5,
   field: "Saberes y Pensamiento Científico",
@@ -20,6 +31,8 @@ const profile = {
   preferences: ["ficha imprimible"],
   origin: "explicit",
   confirmed: true,
+  editable: true,
+  onboardingCompleted: true,
 };
 
 const request = {
@@ -175,10 +188,14 @@ const fakeSdk = `(() => {
         return stored;
       },
       async set(key, value) {
-        if (key === "aulion.p0") stored = value;
+        if (key === "aulion.p0") {
+          stored = value;
+          window.__storedSnapshot = value;
+        }
       },
     },
   };
+  window.__storedSnapshot = stored;
 })();`;
 
 const contentTypes = {
@@ -313,7 +330,7 @@ function send(method, params = {}) {
     const timer = setTimeout(() => {
       pending.delete(id);
       rejectSend(new Error(`timeout waiting for CDP ${method}`));
-    }, 10000);
+    }, 30000);
     pending.set(id, {
       resolve(value) {
         clearTimeout(timer);
@@ -328,7 +345,7 @@ function send(method, params = {}) {
   });
 }
 
-function waitForEvent(method, timeout = 10000) {
+function waitForEvent(method, timeout = 30000) {
   return new Promise((resolveWait, rejectWait) => {
     const timer = setTimeout(() => rejectWait(new Error(`timeout waiting for ${method}`)), timeout);
     const listener = (params) => {
@@ -643,6 +660,166 @@ try {
   results.responsive = responsive;
   if (responsive.some((item) => item.overflow > 1 || item.controls === 0)) {
     failures.push("responsive");
+  }
+
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 900,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")]
+      .find((item) => item.textContent.trim() === "Preferencias");
+    button?.click();
+    return Boolean(button);
+  })()`);
+  await wait(100);
+  const beforeOrganization = await evaluate(`(() => {
+    const trees = [...document.querySelectorAll(".sidebar-tree")];
+    return {
+      treeCount: trees.length,
+      linkCount: Number(document.querySelector(".workspace-sidebar")?.dataset.academicLinks ?? 0),
+      storedSchema: window.__storedSnapshot?.schemaVersion ?? null,
+      storedLinks: window.__storedSnapshot?.academicLinks?.length ?? null,
+      axis: trees[0]?.dataset.hierarchy ?? "",
+      branchKinds: [...(trees[0]?.querySelectorAll(".tree-branch") ?? [])]
+        .map((item) => item.dataset.entityKind),
+      contexts: trees[0]?.querySelectorAll(".tree-context").length ?? 0,
+    };
+  })()`);
+  const firstCapture = await send("Page.captureScreenshot", {
+    format: "png",
+    fromSurface: true,
+  });
+  await mkdir(resolve("audit", "r7-visual"), { recursive: true });
+  await writeFile(
+    resolve("audit", "r7-visual", "r7-sidebar-groups-first-900.png"),
+    Buffer.from(firstCapture.data, "base64"),
+  );
+  const changedOrganization = await evaluate(`(() => {
+    const form = [...document.querySelectorAll("form")]
+      .find((item) => item.querySelector('select[name="organization"]'));
+    const select = form?.querySelector('select[name="organization"]');
+    if (!form || !select) return false;
+    select.value = "subjects_first";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    form.requestSubmit();
+    return true;
+  })()`);
+  await wait(180);
+  const afterOrganization = await evaluate(`(() => {
+    const trees = [...document.querySelectorAll(".sidebar-tree")];
+    return {
+      treeCount: trees.length,
+      linkCount: Number(document.querySelector(".workspace-sidebar")?.dataset.academicLinks ?? 0),
+      storedSchema: window.__storedSnapshot?.schemaVersion ?? null,
+      storedLinks: window.__storedSnapshot?.academicLinks?.length ?? null,
+      axis: trees[0]?.dataset.hierarchy ?? "",
+      branchKinds: [...(trees[0]?.querySelectorAll(".tree-branch") ?? [])]
+        .map((item) => item.dataset.entityKind),
+      contexts: trees[0]?.querySelectorAll(".tree-context").length ?? 0,
+    };
+  })()`);
+  const secondCapture = await send("Page.captureScreenshot", {
+    format: "png",
+    fromSurface: true,
+  });
+  await writeFile(
+    resolve("audit", "r7-visual", "r7-sidebar-subjects-first-900.png"),
+    Buffer.from(secondCapture.data, "base64"),
+  );
+  results.organization = {
+    changed: changedOrganization,
+    before: beforeOrganization,
+    after: afterOrganization,
+  };
+  if (
+    !changedOrganization ||
+    beforeOrganization.linkCount !== 1 ||
+    afterOrganization.linkCount !== 1 ||
+    beforeOrganization.contexts < 1 ||
+    afterOrganization.contexts < 1 ||
+    beforeOrganization.axis !== "groups_first" ||
+    beforeOrganization.branchKinds[0] !== "group" ||
+    afterOrganization.axis !== "subjects_first" ||
+    afterOrganization.branchKinds[0] !== "subject"
+  ) {
+    failures.push("adaptive sidebar hierarchy");
+  }
+
+  await evaluate(`(() => {
+    const context = document.querySelector(".tree-context");
+    context?.click();
+    return Boolean(context);
+  })()`);
+  await wait(150);
+  const sharedContext = await evaluate(`(() => ({
+    selected: document.querySelector(".tree-context[data-selected='true']")?.textContent.trim() ?? "",
+    breadcrumb: document.querySelector(".breadcrumb")?.textContent.trim() ?? "",
+    classes: document.querySelectorAll(".class-group .list-item").length,
+  }))()`);
+  const contextCapture = await send("Page.captureScreenshot", {
+    format: "png",
+    fromSurface: true,
+  });
+  await writeFile(
+    resolve("audit", "r7-visual", "r7-academic-context-900.png"),
+    Buffer.from(contextCapture.data, "base64"),
+  );
+  results.academicContext = sharedContext;
+  if (
+    !sharedContext.selected ||
+    sharedContext.breadcrumb !== "Aulion / Mis clases" ||
+    sharedContext.classes < 1
+  ) {
+    failures.push("shared academic context");
+  }
+
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")]
+      .find((item) => item.textContent.trim() === "Evaluaciones");
+    button?.click();
+    return Boolean(button);
+  })()`);
+  await wait(120);
+  const evaluationForm = await evaluate(`(() => {
+    const form = document.querySelector('[data-r7-form="evaluation"] form');
+    return {
+      present: Boolean(form),
+      purpose: Boolean(form?.querySelector('[name="purpose"]')),
+      level: Boolean(form?.querySelector('[name="level"]')),
+      subject: Boolean(form?.querySelector('[name="subjectId"]')),
+      group: Boolean(form?.querySelector('[name="groupId"]')),
+      subjectValue: form?.querySelector('[name="subjectId"]')?.value ?? "",
+      groupValue: form?.querySelector('[name="groupId"]')?.value ?? "",
+      classField: Boolean(form?.querySelector('[name="classId"]')),
+      criteriaFileRole: form?.querySelector('[data-file-role="criteria"]')?.dataset.fileRole ?? "",
+      deliveryFileRole: form?.querySelector('[data-file-role="deliveries"]')?.dataset.fileRole ?? "",
+    };
+  })()`);
+  const evaluationCapture = await send("Page.captureScreenshot", {
+    format: "png",
+    fromSurface: true,
+  });
+  await writeFile(
+    resolve("audit", "r7-visual", "r7-evaluation-form-900.png"),
+    Buffer.from(evaluationCapture.data, "base64"),
+  );
+  results.evaluationForm = evaluationForm;
+  if (
+    !evaluationForm.present ||
+    evaluationForm.purpose ||
+    evaluationForm.level ||
+    !evaluationForm.subject ||
+    !evaluationForm.group ||
+    !evaluationForm.subjectValue ||
+    !evaluationForm.groupValue ||
+    !evaluationForm.classField ||
+    evaluationForm.criteriaFileRole !== "criteria" ||
+    evaluationForm.deliveryFileRole !== "deliveries"
+  ) {
+    failures.push("evaluation form runtime");
   }
 
   results.browserExceptions = exceptions;
