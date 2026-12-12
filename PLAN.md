@@ -35,8 +35,8 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 | R6-B | Generación educativa general, clases con/sin actividad y contratos | PASS automatizado |
 | R6-C | Evaluaciones, prácticas, claves, rúbricas, cotejo y resultados revisables | PASS local automatizado |
 | R6-D | Fotografías, evidencias, visión, devolución estructurada y lifecycle de archivos | PASS automatizado / host BLOCKED |
-| R6-E | Completitud del catálogo, recuperación, exportaciones y accesibilidad | IN PROGRESS / parcial explícito |
-| R6-F | Auditoría DS-04 y checkpoint integrado | IN PROGRESS |
+| R6-E | Completitud del catálogo, recuperación, exportaciones y accesibilidad | PASS documental / parcial explícito |
+| R6-F | Auditoría DS-04 y checkpoint integrado | PASS automatizado / GO con host BLOCKED |
 
 | Tarea | Responsable | Estado | Criterio |
 |---|---|---|---|
@@ -49,7 +49,7 @@ La validación manual M5 queda reemplazada por automatización autorizada. Las p
 | R6-PHOTO | DS-01 + DS-02 + DS-00 | PASS automatizado / host BLOCKED | Múltiples fotos y resultado estructurado; visión real no acreditada. |
 | R6-FILES | DS-01 + DS-00 | PASS simulado / host BLOCKED | Consentimiento, entrega y `files.remove`; falta confirmación física en Deska. |
 | R6-RECOVERY | DS-00 + DS-03 | PASS automatizado | Migración v2→v3, evaluación, evidencia y resultado recuperables. |
-| R6-QA | DS-04 | IN PROGRESS | Auditoría del SHA integrado y límites del host. |
+| R6-QA | DS-04 | PASS automatizado / GO | Reauditoría cerró hallazgos 01–09; host, visión y borrado físico siguen BLOCKED. |
 
 No se añaden proveedores, backend, Computer Use ni Marketplace. La reserva de USD 2 permanece protegida.
 
@@ -62,9 +62,10 @@ No se añaden proveedores, backend, Computer Use ni Marketplace. La reserva de U
 | Generación y clases | Referencias no verificadas, 1–6 segmentos, 0–5 preguntas y `includeActivity` | DS-02 | `tests/unit/r6-generation.test.mjs`; D0 conservado. |
 | Evaluación | Resultados, criterios, rúbrica/cotejo, revisión, agregados y CSV | DS-00 + DS-02 | `tests/unit/evaluation-engine.test.mjs`; flujo de aplicación R6. |
 | Archivos | Múltiples evidencias, consentimiento, estados y eliminación confirmada | DS-01 + DS-00 | `tests/unit/file-lifecycle.test.mjs`; `files.remove` simulado. |
-| Integración | Contexto explícito sin asociación silenciosa y devolución al panel | DS-00 | `tests/unit/app.test.mjs`; suite 161/161. |
+| Integración | Contexto explícito sin asociación silenciosa y devolución al panel | DS-00 | `tests/unit/app.test.mjs`; suite 164/164. |
 | UI/regresión | 360/600/900, foco, contraste, filtros y exportaciones offline | DS-03 + DS-04 | Edge headless R6/R5 y checker de panel sin red ni overflow. |
 | Catálogo | Estado completo, parcial, pendiente o bloqueado para U01–U45/I01–I14 | DS-00 | `audit/R6_CAPABILITY_STATUS.md`. |
+| Auditoría | NO-GO inicial, corrección y reauditoría final | DS-04 | `audit/R6_QA.md`, `audit/R6_QA_FIX.md`, `audit/R6_QA_RECHECK.md`, `audit/R6_QA_RECHECK_FINAL.md`. |
 
 **Límites que no se convierten en PASS:** visión real, inferencia fotográfica nativa, timeout de `storage.js` en Deska posterior al fix y eliminación física confirmada en el host requieren una operación real autorizada. La UI y el SDK simulado no se presentan como esa evidencia.
 
