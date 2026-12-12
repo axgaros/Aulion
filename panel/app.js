@@ -142,6 +142,36 @@ function requestContext(request) {
   };
 }
 
+function hostSafeContext(context) {
+  const reference = isRecord(context.reference)
+    ? {
+        id: typeof context.reference.id === "string"
+          ? context.reference.id
+          : "",
+        pdaText: typeof context.reference.pdaText === "string"
+          ? context.reference.pdaText
+          : "",
+        locator: typeof context.reference.locator === "string"
+          ? context.reference.locator
+          : "",
+        sha256: typeof context.reference.sha256 === "string"
+          ? context.reference.sha256
+          : "",
+      }
+    : { id: "", pdaText: "", locator: "", sha256: "" };
+  return {
+    ...context,
+    level: context.level || "",
+    subjectId: context.subjectId || "",
+    unitId: context.unitId || "",
+    phase: Number.isInteger(context.phase) ? context.phase : 0,
+    grade: Number.isInteger(context.grade) ? context.grade : 0,
+    reference,
+    evaluationId: context.evaluationId || "",
+    evaluationPurpose: context.evaluationPurpose || "",
+  };
+}
+
 function formatReferenceLocator(locator) {
   if (typeof locator === "string") return locator;
   if (!isRecord(locator)) return "";
@@ -505,7 +535,7 @@ export async function createAulionApp(deska, root, options = {}) {
       if (workspace.activeRequestId !== requestId) {
         throw makeError("conflict", "La solicitud no es la selección activa.");
       }
-      return requestContext(request);
+      return hostSafeContext(requestContext(request));
     },
 
     async submit_activity(input) {
@@ -747,8 +777,10 @@ export async function createAulionApp(deska, root, options = {}) {
           procedures: result.procedures,
           ambiguousSegments: result.ambiguousSegments,
           criteriaScores: result.criteriaScores,
-          provisionalScore: result.provisionalScore,
-          maxScore: result.maxScore,
+          provisionalScore: Number.isFinite(result.provisionalScore)
+            ? result.provisionalScore
+            : 0,
+          maxScore: Number.isFinite(result.maxScore) ? result.maxScore : 0,
           feedback: result.feedback,
           isOfficialGrade: false,
           errors: Array.isArray(attempt.errors) ? attempt.errors : [],

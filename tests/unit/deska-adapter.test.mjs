@@ -154,6 +154,66 @@ test("manifest exposes exactly the frozen P0 actions and inline schemas", async 
   }
 });
 
+test("manifest uses the restricted Deska schema dialect", async () => {
+  const manifest = await readJson("panel/panel.json");
+  const allowedTypes = new Set([
+    "object",
+    "string",
+    "number",
+    "integer",
+    "boolean",
+    "array",
+  ]);
+
+  function inspect(schema, path) {
+    assert.equal(typeof schema, "object", `${path} must be an object`);
+    if (schema.type !== undefined) {
+      assert.equal(
+        typeof schema.type,
+        "string",
+        `${path}.type cannot be a union`,
+      );
+      assert.ok(
+        allowedTypes.has(schema.type),
+        `${path}.type is unsupported: ${schema.type}`,
+      );
+    }
+    if (schema.type === "string") {
+      assert.ok(
+        Number.isInteger(schema.maxLength) &&
+          schema.maxLength >= 1 &&
+          schema.maxLength <= 4000,
+        `${path}.maxLength is invalid`,
+      );
+    }
+    if (schema.type === "array") {
+      assert.ok(
+        Number.isInteger(schema.maxItems) &&
+          schema.maxItems >= 1 &&
+          schema.maxItems <= 100,
+        `${path}.maxItems is invalid`,
+      );
+      assert.ok(schema.items, `${path}.items is required`);
+      inspect(schema.items, `${path}.items`);
+    }
+    if (schema.type === "boolean") {
+      assert.equal(
+        Object.hasOwn(schema, "enum"),
+        false,
+        `${path}.enum is not allowed for boolean`,
+      );
+    }
+    for (const [name, child] of Object.entries(schema.properties ?? {})) {
+      inspect(child, `${path}.properties.${name}`);
+    }
+  }
+
+  for (const action of manifest.agent.actions) {
+    inspect(action.input, `${action.name}.input`);
+    if (action.output) inspect(action.output, `${action.name}.output`);
+  }
+});
+
 test("adapter registers before ready and answers the action once", async () => {
   const { fake, emitAction } = createFakeDeska();
   const adapter = createDeskaAdapter(fake);

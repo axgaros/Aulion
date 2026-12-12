@@ -81,10 +81,7 @@
             "type": "boolean"
           },
           "level": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "maxLength": 40
           },
           "topic": {
@@ -102,10 +99,7 @@
             "maxLength": 120
           },
           "subjectId": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "maxLength": 80
           },
           "groupIds": {
@@ -117,10 +111,7 @@
             }
           },
           "unitId": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "maxLength": 80
           },
           "durationMinutes": {
@@ -143,10 +134,7 @@
             }
           },
           "reference": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "properties": {
               "id": {
                 "type": "string",
@@ -178,16 +166,14 @@
           },
           "alignmentStatus": {
             "type": "string",
+            "maxLength": 100,
             "enum": [
               "verified",
               "unverified_requires_review"
             ]
           },
           "evaluationId": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "maxLength": 80
           },
           "evidenceIds": {
@@ -199,10 +185,7 @@
             }
           },
           "evaluationPurpose": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "maxLength": 40
           },
           "explicitContext": {
@@ -266,14 +249,12 @@
             "maxLength": 500
           },
           "referenceId": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "maxLength": 120
           },
           "alignmentStatus": {
             "type": "string",
+            "maxLength": 100,
             "enum": [
               "verified",
               "unverified_requires_review"
@@ -387,52 +368,54 @@
           },
           "transcribedText": {
             "type": "string",
-            "maxLength": 100000
+            "maxLength": 4000
           },
           "items": {
             "type": "array",
-            "maxItems": 200,
+            "maxItems": 100,
             "items": {
               "type": "object"
             }
           },
           "procedures": {
             "type": "array",
-            "maxItems": 100
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
           },
           "ambiguousSegments": {
             "type": "array",
-            "maxItems": 100
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
           },
           "criteriaScores": {
             "type": "array",
-            "maxItems": 50
+            "maxItems": 100,
+            "items": {
+              "type": "object"
+            }
           },
           "provisionalScore": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": "number"
           },
           "maxScore": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": "number"
           },
           "feedback": {
             "type": "string",
-            "maxLength": 10000
+            "maxLength": 4000
           },
           "reviewState": {
             "type": "string",
             "maxLength": 40
           },
           "isOfficialGrade": {
-            "type": "boolean",
-            "enum": [
-              false
-            ]
+            "type": "boolean"
           }
         },
         "required": [
@@ -572,45 +555,50 @@
           },
           "transcribedText": {
             "type": "string",
-            "maxLength": 100000
+            "maxLength": 4000
           },
           "items": {
             "type": "array",
-            "maxItems": 200
+            "maxItems": 100,
+            "items": {
+              "type": "object"
+            }
           },
           "procedures": {
             "type": "array",
-            "maxItems": 100
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
           },
           "ambiguousSegments": {
             "type": "array",
-            "maxItems": 100
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
           },
           "criteriaScores": {
             "type": "array",
-            "maxItems": 50
+            "maxItems": 100,
+            "items": {
+              "type": "object"
+            }
           },
           "provisionalScore": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": "number"
           },
           "maxScore": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": "number"
           },
           "feedback": {
             "type": "string",
-            "maxLength": 10000
+            "maxLength": 4000
           },
           "isOfficialGrade": {
-            "type": "boolean",
-            "enum": [
-              false
-            ]
+            "type": "boolean"
           }
         },
         "required": [

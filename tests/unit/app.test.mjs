@@ -477,6 +477,19 @@ test("R6 no asocia la primera clase y permite generar fuera de fracciones", asyn
   assert.match(fake.offers.at(-1).text, /Resolver multiplicaciones de una cifra/);
   assert.doesNotMatch(fake.offers.at(-1).text, /Puedes elegir componentType/);
   assert.doesNotMatch(fake.offers.at(-1).text, /fraction-lab/);
+  const hostContext = await fake.call(
+    "r6-context",
+    "get_teacher_context",
+    { requestId: request.requestId },
+  );
+  assert.equal(typeof hostContext.payload.level, "string");
+  assert.equal(typeof hostContext.payload.subjectId, "string");
+  assert.equal(typeof hostContext.payload.reference, "object");
+  assert.equal(hostContext.payload.reference.id, "");
+  assert.equal(
+    hostContext.payload.alignmentStatus,
+    "unverified_requires_review",
+  );
   app.destroy();
 });
 
