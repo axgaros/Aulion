@@ -60,6 +60,12 @@ DS-04 reauditó y emitió **GO para el alcance local automatizado**.
 | `node scripts/check-export-browser.mjs` | PASS headless |
 | `git diff --check` | PASS |
 
+La revisión externa de Deska detectó además que los esquemas de entregas
+superaban cuatro niveles. Los objetos MCP de `deliveries` y
+`deliveryResults` se declaran ahora como objetos genéricos en la frontera;
+la estructura completa sigue validándose y persistiendo dentro de Aulion.
+La prueba del manifiesto verifica explícitamente la profundidad máxima.
+
 El gate UI verificó:
 
 - onboarding sin sidebar a 360/600/900;

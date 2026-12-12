@@ -165,7 +165,8 @@ test("manifest uses the restricted Deska schema dialect", async () => {
     "array",
   ]);
 
-  function inspect(schema, path) {
+  function inspect(schema, path, depth = 1) {
+    assert.ok(depth <= 4, `${path} nests schemas deeper than 4 levels`);
     assert.equal(typeof schema, "object", `${path} must be an object`);
     if (schema.type !== undefined) {
       assert.equal(
@@ -194,7 +195,7 @@ test("manifest uses the restricted Deska schema dialect", async () => {
         `${path}.maxItems is invalid`,
       );
       assert.ok(schema.items, `${path}.items is required`);
-      inspect(schema.items, `${path}.items`);
+      inspect(schema.items, `${path}.items`, depth + 1);
     }
     if (schema.type === "boolean") {
       assert.equal(
@@ -204,7 +205,7 @@ test("manifest uses the restricted Deska schema dialect", async () => {
       );
     }
     for (const [name, child] of Object.entries(schema.properties ?? {})) {
-      inspect(child, `${path}.properties.${name}`);
+      inspect(child, `${path}.properties.${name}`, depth + 1);
     }
   }
 

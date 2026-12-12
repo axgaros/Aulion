@@ -167,26 +167,7 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "label": {
-                    "type": "string",
-                    "maxLength": 120
-                  },
-                  "pageEvidenceIds": {
-                    "type": "array",
-                    "maxItems": 50,
-                    "items": {
-                      "type": "string",
-                      "maxLength": 80
-                    }
-                  }
-                },
-                "required": ["id", "label", "pageEvidenceIds"]
+                "type": "object"
               }
             },
             "evaluationPurpose": {
@@ -416,77 +397,7 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object",
-                "properties": {
-                  "deliveryId": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "resultId": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "evidenceIds": {
-                    "type": "array",
-                    "maxItems": 100,
-                    "items": {
-                      "type": "string",
-                      "maxLength": 80
-                    }
-                  },
-                  "transcribedText": {
-                    "type": "string",
-                    "maxLength": 4000
-                  },
-                  "items": {
-                    "type": "array",
-                    "maxItems": 100,
-                    "items": {
-                      "type": "object"
-                    }
-                  },
-                  "procedures": {
-                    "type": "array",
-                    "maxItems": 100,
-                    "items": {
-                      "type": "string",
-                      "maxLength": 1000
-                    }
-                  },
-                  "ambiguousSegments": {
-                    "type": "array",
-                    "maxItems": 100,
-                    "items": {
-                      "type": "string",
-                      "maxLength": 1000
-                    }
-                  },
-                  "criteriaScores": {
-                    "type": "array",
-                    "maxItems": 100,
-                    "items": {
-                      "type": "object"
-                    }
-                  },
-                  "provisionalScore": {
-                    "type": "number"
-                  },
-                  "maxScore": {
-                    "type": "number"
-                  },
-                  "feedback": {
-                    "type": "string",
-                    "maxLength": 4000
-                  },
-                  "reviewState": {
-                    "type": "string",
-                    "maxLength": 40
-                  },
-                  "isOfficialGrade": {
-                    "type": "boolean"
-                  }
-                },
-                "required": ["deliveryId", "evidenceIds"]
+                "type": "object"
               }
             },
             "isOfficialGrade": {
@@ -650,30 +561,7 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object",
-                "properties": {
-                  "resultId": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "deliveryId": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "evidenceIds": {
-                    "type": "array",
-                    "maxItems": 100,
-                    "items": {
-                      "type": "string",
-                      "maxLength": 80
-                    }
-                  },
-                  "reviewState": {
-                    "type": "string",
-                    "maxLength": 40
-                  }
-                },
-                "required": ["resultId", "deliveryId", "evidenceIds", "reviewState"]
+                "type": "object"
               }
             },
             "isOfficialGrade": {
