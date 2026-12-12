@@ -1,7 +1,7 @@
 # Aulion R7 - auditoría y cierre local
 
-**HEAD de partida:** `0bc097b`  
-**Fecha:** 2026-12-11  
+**HEAD de partida:** `0bc097b`
+**Fecha:** 2026-12-11
 **Alcance:** correcciones R7 sobre el trabajo no comprometido de esta sesión.
 
 ## 1. Reproducción inicial

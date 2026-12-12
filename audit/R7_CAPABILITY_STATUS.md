@@ -1,7 +1,7 @@
 # Aulion R7 - estado del catálogo funcional
 
-**Fecha:** 2026-12-11  
-**Alcance:** estado posterior a correcciones y reauditoría DS-04; GO para alcance local automatizado.  
+**Fecha:** 2026-12-11
+**Alcance:** estado posterior a correcciones y reauditoría DS-04; GO para alcance local automatizado.
 **Regla:** PASS local/headless no equivale a PASS del runtime nativo de Deska.
 
 | ID | Capacidad | Estado R7 | Evidencia o límite |
