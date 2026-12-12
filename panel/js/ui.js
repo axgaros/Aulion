@@ -86,6 +86,31 @@ const ACTION_PORTS = Object.freeze({
   saveEvaluationPlan: "onSaveEvaluationPlan",
 });
 
+const MATERIAL_KIND_LABELS = Object.freeze({
+  activity: "Actividad interactiva",
+  worksheet: "Ficha de trabajo",
+  key: "Clave de respuestas",
+  plan: "Planeación de clase",
+  evaluation_plan: "Plan de evaluación",
+});
+
+const MATERIAL_STATE_LABELS = Object.freeze({
+  pending: "Pendiente",
+  saved: "Guardado",
+  cancelled: "Cancelado",
+  failed: "Error",
+});
+
+function materialKindLabel(value) {
+  const kind = firstText(value);
+  return MATERIAL_KIND_LABELS[kind] ?? (kind || "Material");
+}
+
+function materialStateLabel(value) {
+  const state = firstText(value);
+  return MATERIAL_STATE_LABELS[state] ?? stateLabel(state);
+}
+
 const VIEW_DEFINITIONS = Object.freeze([
   Object.freeze({ id: "home", label: "Inicio", icon: "home" }),
   Object.freeze({ id: "classes", label: "Mis clases", icon: "classes" }),
@@ -2221,14 +2246,17 @@ function buildToolbar(documentRef, workspace, options, kind) {
       }));
     } else if (kind === "materials") {
       filters.append(makeSelect(documentRef, {
-        label: "Formato",
+        label: "Categoría",
         name: "kind",
         value: firstText(options.filters.kind),
         focusKey: "filter-kind",
         options: [
-          { value: "", label: "Todos los formatos" },
+          { value: "", label: "Todas las categorías" },
           ...Array.from(new Set(workspace.materials.map((item) => firstText(item.kind)).filter(Boolean)))
-            .map((value) => ({ value, label: value })),
+            .map((value) => ({
+              value,
+              label: materialKindLabel(value),
+            })),
         ],
         onChange: (value) => options.onFilter({ ...options.filters, kind: value }),
       }));
@@ -2257,10 +2285,19 @@ function buildToolbar(documentRef, workspace, options, kind) {
       options: [
         { value: "", label: "Todos los estados" },
         ...Array.from(new Set(
-          (kind === "activities" ? workspace.activities : workspace.classes)
+          (kind === "activities"
+            ? workspace.activities
+            : kind === "materials"
+              ? workspace.materials
+              : workspace.classes)
             .map((item) => firstText(item.state))
             .filter(Boolean),
-        )).map((value) => ({ value, label: stateLabel(value) })),
+        )).map((value) => ({
+          value,
+          label: kind === "materials"
+            ? materialStateLabel(value)
+            : stateLabel(value),
+        })),
       ],
       onChange: (value) => options.onFilter({ ...options.filters, state: value }),
     }));
@@ -3396,19 +3433,28 @@ function buildMaterials(documentRef, workspace, options) {
       const id = entityId(material, index);
       const activity = findById(workspace.activities, firstText(material.activityId));
       const revision = revisionFor(workspace, firstText(material.revision));
+      const category = materialKindLabel(material.kind);
       const card = makeElement(documentRef, "article", "material-card");
       const top = makeElement(documentRef, "div", "entity-title-row");
       const titleBlock = makeElement(documentRef, "div");
       titleBlock.append(
-        makeHeading(documentRef, 3, entityTitle(material, firstText(material.kind, "Material"))),
+        makeHeading(
+          documentRef,
+          3,
+          activity ? entityTitle(activity) : category,
+        ),
         makeMetaRow(documentRef, [
-          firstText(material.kind),
+          category,
           material.revision ? `Revisión ${asText(material.revision, 30)}` : "",
         ]),
       );
       top.append(
         titleBlock,
-        makeBadge(documentRef, stateLabel(material.state ?? revision?.state ?? "DRAFT"), stateTone(material.state ?? revision?.state)),
+        makeBadge(
+          documentRef,
+          materialStateLabel(material.state ?? revision?.state ?? "DRAFT"),
+          stateTone(material.state ?? revision?.state),
+        ),
       );
 
       const preview = makeElement(documentRef, "div", "material-preview");
@@ -3434,9 +3480,10 @@ function buildMaterials(documentRef, workspace, options) {
       details.append(makeElement(documentRef, "summary", "", "Procedencia y revisión"));
       const list = makeElement(documentRef, "dl", "technical-grid");
       appendDefinition(documentRef, list, "Material", firstText(material.id, id));
+      appendDefinition(documentRef, list, "Categoría", category);
       appendDefinition(documentRef, list, "Actividad", activity ? entityTitle(activity) : firstText(material.activityId));
       appendDefinition(documentRef, list, "Revisión", firstText(material.revision));
-      appendDefinition(documentRef, list, "Estado", stateLabel(material.state));
+      appendDefinition(documentRef, list, "Estado", materialStateLabel(material.state));
       appendDefinition(documentRef, list, "Creado", firstText(material.createdAt));
       details.append(list);
       footer.append(details);

@@ -42,6 +42,9 @@ DS-04 emitió un primer NO-GO con dos P0 y cinco P1.
 - Los selectores de nivel de Actividades, Materias y Grupos se construyen
   exclusivamente desde `profile.levels`. Con un solo nivel queda preseleccionado;
   con varios sólo se muestran esos niveles.
+- Materiales muestra categorías legibles (Actividad interactiva, Ficha de trabajo,
+  Clave de respuestas, Planeación de clase y Plan de evaluación), con filtros de
+  categoría y estado propios de los materiales.
 
 ## 3. Hallazgos DS-04 y cierre
 

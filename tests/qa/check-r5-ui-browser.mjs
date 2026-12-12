@@ -448,6 +448,27 @@ try {
   }
   results.routes = routeChecks;
 
+  await evaluate(`document.querySelector('[data-nav-view="materials"]').click()`);
+  await wait(120);
+  results.materialFilters = await evaluate(`(() => {
+    const kind = document.querySelector('select[name="kind"]');
+    const state = document.querySelector('select[name="state"]');
+    return {
+      categoryLabel: kind?.closest(".select-field")?.querySelector("span")?.textContent ?? "",
+      categories: [...(kind?.options ?? [])].map((option) => option.textContent.trim()),
+      states: [...(state?.options ?? [])].map((option) => option.textContent.trim()),
+    };
+  })()`);
+  if (
+    results.materialFilters.categoryLabel !== "Categoría" ||
+    !results.materialFilters.categories.includes("Ficha de trabajo") ||
+    !results.materialFilters.categories.includes("Clave de respuestas") ||
+    !results.materialFilters.states.includes("Guardado") ||
+    results.materialFilters.states.some((state) => state === "saved")
+  ) {
+    failures.push("material category navigation");
+  }
+
   await evaluate(`document.querySelector('[data-nav-view="classes"]').click()`);
   await wait(120);
   await evaluate(`document.querySelector('[data-focus-key="class-class-1"]').click()`);
