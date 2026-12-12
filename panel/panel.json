@@ -86,6 +86,18 @@
               "type": "string",
               "maxLength": 80
             },
+            "parentRequestId": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "classId": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "activityId": {
+              "type": "string",
+              "maxLength": 80
+            },
             "durationMinutes": {
               "type": "integer"
             },
@@ -167,12 +179,35 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "pageEvidenceIdsText": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "state": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": ["id", "label", "pageEvidenceIdsText", "state"]
               }
             },
             "evaluationPurpose": {
               "type": "string",
               "maxLength": 40
+            },
+            "requestText": {
+              "type": "string",
+              "maxLength": 4000
             },
             "explicitContext": {
               "type": "boolean"
@@ -251,8 +286,9 @@
               "type": "string",
               "maxLength": 80
             },
-            "componentParameters": {
-              "type": "object"
+            "componentParametersJson": {
+              "type": "string",
+              "maxLength": 4000
             },
             "segments": {
               "type": "array",
@@ -353,7 +389,73 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "response": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "expected": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "kind": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "maxScore": {
+                    "type": "number"
+                  },
+                  "awardedScore": {
+                    "type": "number"
+                  },
+                  "answer": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "correctAnswer": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "points": {
+                    "type": "number"
+                  },
+                  "score": {
+                    "type": "number"
+                  },
+                  "illegible": {
+                    "type": "boolean"
+                  },
+                  "procedure": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "ambiguousReason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "errorCode": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "feedback": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": ["id"]
               }
             },
             "procedures": {
@@ -376,7 +478,32 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "criterionId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "score": {
+                    "type": "number"
+                  },
+                  "maxScore": {
+                    "type": "number"
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "feedback": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": ["criterionId"]
               }
             },
             "provisionalScore": {
@@ -397,7 +524,59 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "deliveryId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "resultId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "evidenceIdsText": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "transcribedText": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "itemsJson": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "proceduresJson": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "ambiguousSegmentsJson": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "criteriaScoresJson": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "provisionalScore": {
+                    "type": "number"
+                  },
+                  "maxScore": {
+                    "type": "number"
+                  },
+                  "feedback": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "reviewState": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "isOfficialGrade": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["deliveryId", "evidenceIdsText"]
               }
             },
             "isOfficialGrade": {
@@ -521,7 +700,73 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "response": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "expected": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "kind": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "maxScore": {
+                    "type": "number"
+                  },
+                  "awardedScore": {
+                    "type": "number"
+                  },
+                  "answer": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "correctAnswer": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "points": {
+                    "type": "number"
+                  },
+                  "score": {
+                    "type": "number"
+                  },
+                  "illegible": {
+                    "type": "boolean"
+                  },
+                  "procedure": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "ambiguousReason": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "errorCode": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "feedback": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": ["id"]
               }
             },
             "procedures": {
@@ -544,7 +789,32 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "criterionId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "score": {
+                    "type": "number"
+                  },
+                  "maxScore": {
+                    "type": "number"
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "feedback": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "status": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": ["criterionId"]
               }
             },
             "provisionalScore": {
@@ -561,7 +831,26 @@
               "type": "array",
               "maxItems": 100,
               "items": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "resultId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "deliveryId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "evidenceIdsText": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "reviewState": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": ["resultId", "deliveryId", "evidenceIdsText", "reviewState"]
               }
             },
             "isOfficialGrade": {

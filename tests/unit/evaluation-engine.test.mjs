@@ -78,7 +78,7 @@ test("lo ilegible y abierto no se penaliza automáticamente", () => {
   assert.equal(score.provisionalScore, 0);
   assert.equal(score.evaluatedMaximum, 0);
   assert.equal(score.pendingItems, 2);
-  assert.equal(score.reviewState, "NEEDS_REVIEW");
+  assert.equal(score.reviewState, "needs_review");
   assert.equal(score.isOfficialGrade, false);
 });
 
@@ -97,11 +97,132 @@ test("la revisión docente corrige sin convertirla en nota oficial", () => {
   ]);
 
   assert.equal(reviewed.ok, true);
-  assert.equal(reviewed.result.reviewState, "REVIEWED");
+  assert.equal(reviewed.result.reviewState, "reviewed");
   assert.equal(reviewed.result.items[0].status, "partial");
   assert.equal(reviewed.result.provisionalScore, 1);
   assert.equal(reviewed.result.isOfficialGrade, false);
   assert.equal(reviewed.result.teacherCorrections.length, 1);
+});
+
+test("R8 distinguish omitted, pending and explicit zero scores", () => {
+  const created = createEvaluationResult({
+    evaluationId: "eval-score",
+    items: [{
+      id: "q1",
+      status: "partial",
+      maxScore: 5,
+      awardedScore: 3,
+    }],
+  }).result;
+  const feedbackOnly = applyTeacherReview(created, [{
+    itemId: "q1",
+    feedback: "Sólo cambia la retroalimentación.",
+  }]);
+  assert.equal(feedbackOnly.ok, true);
+  assert.equal(feedbackOnly.result.items[0].awardedScore, 3);
+  assert.equal(feedbackOnly.result.provisionalScore, 3);
+
+  const pending = applyTeacherReview(created, [{
+    itemId: "q1",
+    awardedScore: null,
+    status: "needs_review",
+  }]);
+  assert.equal(pending.ok, true);
+  assert.equal(pending.result.items[0].awardedScore, null);
+  assert.equal(pending.result.items[0].status, "needs_review");
+  assert.equal(pending.result.pendingItems, 1);
+
+  const explicitZero = applyTeacherReview(created, [{
+    itemId: "q1",
+    awardedScore: 0,
+  }]);
+  assert.equal(explicitZero.ok, true);
+  assert.equal(explicitZero.result.items[0].awardedScore, 0);
+  assert.equal(explicitZero.result.items[0].status, "incorrect");
+
+  const invalid = applyTeacherReview(created, [{
+    itemId: "q1",
+    awardedScore: 6,
+  }]);
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.code, "invalid_score");
+});
+
+test("R8 rejects invalid initial scores and unknown agent review states", () => {
+  const invalidScore = createEvaluationResult({
+    evaluationId: "eval-invalid-score",
+    items: [{
+      id: "q1",
+      status: "correct",
+      maxScore: 5,
+      awardedScore: 6,
+    }],
+  });
+  assert.equal(invalidScore.ok, false);
+  assert.equal(invalidScore.code, "invalid_score");
+  for (const awardedScore of [-1, Infinity, NaN, "4"]) {
+    const invalidPresentScore = createEvaluationResult({
+      evaluationId: "eval-invalid-present-score",
+      items: [{
+        id: "q1",
+        status: "correct",
+        maxScore: 5,
+        awardedScore,
+      }],
+    });
+    assert.equal(invalidPresentScore.ok, false);
+    assert.equal(invalidPresentScore.code, "invalid_score");
+  }
+  const deliberatePending = createEvaluationResult({
+    evaluationId: "eval-pending-score",
+    items: [{
+      id: "q1",
+      status: "needs_review",
+      maxScore: 5,
+      awardedScore: null,
+    }],
+  });
+  assert.equal(deliberatePending.ok, true);
+  assert.equal(deliberatePending.result.items[0].awardedScore, null);
+
+  const invalidState = createEvaluationResult({
+    evaluationId: "eval-invalid-state",
+    reviewState: "NOT_A_STATE",
+    items: [],
+  });
+  assert.equal(invalidState.ok, false);
+  assert.equal(invalidState.code, "invalid_state");
+});
+
+test("R8 aggregates canonical lowercase and legacy uppercase review states", () => {
+  const canonical = ["provisional", "needs_review", "reviewed", "approved"]
+    .map((reviewState, index) => ({
+      id: `canonical-${index}`,
+      evaluationId: "eval-states",
+      reviewState,
+      items: [],
+    }));
+  const aggregate = aggregateEvaluationResults("eval-states", canonical).aggregate;
+  assert.equal(aggregate.provisionalCount, 1);
+  assert.equal(aggregate.needsReviewCount, 1);
+  assert.equal(aggregate.reviewedCount, 2);
+  assert.equal(aggregate.approvedCount, 1);
+  assert.equal(aggregate.pendingCount, 2);
+
+  const legacy = ["PROVISIONAL", "NEEDS_REVIEW", "REVIEWED", "APPROVED"]
+    .map((reviewState, index) => ({
+      id: `legacy-${index}`,
+      evaluationId: "eval-legacy",
+      reviewState,
+      items: [],
+    }));
+  const legacyAggregate = aggregateEvaluationResults(
+    "eval-legacy",
+    legacy,
+  ).aggregate;
+  assert.equal(legacyAggregate.pendingCount, 2);
+  assert.equal(legacyAggregate.reviewedCount, 2);
+  assert.equal(legacyAggregate.approvedCount, 1);
 });
 
 test("resultados de distintas evaluaciones nunca se agregan entre sí", () => {

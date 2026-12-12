@@ -236,15 +236,41 @@ function hostSafeContext(context) {
       }
     : { id: "", pdaText: "", locator: "", sha256: "" };
   return {
-    ...context,
+    requestId: typeof context.requestId === "string" ? context.requestId : "",
+    contextId: typeof context.contextId === "string" ? context.contextId : "",
+    workflow: typeof context.workflow === "string" ? context.workflow : "",
+    objective: typeof context.objective === "string" ? context.objective : "",
+    includeActivity: context.includeActivity !== false,
     level: context.level || "",
-    subjectId: context.subjectId || "",
-    unitId: context.unitId || "",
+    topic: typeof context.topic === "string" ? context.topic : "",
     phase: Number.isInteger(context.phase) ? context.phase : 0,
     grade: Number.isInteger(context.grade) ? context.grade : 0,
+    field: typeof context.field === "string" ? context.field : "",
+    subjectId: context.subjectId || "",
+    groupIds: Array.isArray(context.groupIds) ? context.groupIds : [],
+    unitId: context.unitId || "",
+    parentRequestId: context.parentRequestId || "",
+    classId: context.classId || "",
+    activityId: context.activityId || "",
+    durationMinutes: Number.isInteger(context.durationMinutes)
+      ? context.durationMinutes
+      : 0,
+    resources: Array.isArray(context.resources) ? context.resources : [],
+    preferences: Array.isArray(context.preferences) ? context.preferences : [],
     reference,
+    revision: typeof context.revision === "string" ? context.revision : "",
+    alignmentStatus:
+      context.alignmentStatus === "verified"
+        ? "verified"
+        : "unverified_requires_review",
     evaluationId: context.evaluationId || "",
+    evidenceIds: Array.isArray(context.evidenceIds) ? context.evidenceIds : [],
     evaluationPurpose: context.evaluationPurpose || "",
+    requestText: typeof context.requestText === "string"
+      ? context.requestText
+      : "",
+    explicitContext: context.explicitContext === true,
+    contextConfirmed: context.contextConfirmed === true,
   };
 }
 
@@ -443,13 +469,175 @@ function upsertValidActivity(workspace, request, workflowState, revision) {
 }
 
 function reviewStateFromAgent(value) {
+  if (value === undefined || value === null || value === "") {
+    return "provisional";
+  }
   const normalized = typeof value === "string"
     ? value.trim().toLowerCase()
     : "";
   if (normalized === "needs_review" || normalized === "review_required") {
     return "needs_review";
   }
-  return "provisional";
+  if (normalized === "provisional") {
+    return "provisional";
+  }
+  if (normalized === "reviewed" || normalized === "approved") {
+    return "provisional";
+  }
+  return null;
+}
+
+function parseWireJson(value, fallback) {
+  if (typeof value !== "string" || value.trim() === "") {
+    return fallback;
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw makeError("invalid_input", "El campo JSON de transporte no es válido.");
+  }
+}
+
+function wireIdList(value) {
+  return typeof value === "string"
+    ? [...new Set(value.split(",").map((item) => item.trim()).filter(Boolean))]
+    : [];
+}
+
+function normalizeWireDeliveryResult(value) {
+  if (!isRecord(value)) return null;
+  const items = Array.isArray(value.items)
+    ? value.items
+    : parseWireJson(value.itemsJson, []);
+  const procedures = Array.isArray(value.procedures)
+    ? value.procedures
+    : parseWireJson(value.proceduresJson, []);
+  const ambiguousSegments = Array.isArray(value.ambiguousSegments)
+    ? value.ambiguousSegments
+    : parseWireJson(value.ambiguousSegmentsJson, []);
+  const criteriaScores = Array.isArray(value.criteriaScores)
+    ? value.criteriaScores
+    : parseWireJson(value.criteriaScoresJson, []);
+  const evidenceIds = Array.isArray(value.evidenceIds)
+    ? value.evidenceIds
+    : wireIdList(value.evidenceIdsText);
+  if (
+    !Array.isArray(items) ||
+    items.some((item) => !isRecord(item)) ||
+    !Array.isArray(procedures) ||
+    !Array.isArray(ambiguousSegments) ||
+    !Array.isArray(criteriaScores) ||
+    criteriaScores.some((item) => !isRecord(item))
+  ) {
+    throw makeError(
+      "invalid_input",
+      "Los datos JSON de la entrega no tienen la forma esperada.",
+    );
+  }
+  return {
+    ...value,
+    evidenceIds,
+    items,
+    procedures,
+    ambiguousSegments,
+    criteriaScores,
+  };
+}
+
+function toWireItem(item) {
+  const source = isRecord(item) ? item : {};
+  const wire = {
+    id: typeof source.id === "string" ? source.id : "",
+    prompt: typeof source.prompt === "string" ? source.prompt : "",
+    response:
+      typeof source.response === "string"
+        ? source.response
+        : typeof source.answer === "string"
+          ? source.answer
+          : "",
+    expected:
+      typeof source.expected === "string"
+        ? source.expected
+        : typeof source.correctAnswer === "string"
+          ? source.correctAnswer
+          : "",
+    kind: typeof source.kind === "string" ? source.kind : "objective",
+    status: typeof source.status === "string" ? source.status : "not_evaluated",
+    maxScore: Number.isFinite(source.maxScore) ? source.maxScore : 0,
+    procedure: Array.isArray(source.procedure)
+      ? source.procedure.join("\n")
+      : typeof source.procedure === "string"
+        ? source.procedure
+        : "",
+    ambiguousReason:
+      typeof source.ambiguousReason === "string"
+        ? source.ambiguousReason
+        : "",
+    errorCode:
+      typeof source.errorCode === "string" ? source.errorCode : "",
+    feedback: typeof source.feedback === "string" ? source.feedback : "",
+  };
+  if (
+    typeof source.awardedScore === "number" &&
+    Number.isFinite(source.awardedScore)
+  ) {
+    wire.awardedScore = source.awardedScore;
+  }
+  return wire;
+}
+
+function toWireCriteriaScore(item) {
+  const source = isRecord(item) ? item : {};
+  return {
+    criterionId:
+      typeof source.criterionId === "string" ? source.criterionId : "",
+    score: Number.isFinite(source.score) ? source.score : 0,
+    maxScore:
+      typeof source.maxScore === "number" && Number.isFinite(source.maxScore)
+        ? source.maxScore
+        : 0,
+    evidence: typeof source.evidence === "string" ? source.evidence : "",
+    feedback: typeof source.feedback === "string" ? source.feedback : "",
+    status: typeof source.status === "string" ? source.status : "pending",
+  };
+}
+
+function normalizeSubmitInput(input) {
+  if (!isRecord(input)) return input;
+  const normalized = { ...input };
+  if (
+    !isRecord(input.componentParameters) &&
+    input.componentParametersJson !== undefined
+  ) {
+    const componentParameters = parseWireJson(
+      input.componentParametersJson,
+      {},
+    );
+    if (!isRecord(componentParameters)) {
+      throw makeError(
+        "invalid_input",
+        "componentParametersJson debe contener un objeto JSON.",
+      );
+    }
+    normalized.componentParameters = componentParameters;
+  }
+  if (Array.isArray(input.items)) {
+    normalized.items = input.items.map((item) => {
+      if (!isRecord(item) || typeof item.procedure !== "string") {
+        return item;
+      }
+      return {
+        ...item,
+        procedure: item.procedure.split(/\r?\n/).filter(Boolean),
+      };
+    });
+  }
+  if (Array.isArray(input.deliveryResults)) {
+    normalized.deliveryResults = input.deliveryResults
+      .map(normalizeWireDeliveryResult)
+      .filter(Boolean);
+  }
+  return normalized;
 }
 
 function isEvaluationRequest(request) {
@@ -701,6 +889,102 @@ export async function createAulionApp(deska, root, options = {}) {
     );
   };
 
+  const prepareEvaluationBatch = async (
+    request,
+    evaluationId,
+    cursorOverride,
+  ) => {
+    const evaluation = workspace.evaluations.find(
+      (item) => item.id === evaluationId,
+    );
+    if (!evaluation || !request) {
+      return { ok: false, message: "La evaluación o su solicitud no existe." };
+    }
+    const pageFiles = request.evidenceIds
+      .flatMap((evidenceId) => {
+        const evidence = workspace.evidence.find(
+          (item) => item.id === evidenceId,
+        );
+        return evidence?.attachmentIds ?? [];
+      })
+      .map((attachmentId) =>
+        workspace.attachments.find((item) => item.id === attachmentId),
+      )
+      .filter(
+        (attachment) =>
+          attachment?.hostFileId &&
+          attachment.role === "evidence" &&
+          ["image/png", "image/jpeg", "image/webp"].includes(
+            String(attachment.mimeType).toLowerCase(),
+          ),
+      )
+      .map((attachment) => attachment.hostFileId);
+    const batchSize = 6;
+    const batchTotal = Math.ceil(pageFiles.length / batchSize);
+    const cursor = Number.isInteger(cursorOverride)
+      ? cursorOverride
+      : Number.isInteger(evaluation.batchCursor)
+        ? evaluation.batchCursor
+        : 0;
+    if (cursor >= batchTotal || batchTotal === 0) {
+      return {
+        ok: true,
+        complete: true,
+        evaluationId,
+        batchCursor: cursor,
+        batchTotal,
+        message: "No quedan lotes visuales pendientes.",
+      };
+    }
+    const files = pageFiles.slice(
+      cursor * batchSize,
+      cursor * batchSize + batchSize,
+    );
+    await prepareOffer(
+      request,
+      [
+        `Interpreta el lote ${cursor + 1} de ${batchTotal} de la evaluación ${evaluationId}.`,
+        `Entrega solicitada: ${request.evaluationPurpose || "evaluate_with_key"}.`,
+        evaluation.criteriaText
+          ? `Criterios confirmados: ${evaluation.criteriaText}`
+          : "No hay criterios textuales adicionales.",
+        "Cada imagen representa una página; respeta deliveryId y la agrupación recibida.",
+        "Los archivos de criterios son referencias, no entregas de estudiantes.",
+        "Devuelve resultados estructurados por entrega mediante submit_activity.",
+        "No inventes texto, no penalices fragmentos ilegibles y no emitas una calificación oficial.",
+      ].join("\n"),
+      { files },
+    );
+    const nextCursor = cursor + 1;
+    await commit((domain) => ({
+      ...domain,
+      evaluations: domain.evaluations.map((item) =>
+        item.id === evaluationId
+          ? {
+              ...item,
+              batchCursor: nextCursor,
+              batchTotal,
+              batchState: nextCursor >= batchTotal ? "prepared" : "queued",
+              updatedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    }));
+    return {
+      ok: true,
+      offered: true,
+      evaluationId,
+      batchCursor: nextCursor,
+      batchTotal,
+      nextBatchAvailable: nextCursor < batchTotal,
+      message:
+        `Lote ${nextCursor} de ${batchTotal} preparado.` +
+        (nextCursor < batchTotal
+          ? " Usa Send to task y después prepara el siguiente lote."
+          : ""),
+    };
+  };
+
   const handlers = {
     async get_teacher_context(input) {
       await ensureWorkspace();
@@ -727,15 +1011,17 @@ export async function createAulionApp(deska, root, options = {}) {
           ? evaluation.deliveries.map((delivery) => ({
               id: delivery.id,
               label: delivery.label,
-              pageEvidenceIds: Array.isArray(delivery.pageEvidenceIds)
-                ? delivery.pageEvidenceIds
-                : [],
+              pageEvidenceIdsText: Array.isArray(delivery.pageEvidenceIds)
+                ? delivery.pageEvidenceIds.join(",")
+                : "",
+              state: delivery.state || "ready",
             }))
           : [],
       };
     },
 
-    async submit_activity(input) {
+    async submit_activity(rawInput) {
+      const input = normalizeSubmitInput(rawInput);
       const requestId = typeof input?.requestId === "string" ? input.requestId.trim() : "";
       const current = await ensureWorkspace();
       const currentRequest = current.requests.find((item) => item.requestId === requestId);
@@ -847,6 +1133,15 @@ export async function createAulionApp(deska, root, options = {}) {
             const baseResultId = resultInput.resultId ||
               input.resultId ||
               `result-${input.attemptId}`;
+            const agentReviewState = reviewStateFromAgent(
+              resultInput.reviewState,
+            );
+            if (!agentReviewState) {
+              throw makeError(
+                "invalid_state",
+                "El agente envió un estado de revisión desconocido.",
+              );
+            }
             const created = createEvaluationResult(next, {
               id: resultInputs.length === 1
                 ? baseResultId
@@ -864,14 +1159,11 @@ export async function createAulionApp(deska, root, options = {}) {
               ambiguousSegments: resultInput.ambiguousSegments,
               criteriaScores: resultInput.criteriaScores,
               provisionalScore:
-                resultInput.provisionalScore ??
-                (provisional.ok ? provisional.provisionalScore : null),
-              maxScore:
-                resultInput.maxScore ??
-                totalMaxScore,
+                provisional.ok ? provisional.provisionalScore : null,
+              maxScore: totalMaxScore,
               errors: resultInput.errors,
               feedback: resultInput.feedback,
-              reviewState: reviewStateFromAgent(resultInput.reviewState),
+              reviewState: agentReviewState,
               teacherCorrections: [],
               aggregates: resultInput.aggregates,
             });
@@ -1016,10 +1308,14 @@ export async function createAulionApp(deska, root, options = {}) {
           resultId: result.id,
           evidenceIds: result.evidenceIds,
           transcribedText: result.transcribedText,
-          items: result.items,
+          items: Array.isArray(result.items)
+            ? result.items.map(toWireItem)
+            : [],
           procedures: result.procedures,
           ambiguousSegments: result.ambiguousSegments,
-          criteriaScores: result.criteriaScores,
+          criteriaScores: Array.isArray(result.criteriaScores)
+            ? result.criteriaScores.map(toWireCriteriaScore)
+            : [],
           provisionalScore: Number.isFinite(result.provisionalScore)
             ? result.provisionalScore
             : 0,
@@ -1035,7 +1331,9 @@ export async function createAulionApp(deska, root, options = {}) {
             .map((item) => ({
               resultId: item.id,
               deliveryId: item.deliveryId,
-              evidenceIds: item.evidenceIds,
+              evidenceIdsText: Array.isArray(item.evidenceIds)
+                ? item.evidenceIds.join(",")
+                : "",
               reviewState: item.reviewState,
             })),
           errors: Array.isArray(attempt.errors) ? attempt.errors : [],
@@ -1308,7 +1606,7 @@ export async function createAulionApp(deska, root, options = {}) {
             ? "La referencia curricular mostrada está verificada; copia su identificador sin inventar datos."
             : "No hay referencia oficial verificada para este tema. Declara alignmentStatus=unverified_requires_review y no inventes PDA, página ni código.",
           "Devuelve una propuesta estructurada; no apruebes ni exportes.",
-          "Incluye componentParameters planos según la skill; no generes HTML ni JavaScript libre.",
+          "Incluye componentParametersJson como texto JSON validado; no generes HTML ni JavaScript libre.",
         ].slice(0, -1).join("\n"),
       );
       return {
@@ -2123,39 +2421,39 @@ export async function createAulionApp(deska, root, options = {}) {
     }
 
     try {
-      const offerFiles = storedFileIds.slice();
-      const chunks = [];
-      for (let index = 0; index < offerFiles.length; index += 10) {
-        chunks.push(offerFiles.slice(index, index + 10));
-      }
-      for (let index = 0; index < chunks.length; index += 1) {
-        await prepareOffer(
-          request,
-          [
-            `Interpreta el lote ${index + 1} de ${chunks.length} de la evaluación ${evaluationId}.`,
-            `Entrega solicitada: ${purpose}.`,
-            "Cada evidencia representa una página; respeta deliveryId y la agrupación recibida.",
-            "Los archivos de criterios son referencias, no entregas de estudiantes.",
-            "Devuelve resultados estructurados por entrega mediante submit_activity.",
-            "Incluye requestId, attemptId nuevo, baseRevision, kind=photo_evaluation, evaluationId, evidenceIds, transcribedText, items, procedures, ambiguousSegments, criteriaScores, provisionalScore, errors, feedback, reviewState e isOfficialGrade=false.",
-            "No inventes texto, no penalices fragmentos ilegibles y no emitas una calificación oficial.",
-          ].join("\n"),
-          { files: chunks[index] },
-        );
-      }
+      const batch = await prepareEvaluationBatch(
+        request,
+        evaluationId,
+      );
+      if (!batch.ok) throw new Error(batch.message);
+      return {
+        ...batch,
+        requestId: request.requestId,
+      };
     } catch (error) {
       return {
         ok: false,
         message: `La evaluación quedó registrada, pero la oferta visual no pudo prepararse: ${error.message}`,
       };
     }
-    return {
-      ok: true,
-      offered: true,
-      evaluationId,
-      requestId: request.requestId,
-      message: "Evidencias registradas y oferta de interpretación preparada.",
-    };
+  };
+
+  ports.onPrepareNextEvaluationBatch = async (evaluationId) => {
+    await ensureWorkspace();
+    const request = [...workspace.requests]
+      .reverse()
+      .find((item) => item.evaluationId === evaluationId);
+    if (!request) {
+      return { ok: false, message: "La solicitud de la evaluación no existe." };
+    }
+    try {
+      return await prepareEvaluationBatch(request, evaluationId);
+    } catch (error) {
+      return {
+        ok: false,
+        message: `No se pudo preparar el siguiente lote: ${error.message}`,
+      };
+    }
   };
 
   ports.onReviewEvaluationResult = async (resultId, corrections, reviewState = "reviewed") => {
@@ -2169,11 +2467,29 @@ export async function createAulionApp(deska, root, options = {}) {
       reviewState,
     });
     if (!engineReview.ok) return engineReview;
+    if (
+      reviewState === "approved" &&
+      (
+        engineReview.result.pendingItems > 0 ||
+        (
+          engineReview.result.coverage !== null &&
+          engineReview.result.coverage < 1
+        )
+      )
+    ) {
+      return {
+        ok: false,
+        code: "pending_review_items",
+        message: "No se puede aprobar mientras existan reactivos pendientes de puntuación.",
+      };
+    }
     let reviewed;
     await commit((domain) => {
       const result = reviewEvaluationResult(domain, resultId, {
         reviewState,
         provisionalScore: engineReview.result.provisionalScore,
+        pendingItems: engineReview.result.pendingItems,
+        coverage: engineReview.result.coverage,
         teacherCorrections: engineReview.result.teacherCorrections,
         items: engineReview.result.items,
       });

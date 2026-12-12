@@ -192,6 +192,7 @@ export const UI_PORT_NAMES = Object.freeze([
   "onSelectEvidence",
   "onRemoveEvidence",
   "onSubmitEvaluation",
+  "onPrepareNextEvaluationBatch",
   "onSelectEvaluation",
   "onReviewEvaluationResult",
   "onAggregateEvaluation",
@@ -3930,6 +3931,9 @@ function buildEvaluationListItem(documentRef, evaluation, options, selected) {
       [
         FIRST_PURPOSE_LABEL(evaluation.purpose),
         evidenceStateLabel(evaluation.state ?? evaluation.reviewState),
+        evaluation.batchTotal
+          ? `Lotes ${evaluation.batchCursor ?? 0}/${evaluation.batchTotal}`
+          : "",
       ].filter(Boolean).join(" · "),
     ),
   );
@@ -4123,23 +4127,50 @@ function buildStructuredResultCard(documentRef, result, options) {
       if (scoreControl) {
         scoreControl.min = "0";
         scoreControl.step = "0.5";
+        scoreControl.dataset.initialValue = scoreControl.value;
         const maximum = Number(firstText(item.maxScore, item.points));
         if (Number.isFinite(maximum)) scoreControl.max = String(maximum);
         scoreControl.dataset.resultScore = "true";
       }
       const feedbackControl = row.querySelector('.form-field:last-child input');
-      if (feedbackControl) feedbackControl.dataset.resultFeedback = "true";
+      if (feedbackControl) {
+        feedbackControl.dataset.resultFeedback = "true";
+        feedbackControl.dataset.initialValue = feedbackControl.value;
+      }
       editor.append(row);
     }
     card.append(editor);
   }
   const collectCorrections = () => [...card.querySelectorAll("[data-result-item]")]
-    .map((row) => ({
-      itemId: row.dataset.resultItem,
-      awardedScore: Number(row.querySelector("[data-result-score]")?.value ?? 0),
-      feedback: row.querySelector("[data-result-feedback]")?.value ?? "",
-    }))
-    .filter((correction) => correction.itemId);
+    .map((row) => {
+      const itemId = row.dataset.resultItem;
+      const scoreControl = row.querySelector("[data-result-score]");
+      const feedbackControl = row.querySelector("[data-result-feedback]");
+      const currentScore = scoreControl?.value?.trim() ?? "";
+      const initialScore = scoreControl?.dataset.initialValue ?? "";
+      const currentFeedback = feedbackControl?.value ?? "";
+      const initialFeedback = feedbackControl?.dataset.initialValue ?? "";
+      const scoreChanged = Boolean(scoreControl) && currentScore !== initialScore;
+      const feedbackChanged = Boolean(feedbackControl) &&
+        currentFeedback !== initialFeedback;
+      if (!itemId || (!scoreChanged && !feedbackChanged)) {
+        return null;
+      }
+      const correction = {
+        itemId,
+        feedback: currentFeedback,
+      };
+      if (scoreChanged) {
+        if (currentScore === "") {
+          correction.awardedScore = null;
+          correction.status = "needs_review";
+        } else {
+          correction.awardedScore = Number(currentScore);
+        }
+      }
+      return correction;
+    })
+    .filter(Boolean);
   if (
     typeof options.onReviewEvaluationResult === "function"
     && !["reviewed", "approved"].includes(firstText(result.reviewState))
@@ -4247,6 +4278,50 @@ function buildEvaluations(documentRef, workspace, options) {
   }
   layout.append(listPanel, evidencePanel);
   content.append(layout);
+
+  const selectedBatchEvaluation = options.selectedEvaluationId
+    ? workspace.evaluations.find(
+        (item) => firstText(item.id, item.evaluationId) === options.selectedEvaluationId,
+      )
+    : null;
+  if (
+    selectedBatchEvaluation &&
+    Number(selectedBatchEvaluation.batchTotal) > 0
+  ) {
+    const batchPanel = makeElement(documentRef, "section", "panel-card");
+    batchPanel.append(
+      makeHeading(documentRef, 2, "Lotes para revisión visual"),
+      makeElement(
+        documentRef,
+        "p",
+        "helper-copy",
+        `Preparados ${selectedBatchEvaluation.batchCursor ?? 0} de ${selectedBatchEvaluation.batchTotal} lotes. ` +
+          "Cada oferta reemplaza la anterior; envía una antes de preparar la siguiente.",
+      ),
+    );
+    if (
+      Number(selectedBatchEvaluation.batchCursor ?? 0) <
+        Number(selectedBatchEvaluation.batchTotal) &&
+      typeof options.onPrepareNextEvaluationBatch === "function"
+    ) {
+      const nextBatch = makeElement(
+        documentRef,
+        "button",
+        "",
+        "Preparar siguiente lote",
+      );
+      nextBatch.type = "button";
+      nextBatch.dataset.variant = "primary";
+      nextBatch.dataset.focusKey = "evaluation-next-batch";
+      nextBatch.addEventListener("click", () => {
+        void options.onPrepareNextEvaluationBatch(
+          selectedBatchEvaluation.id,
+        );
+      });
+      batchPanel.append(nextBatch);
+    }
+    content.append(batchPanel);
+  }
 
   const resultsPanel = makeElement(documentRef, "section", "panel-card");
   resultsPanel.append(
@@ -5481,6 +5556,11 @@ export function mount(root, ports = {}) {
       onMoveEvidenceSelection: moveEvidenceSelection,
       onRemoveStoredEvidence: removeStoredEvidence,
       onSubmitEvaluationForm: submitEvaluation,
+      onPrepareNextEvaluationBatch: (evaluationId) => invoke(
+        "onPrepareNextEvaluationBatch",
+        [evaluationId],
+        "Preparar siguiente lote",
+      ),
       onSelectEvaluation: selectEvaluation,
       onReviewEvaluationResult: reviewEvaluationResult,
       onExportEvaluationCsv: exportEvaluationCsv,

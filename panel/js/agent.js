@@ -1,5 +1,5 @@
 const MAX_OFFER_TEXT = 8000;
-const MAX_OFFER_FILES = 10;
+const MAX_OFFER_FILES = 6;
 
 function getDefaultClient() {
   const client = globalThis.deska;
@@ -105,6 +105,9 @@ function offerFiles(options) {
 
     return fileId.trim();
   });
+  if (new Set(validated).size !== validated.length) {
+    throw new TypeError("options.files must contain distinct file IDs");
+  }
 
   return Object.freeze(validated);
 }

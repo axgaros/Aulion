@@ -1820,6 +1820,24 @@ export function reviewEvaluationResult(domain, resultId, input = {}) {
       domain,
     };
   }
+  const reviewedItems = input.items === undefined
+    ? result.items
+    : cloneJsonList(input.items, 100);
+  const pendingItems = reviewedItems.filter((item) => (
+    ["needs_review", "illegible", "not_evaluated"].includes(item.status) ||
+    (
+      Number(item.maxScore) > 0 &&
+      !Number.isFinite(item.awardedScore)
+    )
+  )).length;
+  if (reviewState === "approved" && pendingItems > 0) {
+    return {
+      ok: false,
+      code: "pending_review_items",
+      message: "No se puede aprobar mientras existan reactivos pendientes.",
+      domain,
+    };
+  }
   const provisionalScore = input.provisionalScore === undefined
     ? result.provisionalScore
     : finiteNumber(input.provisionalScore, 0, result.maxScore, null);
@@ -1833,13 +1851,15 @@ export function reviewEvaluationResult(domain, resultId, input = {}) {
   const updated = {
     ...result,
     reviewState,
-    items: input.items === undefined
-      ? result.items
-      : cloneJsonList(input.items, 100),
+    items: reviewedItems,
     teacherCorrections: input.teacherCorrections === undefined
       ? result.teacherCorrections
       : cloneJsonList(input.teacherCorrections, 100),
     provisionalScore,
+    pendingItems,
+    coverage: input.coverage === undefined
+      ? result.coverage ?? null
+      : input.coverage,
     teacherApproved: reviewState === "approved",
     reviewedAt: new Date().toISOString(),
     approvedAt: reviewState === "approved"

@@ -212,6 +212,31 @@ test("R5 MCP flow uses the active request and records revisions", async () => {
   app.destroy();
 });
 
+test("R8 parses componentParametersJson without relaxing the closed wire", async () => {
+  const fake = createFakeDeska(seedSnapshot());
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  const input = {
+    ...clone(proposal),
+    attemptId: "r8-typed-json",
+    componentType: "fraction-lab",
+    componentParametersJson: JSON.stringify({
+      left: { numerator: 3, denominator: 5 },
+      right: { numerator: 2, denominator: 3 },
+    }),
+  };
+  delete input.componentParameters;
+
+  const response = await fake.call("r8-typed", "submit_activity", input);
+  assert.deepEqual(response.payload, { ok: true, revision: "r1" });
+  const request = view.getPorts().getState().domain.requests[0];
+  assert.deepEqual(request.workflowState.proposal.componentParameters, {
+    left: { numerator: 3, denominator: 5 },
+    right: { numerator: 2, denominator: 3 },
+  });
+  app.destroy();
+});
+
 test("fresh app starts with an unconfigured R6 profile and no legacy D0 constants", async () => {
   const fake = createFakeDeska();
   const view = mountRecorder();
@@ -844,10 +869,38 @@ test("R7 conserva criterios separados y varias entregas en una sola evaluación"
     "get_teacher_context",
     { requestId: request.requestId },
   );
+  const manifest = await readJson("../../panel/panel.json");
+  const contextSchema = manifest.agent.actions.find(
+    (action) => action.name === "get_teacher_context",
+  ).output.properties;
+  assert.deepEqual(
+    Object.keys(context.payload).filter(
+      (key) => !Object.hasOwn(contextSchema, key),
+    ),
+    [],
+  );
   assert.equal(context.payload.criteriaText, "");
   assert.equal(context.payload.criteriaConfirmed, true);
   assert.equal(context.payload.criteriaAttachmentIds.length, 1);
   assert.equal(context.payload.deliveries.length, 2);
+  assert.equal(
+    context.payload.deliveries[0].pageEvidenceIdsText,
+    domain.evaluations[0].deliveries[0].pageEvidenceIds.join(","),
+  );
+
+  const malformedWire = await fake.call("r8-bad-wire", "submit_activity", {
+    requestId: request.requestId,
+    attemptId: "r8-bad-wire-attempt",
+    baseRevision: "r0",
+    kind: "photo_evaluation",
+    evaluationId: request.evaluationId,
+    deliveryResults: [{
+      deliveryId: "delivery-01",
+      evidenceIdsText: domain.evaluations[0].deliveries[0].pageEvidenceIds.join(","),
+      itemsJson: "{}",
+    }],
+  });
+  assert.deepEqual(malformedWire.payload, { ok: false, error: "invalid_input" });
 
   const submitted = await fake.call("r7-results", "submit_activity", {
     requestId: request.requestId,
@@ -857,15 +910,18 @@ test("R7 conserva criterios separados y varias entregas en una sola evaluación"
     evaluationId: request.evaluationId,
     deliveryResults: domain.evaluations[0].deliveries.map((delivery) => ({
       deliveryId: delivery.id,
-      evidenceIds: delivery.pageEvidenceIds,
-      items: [{
+      evidenceIdsText: delivery.pageEvidenceIds.join(","),
+      itemsJson: JSON.stringify([{
         id: `${delivery.id}-q1`,
         response: "8",
         kind: "objective",
         status: "correct",
         maxScore: 2,
         awardedScore: 2,
-      }],
+      }]),
+      proceduresJson: "[]",
+      ambiguousSegmentsJson: "[]",
+      criteriaScoresJson: "[]",
       provisionalScore: 2,
       maxScore: 2,
       reviewState: "provisional",
@@ -873,6 +929,19 @@ test("R7 conserva criterios separados y varias entregas en una sola evaluación"
     })),
   });
   assert.deepEqual(submitted.payload, { ok: true, revision: "r1" });
+  const status = await fake.call("r8-status", "get_activity_status", {
+    requestId: request.requestId,
+    attemptId: "r7-attempt",
+  });
+  const statusSchema = manifest.agent.actions.find(
+    (action) => action.name === "get_activity_status",
+  ).output.properties;
+  assert.deepEqual(
+    Object.keys(status.payload).filter(
+      (key) => !Object.hasOwn(statusSchema, key),
+    ),
+    [],
+  );
   assert.equal(view.getPorts().getState().domain.evaluationResults.length, 2);
   assert.deepEqual(
     view.getPorts().getState().domain.evaluationResults.map(
@@ -880,5 +949,59 @@ test("R7 conserva criterios separados y varias entregas en una sola evaluación"
     ),
     ["delivery-01", "delivery-02"],
   );
+  app.destroy();
+});
+
+test("R8 prepares one six-image offer at a time without replacing silently", async () => {
+  const fake = createFakeDeska(seedSnapshot());
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  const subject = await view.getPorts().onCreateSubject({
+    name: "Matemáticas",
+    level: "primary",
+  });
+  const group = await view.getPorts().onCreateGroup({
+    name: "5A",
+    grade: 5,
+    level: "primary",
+    subjectIds: [subject.entity.id],
+  });
+  const files = Array.from({ length: 8 }, (_, index) => (
+    new File([new Uint8Array([index + 1])], `pagina-${index + 1}.png`, {
+      type: "image/png",
+    })
+  ));
+  const submitted = await view.getPorts().onSubmitEvaluation({
+    requestId: "r8-batch-request",
+    title: "Lotes visuales",
+    purpose: "assess_with_key",
+    subjectId: subject.entity.id,
+    groupIds: [group.entity.id],
+    level: "primary",
+    criteria: "Respuesta correcta.",
+    criteriaConfirmed: true,
+    consent: true,
+    files,
+    deliveries: [{
+      id: "delivery-r8",
+      label: "Trabajo 01",
+      fileIndexes: files.map((_, index) => index),
+    }],
+  });
+
+  assert.equal(submitted.ok, true);
+  assert.equal(submitted.batchTotal, 2);
+  assert.equal(submitted.nextBatchAvailable, true);
+  assert.equal(fake.offers.length, 1);
+  assert.equal(fake.offers[0].files.length, 6);
+
+  const next = await view.getPorts().onPrepareNextEvaluationBatch(
+    submitted.evaluationId,
+  );
+  assert.equal(next.ok, true);
+  assert.equal(next.batchTotal, 2);
+  assert.equal(next.nextBatchAvailable, false);
+  assert.equal(fake.offers.length, 2);
+  assert.equal(fake.offers[1].files.length, 2);
   app.destroy();
 });

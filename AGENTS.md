@@ -49,6 +49,15 @@ Las reglas base permanecen breves. Cada rol consulta bajo demanda su referencia 
 - La aprobación local exige `provisional/needs_review -> reviewed -> approved`; el agente no puede autoaprobar.
 - Snapshot v4 migra v2/v3. Visión real, persistencia nativa y borrado físico siguen sujetos al runtime de Deska.
 
+## Evolución R8: integridad operativa
+
+- Los esquemas MCP son cerrados: no se usan objetos vacíos como comodines ni se superan cuatro niveles.
+- Los modelos internos ricos se convierten en una frontera wire explícita.
+- Las ofertas visuales admiten seis imágenes distintas; una nueva sustituye la anterior.
+- Los lotes siguientes de una evaluación se preparan de forma explícita y se persiste su progreso.
+- Una puntuación omitida no es cero; `null` sólo deja pendiente mediante una operación intencional.
+- Los estados de revisión usan minúsculas y la agregación conserva las cuatro categorías.
+
 ## Equipo y modelos
 
 - DS-00 coordina e integra; DS-01 integra Deska; DS-02 mantiene el núcleo docente; DS-03 construye interfaz; DS-04 audita por hitos.

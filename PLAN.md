@@ -88,6 +88,21 @@ No se añaden proveedores, backend, Computer Use ni Marketplace. La reserva de U
 
 R7 añade `contracts/R7_REQUIREMENTS.md` y eleva `p0.contract.json` a revisión 7 sin crear acciones MCP nuevas. Las capturas se conservan en `audit/r7-visual/`.
 
+## R8 — integridad operativa
+
+**Base:** `68a5f21`.
+**Estado:** correcciones locales implementadas; runtime nativo pendiente.
+
+| Hallazgo | Corrección | Estado |
+|---|---|---|
+| E01 esquemas cerrados | Wire explícito, sin objetos vacíos; JSON acotado y validado | PASS local |
+| E02 ofertas reemplazadas | Máximo 6 imágenes distintas y siguiente lote manual | PASS local |
+| E03 puntuación ausente = cero | Omitido conserva; nulo deja pendiente; cero explícito se respeta | PASS local |
+| E04 estados incompatibles | Canon minúscula, lectura de legado y agregación por categorías | PASS local |
+
+Contrato documento en `contracts/R8_MCP.md`; contrato máquina en
+`contracts/p0.contract.json`, revisión 8.
+
 ## Estado de milestones
 
 | ID | Estado | Gate y evidencia |

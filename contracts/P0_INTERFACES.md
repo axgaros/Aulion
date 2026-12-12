@@ -1,6 +1,6 @@
 # Aulion P0 - contrato congelado
 
-**Contrato:** `aulion-p0`, revision 7
+**Contrato:** `aulion-p0`, revision 8
 **Fecha:** 2026-12-11  
 **Autoridad externa:** Deska Desktop 2.10.0, manifiesto schema 1 y SDK 8.  
 **Contrato legible por maquina:** `contracts/p0.contract.json`.
@@ -15,6 +15,9 @@ Este contrato no crea servidor MCP ni acciones generales. Expone unicamente las 
 - Todo texto de agente se valida como dato no confiable. Los strings deben tener contenido despues de `trim()`, aunque el schema externo acepte cadena vacia.
 - Una propuesta registrada no esta validada, aprobada ni exportada. Solo una accion humana local puede aprobarla.
 - Los errores de transporte o schema se responden con `ok:false` y el vocabulario externo `invalid_input`, `conflict`, `not_found` o `failed`. La invalidez educativa se guarda como intento `INVALID` y se lee por `get_activity_status`.
+- Los objetos del manifiesto son cerrados: cada propiedad enviada o devuelta debe estar declarada. No se usan objetos vacíos como comodines.
+- Una oferta visual contiene como máximo seis imágenes distintas; una nueva oferta sustituye la anterior. Los lotes siguientes se preparan mediante una acción explícita del docente.
+- Las puntuaciones de evaluación usan estados canónicos en minúscula. Una puntuación ausente no equivale a cero.
 
 ## Estados
 
@@ -27,7 +30,7 @@ Este contrato no crea servidor MCP ni acciones generales. Expone unicamente las 
 ### `get_teacher_context`
 
 Entrada: `{requestId}`.  
-Salida: identidad local de contexto y solicitud, objetivo, nivel, `includeActivity`, tema, fase, grado, materia organizativa, grupos, campo oficial, duracion, recursos, preferencias, referencia curricular o `null`, estado de alineacion, evaluacion/evidencias cuando aplique y revision actual. En evaluaciones incluye `criteriaText`, `criteriaAttachmentIds` y `deliveries` con `{id,label,pageEvidenceIds}`.
+Salida: identidad local de contexto y solicitud, objetivo, nivel, `includeActivity`, tema, fase, grado, materia organizativa, grupos, campo oficial, duracion, recursos, preferencias, referencia curricular o `null`, estado de alineacion, evaluacion/evidencias cuando aplique y revision actual. En evaluaciones incluye `criteriaText`, `criteriaAttachmentIds` y `deliveries` con `{id,label,pageEvidenceIdsText,state}`.
 
 La salida no incluye nombres de alumnos, notas oficiales, credenciales ni rutas privadas. Para D0 devuelve la referencia `aulion-sep-f5-q5-fracciones-equivalentes`; otras solicitudes pueden devolver `reference:null` con `alignmentStatus:"unverified_requires_review"`.
 
@@ -36,9 +39,9 @@ La salida no incluye nombres de alumnos, notas oficiales, credenciales ni rutas 
 Entrada base: `{requestId, attemptId, baseRevision, kind}`. Para una propuesta educativa se añaden titulo, objetivo, alineacion, segmentos, preguntas, componente y plan de evaluacion. Para una devolucion fotografica se añaden evaluacion, evidencias y resultado estructurado.
 
 - `kind` vale `lesson_activity`, `reinforcement`, `evaluation` o `photo_evaluation` segun el workflow.
-- `componentType` y `componentParameters` son opcionales, compatibles y validados contra el registro de actividades. No habilitan acciones MCP nuevas.
+- `componentType` y `componentParametersJson` son opcionales. El segundo es un string JSON de hasta 4,000 caracteres, parseado y validado contra el registro de actividades. No habilitan acciones MCP nuevas.
 - Se aceptan 1-6 segmentos y 0-5 preguntas. `includeActivity:false` exige cero preguntas y ningun componente interactivo.
-- Para devoluciones con varias entregas se admite `deliveryResults[]`; cada elemento asocia un `deliveryId`, sus `evidenceIds` y el resultado estructurado de esa entrega. No se permite mezclar paginas de entregas distintas.
+- Para devoluciones con varias entregas se admite `deliveryResults[]`; cada elemento usa `deliveryId`, `evidenceIdsText`, `itemsJson`, `proceduresJson`, `ambiguousSegmentsJson` y `criteriaScoresJson`. Los campos `*Text/Json` son strings acotados que el panel valida antes de persistir. No se permite mezclar paginas de entregas distintas.
 - `referenceId:null` es valido solo con `alignmentStatus:"unverified_requires_review"`.
 - Cada segmento usa `{label, minutes, instruction, resource}` y la suma de minutos no excede la duracion solicitada.
 - Cada pregunta usa `{question, optionA, optionB, optionC, optionD, correctOption, explanation, points}`; las cuatro opciones son no vacias y distintas; `correctOption` pertenece a `A`-`D`.

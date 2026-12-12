@@ -197,6 +197,16 @@ test("manifest uses the restricted Deska schema dialect", async () => {
       assert.ok(schema.items, `${path}.items is required`);
       inspect(schema.items, `${path}.items`, depth + 1);
     }
+    if (schema.type === "object") {
+      assert.ok(
+        schema.properties && Object.keys(schema.properties).length > 0,
+        `${path} must declare every allowed object property`,
+      );
+      assert.ok(
+        Object.keys(schema.properties).length <= 32,
+        `${path} has more than 32 properties`,
+      );
+    }
     if (schema.type === "boolean") {
       assert.equal(
         Object.hasOwn(schema, "enum"),

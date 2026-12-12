@@ -134,8 +134,8 @@ test("prepareAgentOffer forwards image IDs and never starts a task", async () =>
 
 test("offer limits and invalid file IDs are rejected before delegation", async () => {
   const sdk = createFakeSdk();
-  const elevenFiles = Array.from(
-    { length: 11 },
+  const sevenFiles = Array.from(
+    { length: 7 },
     (_, index) => `file-${index + 1}`,
   );
 
@@ -144,8 +144,14 @@ test("offer limits and invalid file IDs are rejected before delegation", async (
     /options\.files must be an array/,
   );
   assert.throws(
-    () => buildOffer(context, "Válida", { files: elevenFiles }),
-    /at most 10 item/,
+    () => buildOffer(context, "Válida", { files: sevenFiles }),
+    /at most 6 item/,
+  );
+  assert.throws(
+    () => buildOffer(context, "Válida", {
+      files: ["file-1", "file-1"],
+    }),
+    /distinct file IDs/,
   );
   assert.throws(
     () => buildOffer(context, "Válida", { files: [""] }),
@@ -161,8 +167,8 @@ test("offer limits and invalid file IDs are rejected before delegation", async (
   );
 
   await assert.rejects(
-    prepareAgentOffer(context, "Válida", { files: elevenFiles }, sdk.client),
-    /at most 10 item/,
+    prepareAgentOffer(context, "Válida", { files: sevenFiles }, sdk.client),
+    /at most 6 item/,
   );
   assert.equal(sdk.offerCalls.length, 0);
   assert.equal(sdk.startAccesses, 0);

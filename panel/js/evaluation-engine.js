@@ -13,14 +13,26 @@ export const EVALUATION_PURPOSES = Object.freeze([
 ]);
 
 export const EVALUATION_STATES = Object.freeze([
-  "DRAFT",
-  "PROCESSING",
-  "PROVISIONAL",
-  "NEEDS_REVIEW",
-  "REVIEWED",
-  "APPROVED",
-  "ERROR",
+  "draft",
+  "processing",
+  "provisional",
+  "needs_review",
+  "reviewed",
+  "approved",
+  "error",
 ]);
+
+const REVIEW_STATE_ALIASES = Object.freeze({
+  provisional: "provisional",
+  needs_review: "needs_review",
+  reviewed: "reviewed",
+  approved: "approved",
+});
+
+export function normalizeReviewState(value) {
+  const normalized = text(value, 40).toLowerCase();
+  return REVIEW_STATE_ALIASES[normalized] ?? null;
+}
 
 export const FILE_STATES = Object.freeze([
   "selected",
@@ -46,6 +58,13 @@ const ITEM_STATUSES = new Set([
   "correct",
   "incorrect",
   "partial",
+  "needs_review",
+  "illegible",
+  "not_evaluated",
+  "not_applicable",
+]);
+
+const PENDING_ITEM_STATUSES = new Set([
   "needs_review",
   "illegible",
   "not_evaluated",
@@ -133,7 +152,9 @@ export function createEvaluation(input = {}, options = {}) {
     id: id(input.id, "evaluation", sequence),
     title: text(input.title, 160) || "Evaluación sin título",
     purpose,
-    state: EVALUATION_STATES.includes(input.state) ? input.state : "DRAFT",
+    state: EVALUATION_STATES.includes(text(input.state, 40).toLowerCase())
+      ? text(input.state, 40).toLowerCase()
+      : "draft",
     context,
     criteria: normalizeCriteria(input.criteria),
     rubric: normalizeRubric(input.rubric),
@@ -269,9 +290,53 @@ export function createEvaluationResult(input = {}, options = {}) {
   const evidenceIds = Array.isArray(input.evidenceIds)
     ? input.evidenceIds.map((item) => text(item, 80)).filter(Boolean).slice(0, MAX_EVIDENCE)
     : [];
-  const items = Array.isArray(input.items)
-    ? input.items.slice(0, MAX_ITEMS).map(normalizeItem)
+  const sourceItems = Array.isArray(input.items)
+    ? input.items.slice(0, MAX_ITEMS)
     : [];
+  const invalidRawScore = sourceItems.some((item) => (
+    isRecord(item) &&
+    Object.hasOwn(item, "awardedScore") &&
+    item.awardedScore !== null &&
+    (
+      typeof item.awardedScore !== "number" ||
+      !Number.isFinite(item.awardedScore) ||
+      item.awardedScore < 0
+    )
+  ));
+  if (invalidRawScore) {
+    return {
+      ok: false,
+      code: "invalid_score",
+      message: "Una puntuación presente debe ser un número finito no negativo.",
+    };
+  }
+  const items = sourceItems.map(normalizeItem);
+  const invalidScore = items.some((item) => (
+    item.awardedScore !== null &&
+    (
+      !Number.isFinite(item.awardedScore) ||
+      item.awardedScore < 0 ||
+      item.awardedScore > item.maxScore
+    )
+  ));
+  if (invalidScore) {
+    return {
+      ok: false,
+      code: "invalid_score",
+      message: "Cada puntuación debe estar entre cero y el máximo del reactivo.",
+    };
+  }
+  const declaredReviewState = text(input.reviewState, 40);
+  const normalizedReviewState = declaredReviewState
+    ? normalizeReviewState(declaredReviewState)
+    : "provisional";
+  if (!normalizedReviewState) {
+    return {
+      ok: false,
+      code: "invalid_state",
+      message: "El estado de revisión del resultado no es válido.",
+    };
+  }
 
   return {
     ok: true,
@@ -307,9 +372,7 @@ export function createEvaluationResult(input = {}, options = {}) {
         ? input.errors.map((item) => text(isRecord(item) ? item.message : item, 500)).filter(Boolean)
         : [],
       feedback: text(input.feedback, 3000),
-      reviewState: EVALUATION_STATES.includes(input.reviewState)
-        ? input.reviewState
-        : "PROVISIONAL",
+      reviewState: normalizedReviewState,
       teacherCorrections: Array.isArray(input.teacherCorrections)
         ? clone(input.teacherCorrections).slice(0, MAX_ITEMS)
         : [],
@@ -327,10 +390,15 @@ export function calculateProvisionalScore(result) {
   }
   let awarded = 0;
   let evaluatedMaximum = 0;
+  let totalMaximum = 0;
   let pending = 0;
   for (const item of result.items) {
     const maximum = Math.max(0, number(item.maxScore, 0));
-    if (["needs_review", "illegible", "not_evaluated"].includes(item.status)) {
+    totalMaximum += maximum;
+    if (
+      PENDING_ITEM_STATUSES.has(item.status) ||
+      !Number.isFinite(item.awardedScore)
+    ) {
       pending += 1;
       continue;
     }
@@ -343,8 +411,12 @@ export function calculateProvisionalScore(result) {
     ok: true,
     provisionalScore: Number(awarded.toFixed(2)),
     evaluatedMaximum: Number(evaluatedMaximum.toFixed(2)),
+    totalMaximum: Number(totalMaximum.toFixed(2)),
+    coverage: totalMaximum > 0
+      ? Number((evaluatedMaximum / totalMaximum).toFixed(4))
+      : null,
     pendingItems: pending,
-    reviewState: pending > 0 ? "NEEDS_REVIEW" : "PROVISIONAL",
+    reviewState: pending > 0 ? "needs_review" : "provisional",
     isOfficialGrade: false,
   };
 }
@@ -385,31 +457,92 @@ export function applyTeacherReview(result, corrections = [], options = {}) {
   if (!Array.isArray(corrections)) {
     return { ok: false, code: "invalid_input", message: "Las correcciones deben ser una lista." };
   }
+  const declaredReviewState = text(options.reviewState, 40);
+  const normalizedReviewState = declaredReviewState
+    ? normalizeReviewState(declaredReviewState)
+    : "reviewed";
+  if (!normalizedReviewState) {
+    return {
+      ok: false,
+      code: "invalid_state",
+      message: "El estado de revisión no es válido.",
+    };
+  }
+  const resultIds = new Set(result.items.map((item) => text(item.id, 80)));
   const byId = new Map();
   for (const correction of corrections) {
-    if (isRecord(correction) && text(correction.itemId, 80)) {
-      byId.set(text(correction.itemId, 80), correction);
+    const itemId = isRecord(correction) ? text(correction.itemId, 80) : "";
+    if (
+      !itemId ||
+      !resultIds.has(itemId) ||
+      byId.has(itemId)
+    ) {
+      return {
+        ok: false,
+        code: "invalid_correction",
+        message: "Las correcciones contienen un reactivo inexistente o duplicado.",
+      };
     }
+    byId.set(itemId, correction);
   }
   const items = result.items.map((item) => {
     const correction = byId.get(item.id);
     if (!correction) return clone(item);
     const maximum = Math.max(0, number(item.maxScore, 0));
-    const awarded = Math.min(maximum, Math.max(0, number(correction.awardedScore, 0)));
+    const hasScore = Object.hasOwn(correction, "awardedScore");
+    const explicitStatus = text(correction.status, 40);
+    let status = item.status;
+    let awarded = item.awardedScore;
+    if (hasScore) {
+      if (
+        correction.awardedScore === null ||
+        PENDING_ITEM_STATUSES.has(explicitStatus)
+      ) {
+        status =
+          explicitStatus === "illegible"
+            ? "illegible"
+            : explicitStatus === "not_evaluated"
+              ? "not_evaluated"
+              : "needs_review";
+        awarded = null;
+      } else if (
+        typeof correction.awardedScore === "number" &&
+        Number.isFinite(correction.awardedScore) &&
+        correction.awardedScore >= 0 &&
+        correction.awardedScore <= maximum
+      ) {
+        awarded = correction.awardedScore;
+        status =
+          maximum === 0
+            ? "not_applicable"
+            : awarded >= maximum
+              ? "correct"
+              : awarded > 0
+                ? "partial"
+                : "incorrect";
+      } else {
+        return null;
+      }
+    }
     return {
       ...clone(item),
-      status: awarded >= maximum ? "correct" : awarded > 0 ? "partial" : "incorrect",
+      status,
       awardedScore: awarded,
       feedback: text(correction.feedback, 1000) || item.feedback,
     };
   });
+  if (items.some((item) => item === null)) {
+    return {
+      ok: false,
+      code: "invalid_score",
+      message: "La puntuación debe ser un número entre cero y el máximo del reactivo.",
+    };
+  }
   const reviewed = {
     ...clone(result),
     items,
     teacherCorrections: [...result.teacherCorrections, ...clone(corrections)].slice(0, MAX_ITEMS),
-    reviewState: EVALUATION_STATES.includes(options.reviewState)
-      ? options.reviewState
-      : "REVIEWED",
+    reviewState: normalizedReviewState,
     reviewedAt: text(options.now, 40) || new Date().toISOString(),
   };
   const score = calculateProvisionalScore(reviewed);
@@ -419,6 +552,8 @@ export function applyTeacherReview(result, corrections = [], options = {}) {
       ...reviewed,
       provisionalScore: score.provisionalScore,
       maxScore: score.evaluatedMaximum,
+      totalMaximum: score.totalMaximum,
+      coverage: score.coverage,
       pendingItems: score.pendingItems,
       isOfficialGrade: false,
     },
@@ -433,17 +568,44 @@ export function aggregateEvaluationResults(evaluationId, results) {
   const eligible = results.filter(
     (result) => isRecord(result) && result.evaluationId === normalizedEvaluationId,
   );
-  const pending = eligible.filter((result) => result.reviewState === "NEEDS_REVIEW").length;
-  const reviewed = eligible.filter(
-    (result) => ["REVIEWED", "APPROVED"].includes(result.reviewState),
+  const normalized = eligible.map((result) => ({
+    ...result,
+    reviewState: normalizeReviewState(result.reviewState),
+  }));
+  const provisional = normalized.filter(
+    (result) => result.reviewState === "provisional",
   ).length;
+  const needsReview = normalized.filter(
+    (result) => result.reviewState === "needs_review",
+  ).length;
+  const reviewed = normalized.filter(
+    (result) => result.reviewState === "reviewed",
+  ).length;
+  const approved = normalized.filter(
+    (result) => result.reviewState === "approved",
+  ).length;
+  const unknown = normalized.filter(
+    (result) => result.reviewState === null,
+  ).length;
+  if (unknown > 0) {
+    return {
+      ok: false,
+      code: "invalid_state",
+      message: "Hay resultados con un estado de revisión desconocido.",
+    };
+  }
+  const pendingReviewCount = provisional + needsReview;
+  const reviewedCount = reviewed + approved;
   return {
     ok: true,
     aggregate: {
       evaluationId: normalizedEvaluationId,
       resultCount: eligible.length,
-      pendingCount: pending,
-      reviewedCount: reviewed,
+      provisionalCount: provisional,
+      needsReviewCount: needsReview,
+      reviewedCount,
+      approvedCount: approved,
+      pendingCount: pendingReviewCount,
       isOfficialGrade: false,
     },
   };
