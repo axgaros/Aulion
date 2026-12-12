@@ -63,6 +63,77 @@ function nextId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function normalizedEntityName(value) {
+  return String(value ?? "")
+    .trim()
+    .toLocaleLowerCase("es-MX")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+function inferredGroupGrade(name, profile) {
+  const match = String(name ?? "").match(/\b([1-6])\b/);
+  return match
+    ? Number(match[1])
+    : profile.grade ??
+      profile.grades?.[0] ??
+      profile.semesters?.[0] ??
+      1;
+}
+
+function syncProfileEntities(domain, profile) {
+  let next = domain;
+  const subjectNames = new Set(
+    next.subjects.map((subject) => normalizedEntityName(subject.name)),
+  );
+  const subjectLevel = profile.levels?.length === 1
+    ? profile.levels[0]
+    : null;
+  for (const name of Array.isArray(profile.subjectNames)
+    ? profile.subjectNames
+    : []) {
+    const normalized = normalizedEntityName(name);
+    if (!normalized || subjectNames.has(normalized)) continue;
+    const created = createSubject(next, {
+      name,
+      level: subjectLevel,
+    });
+    if (!created.ok) {
+      throw makeError(created.code, created.message);
+    }
+    next = created.domain;
+    subjectNames.add(normalized);
+  }
+
+  const groupNames = new Set(
+    next.groups.map((group) => normalizedEntityName(group.name)),
+  );
+  const groupLevel = profile.levels?.length === 1
+    ? profile.levels[0]
+    : null;
+  for (const name of Array.isArray(profile.groupNames)
+    ? profile.groupNames
+    : []) {
+    const normalized = normalizedEntityName(name);
+    if (!normalized || groupNames.has(normalized)) continue;
+    const created = createGroup(next, {
+      name,
+      level: groupLevel,
+      grade: inferredGroupGrade(name, profile),
+      stage: groupLevel === "high_school"
+        ? `Semestre ${inferredGroupGrade(name, profile)}`
+        : null,
+    });
+    if (!created.ok) {
+      throw makeError(created.code, created.message);
+    }
+    next = created.domain;
+    groupNames.add(normalized);
+  }
+  return next;
+}
+
 function normalizeWorkspace(value) {
   if (!isRecord(value) || value.schemaVersion !== R6_SCHEMA_VERSION) {
     throw makeError("failed", "El almacenamiento no produjo un snapshot R5 válido.");
@@ -584,13 +655,27 @@ export async function createAulionApp(deska, root, options = {}) {
   const ensureWorkspace = async () => {
     if (workspace) return workspace;
     const stored = normalizeWorkspace(await storage.loadState());
-    workspace = {
+    let next = {
       ...stored,
       profile: isRecord(stored.profile) ? stored.profile : {},
     };
     if (!isRecord(stored.profile)) {
-      workspace = await storage.saveState(workspace) ?? workspace;
+      next = await storage.saveState(next) ?? next;
+    } else if (
+      next.profile.confirmed === true &&
+      next.profile.onboardingCompleted === true
+    ) {
+      const beforeSubjects = next.subjects.length;
+      const beforeGroups = next.groups.length;
+      next = syncProfileEntities(next, next.profile);
+      if (
+        next.subjects.length !== beforeSubjects ||
+        next.groups.length !== beforeGroups
+      ) {
+        next = await storage.saveState(next) ?? next;
+      }
     }
+    workspace = next;
     storage.setCurrentRequestId(workspace.activeRequestId);
     return workspace;
   };
@@ -1044,7 +1129,7 @@ export async function createAulionApp(deska, root, options = {}) {
         });
         if (!result.ok) throw makeError(result.code, result.message);
         updated = result.profile;
-        return result.domain;
+        return syncProfileEntities(result.domain, updated);
       });
       return {
         ok: true,

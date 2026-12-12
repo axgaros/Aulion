@@ -681,6 +681,27 @@ try {
       completedOnboarding.workspace,
     "onboarding cannot be completed with a valid profile",
   );
+  const onboardingEntities = await evaluate(`(() => {
+    const clickView = (label) => {
+      const button = [...document.querySelectorAll("button")]
+        .find((item) => item.textContent.trim() === label);
+      button?.click();
+      return Boolean(button);
+    };
+    clickView("Materias");
+    return new Promise((resolve) => setTimeout(() => {
+      const subjects = document.querySelector("main")?.textContent ?? "";
+      clickView("Grupos");
+      setTimeout(() => resolve({
+        subjectCreated: subjects.includes("Matemáticas"),
+        groupCreated: (document.querySelector("main")?.textContent ?? "").includes("5A"),
+      }), 120);
+    }, 120));
+  })()`);
+  assert(
+    onboardingEntities.subjectCreated && onboardingEntities.groupCreated,
+    "profile names were not materialized as subjects and groups",
+  );
   assert(exceptions.length === 0, `browser exceptions: ${exceptions.join(" | ")}`);
 
   const externalRequests = requests.filter(
@@ -702,6 +723,7 @@ try {
     onboardingStages: stageStates,
     onboardingScroll: scrollState,
     onboardingCompleted: completedOnboarding,
+    onboardingEntities,
     onboardingResponsive,
     responsive: responsive,
     browserExceptions: exceptions.length,

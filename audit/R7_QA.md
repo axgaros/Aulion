@@ -36,6 +36,9 @@ DS-04 emitió un primer NO-GO con dos P0 y cinco P1.
 - El onboarding oculta Grados para media superior, oculta Semestres para
   preescolar/primaria/secundaria y muestra ambos cuando corresponde.
 - Se retiró la línea decorativa de acento del borde del onboarding.
+- Los nombres de materias y grupos capturados en el perfil se materializan
+  como entidades al guardar y también al abrir un perfil ya configurado. La
+  sincronización compara nombres normalizados y no duplica registros.
 
 ## 3. Hallazgos DS-04 y cierre
 

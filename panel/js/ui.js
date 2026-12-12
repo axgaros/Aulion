@@ -237,6 +237,14 @@ function splitList(value, limit = 20) {
     .slice(0, limit);
 }
 
+function nameKey(value) {
+  return asText(value, 160)
+    .toLocaleLowerCase("es-MX")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+}
+
 export function getProfileLevels(profile = {}) {
   const source = Array.isArray(profile.levels)
     ? profile.levels
@@ -4481,7 +4489,11 @@ function buildSubjects(documentRef, workspace, options) {
     panel.append(grid);
   }
   content.append(panel);
-  const configuredSubjects = listText(workspace.profile.subjectNames);
+  const configuredSubjects = listText(workspace.profile.subjectNames).filter(
+    (name) => !workspace.subjects.some(
+      (subject) => nameKey(subject.name) === nameKey(name),
+    ),
+  );
   const subjectNamesNotice = buildProfileNamesNotice(
     documentRef,
     "Materias configuradas en tu perfil",
@@ -4604,7 +4616,11 @@ function buildGroups(documentRef, workspace, options) {
     panel.append(grid);
   }
   content.append(panel);
-  const configuredGroups = listText(workspace.profile.groupNames);
+  const configuredGroups = listText(workspace.profile.groupNames).filter(
+    (name) => !workspace.groups.some(
+      (group) => nameKey(group.name) === nameKey(name),
+    ),
+  );
   const groupNamesNotice = buildProfileNamesNotice(
     documentRef,
     "Grupos configurados en tu perfil",
@@ -4887,7 +4903,7 @@ function buildProfileForm(documentRef, workspace, options, { onboarding = false 
       name: "subjects",
       value: subjectNames.join(", "),
       placeholder: "Ej. Matemáticas, Ciencias",
-      help: "Son nombres organizativos para el perfil.",
+      help: "Al guardar, cada nombre se crea como materia si todavía no existe.",
     }),
     makeFormField(documentRef, {
       label: "Campos formativos",
@@ -4901,7 +4917,7 @@ function buildProfileForm(documentRef, workspace, options, { onboarding = false 
       name: "groups",
       value: groupNames.join(", "),
       placeholder: "Ej. 1A, 2B",
-      help: "Solo nombres de grupo; no se solicitan datos de estudiantes.",
+      help: "Al guardar, cada nombre se crea como grupo si todavía no existe. No se crean asociaciones silenciosas ni datos de estudiantes.",
     }),
     makeFormField(documentRef, {
       label: "Duración habitual (min)",

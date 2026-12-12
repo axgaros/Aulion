@@ -411,7 +411,8 @@ test("R6 guarda un perfil multinivel editable y cambia el contexto real", async 
     groupNames: ["4A", "5B"],
     onboardingCompleted: true,
   });
-  const profile = view.getPorts().getState().domain.profile;
+  const savedDomain = view.getPorts().getState().domain;
+  const profile = savedDomain.profile;
 
   assert.equal(saved.ok, true);
   assert.deepEqual(profile.levels, ["primary", "high_school"]);
@@ -424,6 +425,43 @@ test("R6 guarda un perfil multinivel editable y cambia el contexto real", async 
   assert.equal(profile.onboardingCompleted, true);
   assert.equal(profile.confirmed, true);
   assert.equal(profile.editable, true);
+  assert.deepEqual(
+    savedDomain.subjects.map((item) => item.name),
+    ["Matemáticas"],
+  );
+  assert.deepEqual(
+    savedDomain.groups.map((item) => item.name),
+    ["4A", "5B"],
+  );
+
+  await view.getPorts().onSaveProfile(profile);
+  const repeatedDomain = view.getPorts().getState().domain;
+  assert.equal(repeatedDomain.subjects.length, 1);
+  assert.equal(repeatedDomain.groups.length, 2);
+  app.destroy();
+});
+
+test("R7 materializa nombres de perfil existentes al abrir sin duplicarlos", async () => {
+  const snapshot = seedSnapshot();
+  snapshot.profile = {
+    ...snapshot.profile,
+    onboardingCompleted: true,
+    subjectNames: ["Matemáticas", "Ciencias"],
+    groupNames: ["5A", "5B", "6A"],
+  };
+  const fake = createFakeDeska(snapshot);
+  const view = mountRecorder();
+  const app = await createAulionApp(fake.client, view.root, { mount: view.mount });
+  const domain = view.getPorts().getState().domain;
+
+  assert.deepEqual(
+    domain.subjects.map((item) => item.name),
+    ["Matemáticas", "Ciencias"],
+  );
+  assert.deepEqual(
+    domain.groups.map((item) => item.name),
+    ["5A", "5B", "6A"],
+  );
   app.destroy();
 });
 
