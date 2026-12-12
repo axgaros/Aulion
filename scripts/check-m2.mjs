@@ -14,7 +14,7 @@ const curriculum = readJson("panel/knowledge/curriculum.json");
 const interfaces = readFileSync("contracts/P0_INTERFACES.md", "utf8");
 
 assert(contract.contract === "aulion-p0", "contract name must be aulion-p0");
-assert(contract.revision === 8, "P0 contract revision must be 8");
+assert(contract.revision === 9, "P0 contract revision must be 9");
 assert(contract.status === "frozen", "P0 contract must be frozen");
 assert(contract.panelId === "aulion", "panel ID must be aulion");
 assert(contract.sdk === 8, "SDK must be 8");
@@ -56,7 +56,7 @@ for (const state of [
 }
 
 for (const error of [
-  "invalid_input",
+  "invalid",
   "conflict",
   "not_found",
   "failed",

@@ -1,0 +1,25 @@
+{
+  "type": "fraction-lab",
+  "title": "¿La misma parte de una hoja?",
+  "goal": "Comparar dos fracciones de un entero del mismo tamaño.",
+  "instructions": "Predice la relación entre las partes de dos hojas iguales. Comprueba con productos cruzados y explica tu predicción.",
+  "parameters": {
+    "left": {
+      "numerator": 2,
+      "denominator": 3
+    },
+    "right": {
+      "numerator": 3,
+      "denominator": 4
+    },
+    "prompt": "¿Cuál hoja tiene mayor parte coloreada?"
+  },
+  "good": {
+    "prediction": "<"
+  },
+  "bad": {
+    "prediction": ">"
+  },
+  "level": "Primaria",
+  "why": "2 × 4 = 8 y 3 × 3 = 9; 2/3 es menor. Evita comparar sólo denominadores."
+}

@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-12-11  
 **Host:** Deska Desktop `2.10.0`  
-**Proyecto:** `C:\Users\axelg\Documents\Aulion`  
+**Proyecto:** `<ruta-local-del-proyecto>`
 **Resultado:** PASS
 
 La autorización temporal de Computer Use se limitó a estas pruebas. Al concluir, quedó revocada y la restricción permanente se registró en `AGENTS.md`, `PLAN.md` y los cinco perfiles de `.codex/agents/`.

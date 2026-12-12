@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
-const codexHome = "C:\\Users\\axelg\\.codex";
+const codexHome = process.env.CODEX_HOME || join(homedir(), ".codex");
 const env = { ...process.env, CODEX_HOME: codexHome };
 const cwd = process.cwd();
 

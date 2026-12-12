@@ -1,0 +1,44 @@
+{
+  "templateVersion": 1,
+  "type": "flashcards",
+  "label": "Tarjetas de estudio",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "cards": {
+        "kind": "array",
+        "min": 1,
+        "max": 30,
+        "item": {
+          "kind": "record",
+          "fields": {
+            "id": {
+              "kind": "text",
+              "max": 80
+            },
+            "front": {
+              "kind": "text",
+              "max": 300
+            },
+            "back": {
+              "kind": "text",
+              "max": 500
+            }
+          }
+        }
+      }
+    }
+  },
+  "rules": [
+    "Recuperar conocimientos antes de ver la respuesta.",
+    "1–30 tarjetas con ID, frente y reverso.",
+    "El autorreporte no es una calificación; comprobar significado del reverso."
+  ],
+  "example": "../examples/flashcards.json",
+  "wireLimit": 4000
+}

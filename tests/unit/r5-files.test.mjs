@@ -30,8 +30,8 @@ function createFakeDeska() {
       async save() {
         return true;
       },
-      async put() {
-        return "file-1";
+      async put(file) {
+        return { id: "file-1", type: file.type, size: file.size, createdAt: 1 };
       },
       async remove(fileId) {
         removeCalls.push(fileId);
@@ -161,8 +161,8 @@ test("el wire P0 publica solo {ok,revision} y errores externos oficiales", async
   );
 
   assert.deepEqual(submitted.payload, { ok: true, revision: "r1" });
-  assert.deepEqual(missing.payload, { ok: false, error: "not_found" });
-  assert.deepEqual(failed.payload, { ok: false, error: "failed" });
+  assert.deepEqual(missing.payload, { error: "not_found" });
+  assert.deepEqual(failed.payload, { error: "failed" });
 });
 
 test("stale_revision y attempt_conflict llegan al host como conflict", async () => {

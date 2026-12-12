@@ -1,0 +1,121 @@
+{
+  "baseZipSHA256": "07bb5f89c43a0f2d0dcd10640d8e419d95ea8faa7d460e5640e22061283ecaa4",
+  "demoSHA256": "9925fdc43338c0dfe1c913805e427e12a9e75ac30c35b800ee7daee51961ec99",
+  "changes": [
+    {
+      "path": "AGENTS.md",
+      "before": "7686c6dd600d7c2d7d1b4e305f791305a5866bedd930db233f963424a71133ee",
+      "after": "7ce9947e7113d260f068a56f33b6ff67ca511694ba5fc602e908a4aaa17a1674"
+    },
+    {
+      "path": "PLAN.md",
+      "before": "5f0ae972bea0ef626b868874b00833134812bdc65e92d13ac3a883c58a71b6f0",
+      "after": "9b66c35e22fc8427ffe362b544a567cf5caf13683dac7807798e0db86da69710"
+    },
+    {
+      "path": "audit/R10_FINAL.md",
+      "before": null,
+      "after": "1daabe31af1cbbd08bcb3e732f2eb59b0389eed55d5f31fb33625d46958d6733"
+    },
+    {
+      "path": "audit/R9_PEDAGOGICAL_SKILL_NATIVE_CASES.md",
+      "before": "32e45ecbf9fd78b99405f39b01a62b2ab5a60d0716cb78e7026477398ad21350",
+      "after": "391788ff862f78121f7d325651fcc924a51ce3643ead65eae78b282f773fa0a5"
+    },
+    {
+      "path": "contracts/R9_MCP.md",
+      "before": "a4f926f8a020ee0f46761332a18f03e1646735b7c7694010349f963cb22d4770",
+      "after": "5828952881173b76b7802b5d419caeda8379d4b38bc896a69e040af12c30518b"
+    },
+    {
+      "path": "panel/app.css",
+      "before": "936bf264474b1d958f70a3d014eda663cfb49a1321fbad8176e5d0b910213e3c",
+      "after": "09ed040d3b732dca3cbbcc66092f5524b0f81a52ee38ee3eb9f59bb3f1e4e8af"
+    },
+    {
+      "path": "panel/app.js",
+      "before": "d065e395e6434eaf6321da01a902fcfcb67273f1619d75c19ebde8c577593a72",
+      "after": "54a2f05a148952fa671f69d3756218677341f979e7440b9d6978bdb06801bd4a"
+    },
+    {
+      "path": "panel/icon.svg",
+      "before": "0b23681b223be0843fefe06c75914d35fb620373291ebc33c75ce9a75854b78a",
+      "after": "14ac4ca966abe2225694b4c94ab274e393ae081366627d98b560b6e62a5c2c22"
+    },
+    {
+      "path": "panel/index.html",
+      "before": "20ef236ea3400c4515721f14b66280e0ca66e4bd5c084b5cb68df91bae372d06",
+      "after": "a8bf1733f32379b34e92284fc589181d9506ff81ed95f90e581fb2f9e8844cd7"
+    },
+    {
+      "path": "panel/js/activity-examples.js",
+      "before": null,
+      "after": "f12e40933dc6d44ddbe55628dc2c906d8f5294d3d5c6aba170bf5e2f36057aea"
+    },
+    {
+      "path": "panel/js/atelier.js",
+      "before": null,
+      "after": "b52500b79bcebf1853ae19756906cf453a34eef43cd84e3e1eb6a5ac75b05710"
+    },
+    {
+      "path": "panel/js/authoring-ui.js",
+      "before": null,
+      "after": "8417ae883544de6a589f29e4e9349fb2ac14963a36fe0db075440c66f283e67e"
+    },
+    {
+      "path": "panel/js/domain.js",
+      "before": "c9d1ef927c24a8f99d6422522f022cb0ebfe70b5592205cfad0bd472fc2d3255",
+      "after": "3e878912286eac6448db2f3faf0e768b443ea34554a0c352f128f9778e32dbdc"
+    },
+    {
+      "path": "panel/js/export.js",
+      "before": "4aecf01b343a24054bc42d188b9222b757ece8ae702b9ed5275421e329b35b4b",
+      "after": "592ecb95738f590d7b63fd06ba1ebe3aea5c99d1d78dea559fdf899ee8c92268"
+    },
+    {
+      "path": "panel/js/material-revisions.js",
+      "before": null,
+      "after": "d9dc6fd343f6b524f2a82e2dc5b366921d7fb8cbedc4a04d9f85e33f57a7acbf"
+    },
+    {
+      "path": "panel/js/reference-paths.js",
+      "before": null,
+      "after": "8d8d14e20b890e58255f43a847a6d82b656f0d4df0fc4213efbe0ac97296e714"
+    },
+    {
+      "path": "panel/js/storage.js",
+      "before": "bf5043552ca697febe0398f7cac9518284bb7675aeed8b435f788dc22d02f0d9",
+      "after": "7a3017ea585472c0e3d4898d77979acc88f0e167e8bcb9c0691c8bfdf05aa6ed"
+    },
+    {
+      "path": "panel/js/ui.js",
+      "before": "814ccd836d1051f29f8f1b62c020296e4dcd9a69f9bb439653998c4931759c10",
+      "after": "19862826b7103cf33f6ae4fc17512ab3206e184d5d1b258281c7e8a96b1d620b"
+    },
+    {
+      "path": "scripts/build-r10-demo.py",
+      "before": null,
+      "after": "a67ca34ce4cb2961dcd40f1b75ad92e88b9c51190f034ecdf99325bafb6a5ad6"
+    },
+    {
+      "path": "tests/browser/check-r10.py",
+      "before": null,
+      "after": "b6dd9b84ab38a3991fb8ce84afeb2308fbb27fe5d773aca89f77bf86f89e632c"
+    },
+    {
+      "path": "tests/browser/fixtures/demo-sdk.js",
+      "before": null,
+      "after": "13adced346a55833a38b12f97b9d841af15be2c4325d26aaab153eb491d3bb50"
+    },
+    {
+      "path": "tests/browser/fixtures/demo-switch.js",
+      "before": null,
+      "after": "43f1fba7c94f6c6314b50f4e6c2f7c675a99e3c7a559dcd47ba29194d090c66c"
+    },
+    {
+      "path": "tests/unit/r10-frontend.test.mjs",
+      "before": null,
+      "after": "351ff9ba74a3c423ddee5588f4711c7ec1266aef293cbfda053bcc926f5fb79a"
+    }
+  ]
+}

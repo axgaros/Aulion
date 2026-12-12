@@ -6,7 +6,7 @@
 
 **SHA auditado:** `cecd7fd6235f5840ce491e12b1d7cf44adb635ae`
 
-**Worktree:** `C:\Users\axelg\.codex\worktrees\dd49\Aulion`
+**Worktree:** `<worktree-aislado-de-Aulion>`
 
 **Base funcional:** `a274487`; `cecd7fd` solo cambia `PLAN.md` y `audit/R5_BUILD.md`.
 

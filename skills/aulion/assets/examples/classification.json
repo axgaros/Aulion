@@ -1,0 +1,72 @@
+{
+  "type": "classification",
+  "title": "Objetos y formas",
+  "goal": "Agrupar objetos conocidos por la forma de su superficie.",
+  "instructions": "Con ayuda del docente, señala los objetos que pueden rodar como una pelota y los que tienen caras planas como una caja.",
+  "parameters": {
+    "categories": [
+      "Redondo",
+      "Con caras planas"
+    ],
+    "items": [
+      {
+        "text": "Pelota",
+        "category": "Redondo"
+      },
+      {
+        "text": "Cubo de juguete",
+        "category": "Con caras planas"
+      },
+      {
+        "text": "Canica",
+        "category": "Redondo"
+      },
+      {
+        "text": "Caja rectangular",
+        "category": "Con caras planas"
+      }
+    ]
+  },
+  "good": {
+    "assignments": [
+      {
+        "item": "Pelota",
+        "category": "Redondo"
+      },
+      {
+        "item": "Cubo de juguete",
+        "category": "Con caras planas"
+      },
+      {
+        "item": "Canica",
+        "category": "Redondo"
+      },
+      {
+        "item": "Caja rectangular",
+        "category": "Con caras planas"
+      }
+    ]
+  },
+  "bad": {
+    "assignments": [
+      {
+        "item": "Pelota",
+        "category": "Con caras planas"
+      },
+      {
+        "item": "Cubo de juguete",
+        "category": "Con caras planas"
+      },
+      {
+        "item": "Canica",
+        "category": "Con caras planas"
+      },
+      {
+        "item": "Caja rectangular",
+        "category": "Con caras planas"
+      }
+    ]
+  },
+  "level": "Preescolar",
+  "why": "Casos concretos sin cilindros ni objetos que pertenecen a ambas categorías. Adulto media lectura."
+}

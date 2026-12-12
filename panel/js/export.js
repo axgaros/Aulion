@@ -1371,7 +1371,7 @@ function renderGeometryInteractive(activity) {
       }
     </ul>
     <div class="typed-item">
-      <label for="aulion-geometry-answer">Resultado en ${escapeHtml(parameters.unit)}</label>
+      <label for="aulion-geometry-answer">Resultado en ${escapeHtml(parameters.unit)}${parameters.question === "area" ? "²" : ""}</label>
       <input id="aulion-geometry-answer" name="aulion-geometry-answer" type="number" step="any" required>
     </div>
     ${responseMark("primary")}
@@ -1743,7 +1743,7 @@ function renderTypedPrintableBody(activity) {
              <li>Alto: ${escapeHtml(parameters.height)} ${escapeHtml(parameters.unit)}</li>`
       }
     </ul>
-    <p class="print-answer-line">Resultado: ______ ${escapeHtml(parameters.unit)}</p>
+    <p class="print-answer-line">Resultado: ______ ${escapeHtml(parameters.unit)}${parameters.question === "area" ? "²" : ""}</p>
   </fieldset>
 </section>`;
   }
@@ -1971,7 +1971,7 @@ function renderTypedAnswerKeyBody(activity) {
           : `${parameters.width} x ${parameters.height}`;
     return answerSection(
       parameters.question === "perimeter" ? "Perimetro" : "Area",
-      `<p><strong>Respuesta: ${escapeHtml(result)} ${escapeHtml(parameters.unit)}</strong></p>`,
+      `<p><strong>Respuesta: ${escapeHtml(result)} ${escapeHtml(parameters.unit)}${parameters.question === "area" ? "²" : ""}</strong></p>`,
       `<p>Calculo: ${escapeHtml(formula)}.</p>`,
     );
   }

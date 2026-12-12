@@ -1,0 +1,61 @@
+{
+  "templateVersion": 1,
+  "type": "assessment",
+  "label": "Evaluación objetiva",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "questions": {
+        "kind": "array",
+        "min": 1,
+        "max": 20,
+        "item": {
+          "kind": "record",
+          "fields": {
+            "id": {
+              "kind": "text",
+              "max": 80
+            },
+            "prompt": {
+              "kind": "text",
+              "max": 300
+            },
+            "options": {
+              "kind": "array",
+              "min": 2,
+              "max": 6,
+              "item": "text"
+            },
+            "answer": {
+              "kind": "integer",
+              "min": 0,
+              "max": 5
+            },
+            "points": {
+              "kind": "integer",
+              "min": 1,
+              "max": 10
+            },
+            "explanation": {
+              "kind": "text",
+              "max": 500,
+              "required": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "rules": [
+    "Practicar mediante reactivos objetivos de respuesta única.",
+    "1–20 preguntas, 2–6 opciones, answer índice desde cero, puntos 1–10, explicación.",
+    "Comprobar cada clave y distractor; máximo de 4000 caracteres puede limitar cantidad."
+  ],
+  "example": "../examples/assessment.json",
+  "wireLimit": 4000
+}

@@ -16,7 +16,7 @@ Este repositorio implementa Aulion para Deskathon 2026. El catálogo aprobado U0
 - Una actividad puede existir sola, originarse en una clase y reutilizarse en varias clases sin duplicar el material.
 - El motor educativo usa componentes tipados y un registro extensible. El agente produce datos estructurados; el código local valida, calcula, adapta y renderiza.
 - Diseño sobrio inspirado en principios de Notion y Linear adaptados a Community Panels: sidebar compacta, jerarquía, contenido protagonista, búsqueda local, filtros y acciones contextuales.
-- Paleta: grises neutros y rojo vino. No usar verde menta como identidad.
+- Paleta histórica R5: grises neutros y rojo vino, sustituida expresamente por Folio Contraste en R10 (ver última sección).
 - R5 integra Fases A-F en `PLAN.md`; `AULION_ROADMAP_DESKATHON.md` sigue siendo el roadmap histórico y el catálogo U/I no se recorta.
 
 ## Carga de especialización
@@ -85,3 +85,10 @@ DS-00 y todos los subagentes tienen prohibido usar Computer Use o controlar el m
 - Commits pequeños y temáticos. Sube `main` solo cuando el gate estable tenga pruebas reales.
 - `PLAN.md` es el único tablero y bitácora operativa.
 - Las pruebas se automatizan con Node, Edge headless, SDK, CLI y APIs compatibles. Computer Use sigue prohibido.
+
+## Evolución R10: Folio Contraste
+
+- Identidad aprobada: índigo #3545D4, lienzo #EDF1F8, blanco #FFFFFF, tinta #17233D, amarillo #FFD35A; turquesa #007765 y coral #C14C34 como categorías. No cambiar paleta sin aprobación.
+- R9 es autoridad de lógica, contratos y skills. No restaurar módulos del HTML histórico.
+- Autoría local: helpers R9, nueva solicitud validada, revisión humana, origen inmutable y exportación por identidad de revisión.
+- Demostración autónoma y panel nativo se construyen desde el mismo árbol; el SDK simulado vive sólo en tests/browser. No publicar ni afirmar inferencia nativa a partir del mock.

@@ -1,3 +1,4 @@
+import {validateReferencePaths} from "./reference-paths.js";
 export const R5_SCHEMA_VERSION = 2;
 export const R6_SCHEMA_VERSION = 4;
 export const R7_SCHEMA_VERSION = R6_SCHEMA_VERSION;
@@ -344,6 +345,7 @@ export function createDefaultProfile(overrides = {}) {
     field: text(overrides.field, 120),
     defaultMinutes: integer(overrides.defaultMinutes, 5, 180, 30),
     resources: stringList(overrides.resources),
+    ...(validateReferencePaths(overrides.referencePaths) ? {referencePaths: [...overrides.referencePaths]} : {}),
     preferences: stringList(overrides.preferences),
     pedagogicalPreferences: stringList(overrides.pedagogicalPreferences),
     outputPreferences: stringList(overrides.outputPreferences),
@@ -380,6 +382,7 @@ export function createEmptyWorkspace({ profile, idFactory } = {}) {
 }
 
 export function updateTeacherProfile(domain, input = {}) {
+  if (input.referencePaths !== undefined && !validateReferencePaths(input.referencePaths)) return {ok:false,code:"invalid_input",message:"Registra hasta 20 rutas relativas distintas, dentro del proyecto.",domain};
   if (
     Array.isArray(input.levels) &&
     input.levels.some((level) => !EDUCATION_LEVELS.includes(level))

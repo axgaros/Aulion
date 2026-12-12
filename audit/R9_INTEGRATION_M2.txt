@@ -1,0 +1,16 @@
+{
+  "contract": "PASS",
+  "actions": [
+    "get_activity_status",
+    "get_teacher_context",
+    "submit_activity"
+  ],
+  "states": 9,
+  "d0Reference": "aulion-sep-f5-q5-fracciones-equivalentes",
+  "segments": 4,
+  "segmentMinutes": 30,
+  "questions": 4,
+  "totalPoints": 4,
+  "negativeContractCases": 3,
+  "m2Gate": "PASS"
+}

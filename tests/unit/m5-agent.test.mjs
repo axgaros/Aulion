@@ -23,7 +23,7 @@ function createFakeSdk({ putResult = "deska-file-image-1", withPut = true } = {}
       },
       async offer(offer) {
         offerCalls.push(offer);
-        return "offered";
+        return true;
       },
     },
     files: {
@@ -124,7 +124,7 @@ test("prepareAgentOffer forwards image IDs and never starts a task", async () =>
     sdk.client,
   );
 
-  assert.equal(result, "offered");
+  assert.equal(result, true);
   assert.equal(sdk.offerCalls.length, 1);
   assert.deepEqual(sdk.offerCalls[0].files, ["deska-file-image-1"]);
   assert.equal(sdk.responseCalls.length, 0);

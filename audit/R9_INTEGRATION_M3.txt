@@ -1,0 +1,15 @@
+{
+  "manifest": "PASS",
+  "sdkOrder": "PASS",
+  "actions": [
+    "get_teacher_context",
+    "submit_activity",
+    "get_activity_status"
+  ],
+  "handlerBeforeReady": "PASS",
+  "semanticValidation": "PASS",
+  "offlineExports": "PASS",
+  "uiSafety": "PASS",
+  "m3StaticGate": "PASS",
+  "desktopRuntime": "MANUAL_OPERATION_REQUIRED"
+}

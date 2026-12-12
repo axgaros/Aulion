@@ -1,0 +1,21 @@
+{
+  "type": "geometry",
+  "title": "Papel para cubrir una tarjeta",
+  "goal": "Calcular área de un rectángulo a partir de sus dimensiones.",
+  "instructions": "Calcula cuántos centímetros cuadrados se necesitan para cubrir una tarjeta de 7 por 4 cm.",
+  "parameters": {
+    "shape": "rectangle",
+    "question": "area",
+    "width": 7,
+    "height": 4,
+    "unit": "cm"
+  },
+  "good": {
+    "answer": 28
+  },
+  "bad": {
+    "answer": 22
+  },
+  "level": "Primaria",
+  "why": "Área = 7 × 4 = 28 cm cuadrados; 22 es el perímetro."
+}

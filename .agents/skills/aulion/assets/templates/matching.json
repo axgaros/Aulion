@@ -1,0 +1,40 @@
+{
+  "templateVersion": 1,
+  "type": "matching",
+  "label": "Relacionar columnas",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "pairs": {
+        "kind": "array",
+        "min": 2,
+        "max": 12,
+        "item": {
+          "kind": "record",
+          "fields": {
+            "left": {
+              "kind": "text",
+              "max": 160
+            },
+            "right": {
+              "kind": "text",
+              "max": 160
+            }
+          }
+        }
+      }
+    }
+  },
+  "rules": [
+    "Relacionar conceptos con una única correspondencia.",
+    "2–12 pares; cada lado único; textos hasta 160 caracteres.",
+    "Evitar polisemia y parejas intercambiables."
+  ],
+  "example": "../examples/matching.json",
+  "wireLimit": 4000
+}

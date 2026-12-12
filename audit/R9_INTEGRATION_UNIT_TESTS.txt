@@ -1,0 +1,1555 @@
+TAP version 13
+# Subtest: expone exactamente las doce familias implementadas y completas
+ok 1 - expone exactamente las doce familias implementadas y completas
+  ---
+  duration_ms: 1.557443
+  type: 'test'
+  ...
+# Subtest: no expone una definición incompleta o no implementada
+ok 2 - no expone una definición incompleta o no implementada
+  ---
+  duration_ms: 0.281595
+  type: 'test'
+  ...
+# Subtest: permite extender el registro sin mutar el registro compartido
+ok 3 - permite extender el registro sin mutar el registro compartido
+  ---
+  duration_ms: 0.2316
+  type: 'test'
+  ...
+# Subtest: fraction-lab: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 4 - fraction-lab: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 2.374897
+  type: 'test'
+  ...
+# Subtest: number-line: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 5 - number-line: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 0.988093
+  type: 'test'
+  ...
+# Subtest: geometry: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 6 - geometry: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 1.14522
+  type: 'test'
+  ...
+# Subtest: charts: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 7 - charts: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 0.856784
+  type: 'test'
+  ...
+# Subtest: matching: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 8 - matching: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 2.525455
+  type: 'test'
+  ...
+# Subtest: classification: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 9 - classification: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 2.094323
+  type: 'test'
+  ...
+# Subtest: timeline: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 10 - timeline: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 2.253294
+  type: 'test'
+  ...
+# Subtest: ordering: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 11 - ordering: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 1.111038
+  type: 'test'
+  ...
+# Subtest: cloze: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 12 - cloze: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 2.663494
+  type: 'test'
+  ...
+# Subtest: assessment: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 13 - assessment: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 0.983275
+  type: 'test'
+  ...
+# Subtest: diagram: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 14 - diagram: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 0.88696
+  type: 'test'
+  ...
+# Subtest: flashcards: prepara, renderiza, evalúa, reinicia e imprime sin clave
+ok 15 - flashcards: prepara, renderiza, evalúa, reinicia e imprime sin clave
+  ---
+  duration_ms: 0.593066
+  type: 'test'
+  ...
+# Subtest: fracciones: compara por productos cruzados y reduce de forma exacta
+ok 16 - fracciones: compara por productos cruzados y reduce de forma exacta
+  ---
+  duration_ms: 0.110066
+  type: 'test'
+  ...
+# Subtest: fracciones: dominio exhaustivo 0..12 conserva simetría y transitividad
+ok 17 - fracciones: dominio exhaustivo 0..12 conserva simetría y transitividad
+  ---
+  duration_ms: 4.737787
+  type: 'test'
+  ...
+# Subtest: fracciones: rechaza denominador cero y numerador fuera del dominio
+ok 18 - fracciones: rechaza denominador cero y numerador fuera del dominio
+  ---
+  duration_ms: 0.339693
+  type: 'test'
+  ...
+# Subtest: fracciones: una actividad válida no se convierte en puntuación de aprendizaje
+ok 19 - fracciones: una actividad válida no se convierte en puntuación de aprendizaje
+  ---
+  duration_ms: 0.451362
+  type: 'test'
+  ...
+# Subtest: assessment: calcula puntuación ponderada y respuestas pendientes sin nota oficial
+ok 20 - assessment: calcula puntuación ponderada y respuestas pendientes sin nota oficial
+  ---
+  duration_ms: 0.663483
+  type: 'test'
+  ...
+# Subtest: assessment: rechaza clave fuera de opciones y respuestas duplicadas
+ok 21 - assessment: rechaza clave fuera de opciones y respuestas duplicadas
+  ---
+  duration_ms: 0.381136
+  type: 'test'
+  ...
+# Subtest: geometría exige dimensiones pertinentes y respuestas ajenas son inválidas
+ok 22 - geometría exige dimensiones pertinentes y respuestas ajenas son inválidas
+  ---
+  duration_ms: 0.644603
+  type: 'test'
+  ...
+# Subtest: cloze: tokeniza espacios numerados y compara sin distinguir mayúsculas por defecto
+ok 23 - cloze: tokeniza espacios numerados y compara sin distinguir mayúsculas por defecto
+  ---
+  duration_ms: 0.459865
+  type: 'test'
+  ...
+# Subtest: rechaza tipos desconocidos, parámetros mal tipados y respuestas inválidas
+ok 24 - rechaza tipos desconocidos, parámetros mal tipados y respuestas inválidas
+  ---
+  duration_ms: 0.487046
+  type: 'test'
+  ...
+# Subtest: rechaza URLs, marcado y contenido externo en texto del agente
+ok 25 - rechaza URLs, marcado y contenido externo en texto del agente
+  ---
+  duration_ms: 0.2581
+  type: 'test'
+  ...
+# Subtest: la salida HTML escapa todo el texto y es determinista
+ok 26 - la salida HTML escapa todo el texto y es determinista
+  ---
+  duration_ms: 1.853941
+  type: 'test'
+  ...
+# Subtest: el motor y sus renderers no contienen red ni scripts libres
+ok 27 - el motor y sus renderers no contienen red ni scripts libres
+  ---
+  duration_ms: 1.421648
+  type: 'test'
+  ...
+# Subtest: el registro no muta la actividad de entrada
+ok 28 - el registro no muta la actividad de entrada
+  ---
+  duration_ms: 0.534508
+  type: 'test'
+  ...
+# Subtest: R5 MCP flow uses the active request and records revisions
+ok 29 - R5 MCP flow uses the active request and records revisions
+  ---
+  duration_ms: 44.130178
+  type: 'test'
+  ...
+# Subtest: R8 parses componentParametersJson without relaxing the closed wire
+ok 30 - R8 parses componentParametersJson without relaxing the closed wire
+  ---
+  duration_ms: 7.418497
+  type: 'test'
+  ...
+# Subtest: fresh app starts with an unconfigured R6 profile and no legacy D0 constants
+ok 31 - fresh app starts with an unconfigured R6 profile and no legacy D0 constants
+  ---
+  duration_ms: 0.78824
+  type: 'test'
+  ...
+# Subtest: invalid snapshot is archived and replaced by empty workspace
+ok 32 - invalid snapshot is archived and replaced by empty workspace
+  ---
+  duration_ms: 0.776784
+  type: 'test'
+  ...
+# Subtest: invalid later attempt preserves the last valid proposal
+ok 33 - invalid later attempt preserves the last valid proposal
+  ---
+  duration_ms: 7.517697
+  type: 'test'
+  ...
+# Subtest: adaptation creates a child request with exact duration
+ok 34 - adaptation creates a child request with exact duration
+  ---
+  duration_ms: 7.790249
+  type: 'test'
+  ...
+# Subtest: vision does not upload before consent and uploads once when offered
+ok 35 - vision does not upload before consent and uploads once when offered
+  ---
+  duration_ms: 4.283471
+  type: 'test'
+  ...
+# Subtest: collective reinforcement creates a child request without student diagnosis
+ok 36 - collective reinforcement creates a child request without student diagnosis
+  ---
+  duration_ms: 9.657328
+  type: 'test'
+  ...
+# Subtest: practice evaluation prepares criteria-driven work but no official grade
+ok 37 - practice evaluation prepares criteria-driven work but no official grade
+  ---
+  duration_ms: 17.542592
+  type: 'test'
+  ...
+# Subtest: read-back confirms a durable write when set does not settle
+ok 38 - read-back confirms a durable write when set does not settle
+  ---
+  duration_ms: 24.099628
+  type: 'test'
+  ...
+# Subtest: R6 guarda un perfil multinivel editable y cambia el contexto real
+ok 39 - R6 guarda un perfil multinivel editable y cambia el contexto real
+  ---
+  duration_ms: 2.316069
+  type: 'test'
+  ...
+# Subtest: R7 materializa nombres de perfil existentes al abrir sin duplicarlos
+ok 40 - R7 materializa nombres de perfil existentes al abrir sin duplicarlos
+  ---
+  duration_ms: 3.042826
+  type: 'test'
+  ...
+# Subtest: R6 no asocia la primera clase y permite generar fuera de fracciones
+ok 41 - R6 no asocia la primera clase y permite generar fuera de fracciones
+  ---
+  duration_ms: 4.870889
+  type: 'test'
+  ...
+# Subtest: R6 prepara una clase sin actividad sin pedir cuestionarios
+ok 42 - R6 prepara una clase sin actividad sin pedir cuestionarios
+  ---
+  duration_ms: 6.521161
+  type: 'test'
+  ...
+# Subtest: R6 registra múltiples evidencias, devuelve resultado estructurado y elimina archivos
+ok 43 - R6 registra múltiples evidencias, devuelve resultado estructurado y elimina archivos
+  ---
+  duration_ms: 23.107749
+  type: 'test'
+  ...
+# Subtest: R7 conserva criterios separados y varias entregas en una sola evaluación
+ok 44 - R7 conserva criterios separados y varias entregas en una sola evaluación
+  ---
+  duration_ms: 12.504291
+  type: 'test'
+  ...
+# Subtest: R8 prepares one six-image offer at a time without replacing silently
+ok 45 - R8 prepares one six-image offer at a time without replacing silently
+  ---
+  duration_ms: 14.632375
+  type: 'test'
+  ...
+# Subtest: el fixture D0 congelado produce un estado inicial solicitado
+ok 46 - el fixture D0 congelado produce un estado inicial solicitado
+  ---
+  duration_ms: 2.255447
+  type: 'test'
+  ...
+# Subtest: la propuesta D0 valida sin alterar sus entradas
+ok 47 - la propuesta D0 valida sin alterar sus entradas
+  ---
+  duration_ms: 2.464273
+  type: 'test'
+  ...
+# Subtest: el validador rechaza trim vacío, límites, referencias y conteos
+    # Subtest: trim vacío
+    ok 1 - trim vacío
+      ---
+      duration_ms: 0.465834
+      type: 'test'
+      ...
+    # Subtest: límite de texto
+    ok 2 - límite de texto
+      ---
+      duration_ms: 0.773559
+      type: 'test'
+      ...
+    # Subtest: referencia distinta del contexto
+    ok 3 - referencia distinta del contexto
+      ---
+      duration_ms: 0.408747
+      type: 'test'
+      ...
+    # Subtest: referenceId respeta su límite específico de 120
+    ok 4 - referenceId respeta su límite específico de 120
+      ---
+      duration_ms: 0.492404
+      type: 'test'
+      ...
+    # Subtest: cero segmentos es inválido; uno y seis son válidos
+    ok 5 - cero segmentos es inválido; uno y seis son válidos
+      ---
+      duration_ms: 0.629822
+      type: 'test'
+      ...
+    # Subtest: cero preguntas es válido y más de cinco no
+    ok 6 - cero preguntas es válido y más de cinco no
+      ---
+      duration_ms: 0.67487
+      type: 'test'
+      ...
+    1..6
+ok 48 - el validador rechaza trim vacío, límites, referencias y conteos
+  ---
+  duration_ms: 4.575432
+  type: 'test'
+  ...
+# Subtest: el validador comprueba minutos, opciones, clave y puntos
+    # Subtest: suma de minutos mayor que la duración
+    ok 1 - suma de minutos mayor que la duración
+      ---
+      duration_ms: 0.922594
+      type: 'test'
+      ...
+    # Subtest: opciones repetidas después de trim
+    ok 2 - opciones repetidas después de trim
+      ---
+      duration_ms: 0.412854
+      type: 'test'
+      ...
+    # Subtest: clave fuera de A-D
+    ok 3 - clave fuera de A-D
+      ---
+      duration_ms: 0.452874
+      type: 'test'
+      ...
+    # Subtest: puntos no enteros o fuera de rango
+    ok 4 - puntos no enteros o fuera de rango
+      ---
+      duration_ms: 0.68858
+      type: 'test'
+      ...
+    1..4
+ok 49 - el validador comprueba minutos, opciones, clave y puntos
+  ---
+  duration_ms: 3.532636
+  type: 'test'
+  ...
+# Subtest: el validador rechaza HTML, URLs y código sin confundir comparaciones
+    # Subtest: HTML
+    ok 1 - HTML
+      ---
+      duration_ms: 0.438763
+      type: 'test'
+      ...
+    # Subtest: URL
+    ok 2 - URL
+      ---
+      duration_ms: 0.352402
+      type: 'test'
+      ...
+    # Subtest: dominio
+    ok 3 - dominio
+      ---
+      duration_ms: 0.373023
+      type: 'test'
+      ...
+    # Subtest: script
+    ok 4 - script
+      ---
+      duration_ms: 0.340134
+      type: 'test'
+      ...
+    # Subtest: evento inline
+    ok 5 - evento inline
+      ---
+      duration_ms: 0.34466
+      type: 'test'
+      ...
+    1..5
+ok 50 - el validador rechaza HTML, URLs y código sin confundir comparaciones
+  ---
+  duration_ms: 3.05814
+  type: 'test'
+  ...
+# Subtest: los diagnósticos quedan acotados a 20 entradas
+ok 51 - los diagnósticos quedan acotados a 20 entradas
+  ---
+  duration_ms: 0.37072
+  type: 'test'
+  ...
+# Subtest: submit registra un intento válido sin aprobarlo
+ok 52 - submit registra un intento válido sin aprobarlo
+  ---
+  duration_ms: 2.41575
+  type: 'test'
+  ...
+# Subtest: submit es idempotente por attemptId y no muta al repetir
+ok 53 - submit es idempotente por attemptId y no muta al repetir
+  ---
+  duration_ms: 1.532836
+  type: 'test'
+  ...
+# Subtest: attempt_conflict y stale_revision rechazan sin mutación
+    # Subtest: attemptId reutilizado con otro contenido
+    ok 1 - attemptId reutilizado con otro contenido
+      ---
+      duration_ms: 1.265021
+      type: 'test'
+      ...
+    # Subtest: baseRevision obsoleta
+    ok 2 - baseRevision obsoleta
+      ---
+      duration_ms: 3.662523
+      type: 'test'
+      ...
+    1..2
+ok 54 - attempt_conflict y stale_revision rechazan sin mutación
+  ---
+  duration_ms: 5.465477
+  type: 'test'
+  ...
+# Subtest: un intento inválido queda INVALID y conserva el último válido
+ok 55 - un intento inválido queda INVALID y conserva el último válido
+  ---
+  duration_ms: 2.344262
+  type: 'test'
+  ...
+# Subtest: aprobación y exportación exigen la revisión actual y son idempotentes
+ok 56 - aprobación y exportación exigen la revisión actual y son idempotentes
+  ---
+  duration_ms: 0.83415
+  type: 'test'
+  ...
+# Subtest: los renderizadores rechazan estados no aprobados o de otra revisión
+ok 57 - los renderizadores rechazan estados no aprobados o de otra revisión
+  ---
+  duration_ms: 2.401567
+  type: 'test'
+  ...
+# Subtest: una clase sin actividad exporta planeación y no artefactos de actividad
+ok 58 - una clase sin actividad exporta planeación y no artefactos de actividad
+  ---
+  duration_ms: 1.03895
+  type: 'test'
+  ...
+# Subtest: una rúbrica estructurada se valida y exporta como evaluación dedicada
+ok 59 - una rúbrica estructurada se valida y exporta como evaluación dedicada
+  ---
+  duration_ms: 1.053121
+  type: 'test'
+  ...
+# Subtest: los tres HTML son autocontenidos e incluyen impresión
+ok 60 - los tres HTML son autocontenidos e incluyen impresión
+  ---
+  duration_ms: 1.516291
+  type: 'test'
+  ...
+# Subtest: la ficha separa la clave y la clave coincide con el fixture
+ok 61 - la ficha separa la clave y la clave coincide con el fixture
+  ---
+  duration_ms: 1.155576
+  type: 'test'
+  ...
+# Subtest: el renderizador escapa texto manipulado y es determinista
+ok 62 - el renderizador escapa texto manipulado y es determinista
+  ---
+  duration_ms: 1.363199
+  type: 'test'
+  ...
+# Subtest: manifest exposes exactly the frozen P0 actions and inline schemas
+ok 63 - manifest exposes exactly the frozen P0 actions and inline schemas
+  ---
+  duration_ms: 8.482885
+  type: 'test'
+  ...
+# Subtest: manifest uses the restricted Deska schema dialect
+ok 64 - manifest uses the restricted Deska schema dialect
+  ---
+  duration_ms: 1.318342
+  type: 'test'
+  ...
+# Subtest: adapter registers before ready and answers the action once
+ok 65 - adapter registers before ready and answers the action once
+  ---
+  duration_ms: 0.798937
+  type: 'test'
+  ...
+# Subtest: adapter responds only with frozen protocol error codes
+ok 66 - adapter responds only with frozen protocol error codes
+  ---
+  duration_ms: 0.415408
+  type: 'test'
+  ...
+# Subtest: duplicate in-flight callId does not run a handler twice
+ok 67 - duplicate in-flight callId does not run a handler twice
+  ---
+  duration_ms: 0.746398
+  type: 'test'
+  ...
+# Subtest: adapter saves blobs through the documented files API
+ok 68 - adapter saves blobs through the documented files API
+  ---
+  duration_ms: 0.225841
+  type: 'test'
+  ...
+# Subtest: storage uses only aulion.p0
+ok 69 - storage uses only aulion.p0
+  ---
+  duration_ms: 0.954402
+  type: 'test'
+  ...
+# Subtest: write queue serializes tasks within one storage instance
+ok 70 - write queue serializes tasks within one storage instance
+  ---
+  duration_ms: 0.376328
+  type: 'test'
+  ...
+# Subtest: storage confirms a durable write when set does not settle
+ok 71 - storage confirms a durable write when set does not settle
+  ---
+  duration_ms: 10.295654
+  type: 'test'
+  ...
+# Subtest: storage fails quickly when neither write nor confirmation settles
+ok 72 - storage fails quickly when neither write nor confirmation settles
+  ---
+  duration_ms: 21.882308
+  type: 'test'
+  ...
+# Subtest: agent builds an offer and only delegates to agent.offer
+ok 73 - agent builds an offer and only delegates to agent.offer
+  ---
+  duration_ms: 1.763474
+  type: 'test'
+  ...
+# Subtest: public wrappers expose the frozen signatures
+ok 74 - public wrappers expose the frozen signatures
+  ---
+  duration_ms: 0.130528
+  type: 'test'
+  ...
+# Subtest: production sources contain no browser persistence or network clients
+ok 75 - production sources contain no browser persistence or network clients
+  ---
+  duration_ms: 2.32415
+  type: 'test'
+  ...
+# Subtest: labeled brief extracts only explicit fields
+ok 76 - labeled brief extracts only explicit fields
+  ---
+  duration_ms: 1.54858
+  type: 'test'
+  ...
+# Subtest: domain entities preserve activity reuse across classes
+ok 77 - domain entities preserve activity reuse across classes
+  ---
+  duration_ms: 1.818207
+  type: 'test'
+  ...
+# Subtest: request child keeps parent, exact duration and original
+ok 78 - request child keeps parent, exact duration and original
+  ---
+  duration_ms: 0.629992
+  type: 'test'
+  ...
+# Subtest: revision creates activity and material export record
+ok 79 - revision creates activity and material export record
+  ---
+  duration_ms: 0.568068
+  type: 'test'
+  ...
+# Subtest: invalid records and limits are rejected without mutation
+ok 80 - invalid records and limits are rejected without mutation
+  ---
+  duration_ms: 0.255316
+  type: 'test'
+  ...
+# Subtest: crea evaluaciones sin propuesta previa y conserva criterios y contexto
+ok 81 - crea evaluaciones sin propuesta previa y conserva criterios y contexto
+  ---
+  duration_ms: 2.419966
+  type: 'test'
+  ...
+# Subtest: las operaciones matemáticas objetivas se calculan localmente
+ok 82 - las operaciones matemáticas objetivas se calculan localmente
+  ---
+  duration_ms: 0.552334
+  type: 'test'
+  ...
+# Subtest: lo ilegible y abierto no se penaliza automáticamente
+ok 83 - lo ilegible y abierto no se penaliza automáticamente
+  ---
+  duration_ms: 0.452434
+  type: 'test'
+  ...
+# Subtest: la revisión docente corrige sin convertirla en nota oficial
+ok 84 - la revisión docente corrige sin convertirla en nota oficial
+  ---
+  duration_ms: 0.392523
+  type: 'test'
+  ...
+# Subtest: R8 distinguish omitted, pending and explicit zero scores
+ok 85 - R8 distinguish omitted, pending and explicit zero scores
+  ---
+  duration_ms: 0.31741
+  type: 'test'
+  ...
+# Subtest: R8 rejects invalid initial scores and unknown agent review states
+ok 86 - R8 rejects invalid initial scores and unknown agent review states
+  ---
+  duration_ms: 0.274024
+  type: 'test'
+  ...
+# Subtest: R8 aggregates canonical lowercase and legacy uppercase review states
+ok 87 - R8 aggregates canonical lowercase and legacy uppercase review states
+  ---
+  duration_ms: 0.282967
+  type: 'test'
+  ...
+# Subtest: resultados de distintas evaluaciones nunca se agregan entre sí
+ok 88 - resultados de distintas evaluaciones nunca se agregan entre sí
+  ---
+  duration_ms: 0.156597
+  type: 'test'
+  ...
+# Subtest: el ciclo de archivos exige consentimiento y confirmación real de eliminación
+ok 89 - el ciclo de archivos exige consentimiento y confirmación real de eliminación
+  ---
+  duration_ms: 0.713017
+  type: 'test'
+  ...
+# Subtest: el contrato estructurado rechaza blobs implícitos y resultados incompletos
+ok 90 - el contrato estructurado rechaza blobs implícitos y resultados incompletos
+  ---
+  duration_ms: 0.919258
+  type: 'test'
+  ...
+# Subtest: detecta patrones agregados y prepara refuerzo sin diagnosticar estudiantes
+ok 91 - detecta patrones agregados y prepara refuerzo sin diagnosticar estudiantes
+  ---
+  duration_ms: 0.428157
+  type: 'test'
+  ...
+# Subtest: exporta concentrado CSV determinista, escapado y sin nota oficial
+ok 92 - exporta concentrado CSV determinista, escapado y sin nota oficial
+  ---
+  duration_ms: 0.424271
+  type: 'test'
+  ...
+# Subtest: digitalización y conversión conservan procedencia y revisión docente
+ok 93 - digitalización y conversión conservan procedencia y revisión docente
+  ---
+  duration_ms: 0.263078
+  type: 'test'
+  ...
+# Subtest: acepta varias imágenes, conserva sólo metadatos y exige consentimiento
+ok 94 - acepta varias imágenes, conserva sólo metadatos y exige consentimiento
+  ---
+  duration_ms: 5.131272
+  type: 'test'
+  ...
+# Subtest: rechaza formato, tamaño y exceso de archivos sin modificar la cola
+ok 95 - rechaza formato, tamaño y exceso de archivos sin modificar la cola
+  ---
+  duration_ms: 0.748471
+  type: 'test'
+  ...
+# Subtest: retirar una selección local no llama al host; eliminar almacenada exige confirmación
+ok 96 - retirar una selección local no llama al host; eliminar almacenada exige confirmación
+  ---
+  duration_ms: 0.851396
+  type: 'test'
+  ...
+# Subtest: un fallo de files.remove conserva la referencia y no finge borrado
+ok 97 - un fallo de files.remove conserva la referencia y no finge borrado
+  ---
+  duration_ms: 0.55573
+  type: 'test'
+  ...
+# Subtest: restaura metadatos después de recargar sin recuperar blobs
+ok 98 - restaura metadatos después de recargar sin recuperar blobs
+  ---
+  duration_ms: 2.990007
+  type: 'test'
+  ...
+# Subtest: putFile delegates once to files.put and creates no MCP action
+ok 99 - putFile delegates once to files.put and creates no MCP action
+  ---
+  duration_ms: 2.076547
+  type: 'test'
+  ...
+# Subtest: buildOffer accepts a file ID and preserves image safety limits
+ok 100 - buildOffer accepts a file ID and preserves image safety limits
+  ---
+  duration_ms: 1.088064
+  type: 'test'
+  ...
+# Subtest: prepareAgentOffer forwards image IDs and never starts a task
+ok 101 - prepareAgentOffer forwards image IDs and never starts a task
+  ---
+  duration_ms: 0.342227
+  type: 'test'
+  ...
+# Subtest: offer limits and invalid file IDs are rejected before delegation
+ok 102 - offer limits and invalid file IDs are rejected before delegation
+  ---
+  duration_ms: 1.13209
+  type: 'test'
+  ...
+# Subtest: putFile rejects a missing SDK operation without side effects
+ok 103 - putFile rejects a missing SDK operation without side effects
+  ---
+  duration_ms: 0.253213
+  type: 'test'
+  ...
+# Subtest: crea una lesson_activity adaptada con identidad nueva
+ok 104 - crea una lesson_activity adaptada con identidad nueva
+  ---
+  duration_ms: 4.802856
+  type: 'test'
+  ...
+# Subtest: reparte minutos enteros positivos que suman exactamente 20
+ok 105 - reparte minutos enteros positivos que suman exactamente 20
+  ---
+  duration_ms: 0.422539
+  type: 'test'
+  ...
+# Subtest: conserva objetivo, referencia, preguntas y puntuación
+ok 106 - conserva objetivo, referencia, preguntas y puntuación
+  ---
+  duration_ms: 0.508098
+  type: 'test'
+  ...
+# Subtest: rechaza entradas inválidas y duraciones fuera de rango sin crear intento
+ok 107 - rechaza entradas inválidas y duraciones fuera de rango sin crear intento
+  ---
+  duration_ms: 0.282678
+  type: 'test'
+  ...
+# Subtest: rechaza una propuesta original que no puede producir datos válidos
+ok 108 - rechaza una propuesta original que no puede producir datos válidos
+  ---
+  duration_ms: 0.471603
+  type: 'test'
+  ...
+# Subtest: la adaptación valida y se puede enviar con submitProposal
+ok 109 - la adaptación valida y se puede enviar con submitProposal
+  ---
+  duration_ms: 0.993231
+  type: 'test'
+  ...
+# Subtest: files.remove delega una vez el ID y conserva el resultado real
+ok 110 - files.remove delega una vez el ID y conserva el resultado real
+  ---
+  duration_ms: 3.884839
+  type: 'test'
+  ...
+# Subtest: files.remove no convierte errores o ausencias de API en borrado exitoso
+ok 111 - files.remove no convierte errores o ausencias de API en borrado exitoso
+  ---
+  duration_ms: 0.706347
+  type: 'test'
+  ...
+# Subtest: el wire P0 publica solo {ok,revision} y errores externos oficiales
+ok 112 - el wire P0 publica solo {ok,revision} y errores externos oficiales
+  ---
+  duration_ms: 0.719587
+  type: 'test'
+  ...
+# Subtest: stale_revision y attempt_conflict llegan al host como conflict
+ok 113 - stale_revision y attempt_conflict llegan al host como conflict
+  ---
+  duration_ms: 0.349358
+  type: 'test'
+  ...
+# Subtest: la oferta conserva la solicitud y el contexto reales sin constantes D0
+ok 114 - la oferta conserva la solicitud y el contexto reales sin constantes D0
+  ---
+  duration_ms: 1.136307
+  type: 'test'
+  ...
+# Subtest: R5 inicializa un snapshot v2 visible cuando no existe estado previo
+ok 115 - R5 inicializa un snapshot v2 visible cuando no existe estado previo
+  ---
+  duration_ms: 3.102547
+  type: 'test'
+  ...
+# Subtest: R5 migra stateVersion 1 a v4 y conserva el original y su evidencia
+ok 116 - R5 migra stateVersion 1 a v4 y conserva el original y su evidencia
+  ---
+  duration_ms: 5.028868
+  type: 'test'
+  ...
+# Subtest: R5 archiva un snapshot v2 inválido y acumula sin perder recovery previo
+ok 117 - R5 archiva un snapshot v2 inválido y acumula sin perder recovery previo
+  ---
+  duration_ms: 1.068584
+  type: 'test'
+  ...
+# Subtest: R5 no reemplaza un estado inválido si recovery no puede leerse
+ok 118 - R5 no reemplaza un estado inválido si recovery no puede leerse
+  ---
+  duration_ms: 11.006583
+  type: 'test'
+  ...
+# Subtest: R5 valida límites de solicitudes, intentos y ausencia de blobs
+ok 119 - R5 valida límites de solicitudes, intentos y ausencia de blobs
+  ---
+  duration_ms: 1.351943
+  type: 'test'
+  ...
+# Subtest: R5 rechaza una escritura v2 inválida antes de tocar storage
+ok 120 - R5 rechaza una escritura v2 inválida antes de tocar storage
+  ---
+  duration_ms: 0.311961
+  type: 'test'
+  ...
+# Subtest: R5 serializa commits y rechaza baseRevision obsoleta sin pisar el actual
+ok 121 - R5 serializa commits y rechaza baseRevision obsoleta sin pisar el actual
+  ---
+  duration_ms: 1.003416
+  type: 'test'
+  ...
+# Subtest: saveState acepta control de revisión explícito y rechaza una base vieja
+ok 122 - saveState acepta control de revisión explícito y rechaza una base vieja
+  ---
+  duration_ms: 0.684384
+  type: 'test'
+  ...
+# Subtest: R5 conserva una escritura durable aunque storage.set no resuelva
+ok 123 - R5 conserva una escritura durable aunque storage.set no resuelva
+  ---
+  duration_ms: 10.234161
+  type: 'test'
+  ...
+# Subtest: D0 con fracciones conserva compatibilidad y no exige cambios
+ok 124 - D0 con fracciones conserva compatibilidad y no exige cambios
+  ---
+  duration_ms: 4.955436
+  type: 'test'
+  ...
+# Subtest: una clase sin actividad usa un segmento y cero preguntas
+ok 125 - una clase sin actividad usa un segmento y cero preguntas
+  ---
+  duration_ms: 2.268838
+  type: 'test'
+  ...
+# Subtest: includeActivity=false rechaza preguntas o componente interactivo
+ok 126 - includeActivity=false rechaza preguntas o componente interactivo
+  ---
+  duration_ms: 0.88711
+  type: 'test'
+  ...
+# Subtest: una actividad abierta puede tener un segmento y cero preguntas
+ok 127 - una actividad abierta puede tener un segmento y cero preguntas
+  ---
+  duration_ms: 0.342287
+  type: 'test'
+  ...
+# Subtest: acepta componentType y componentParameters de una familia interna
+ok 128 - acepta componentType y componentParameters de una familia interna
+  ---
+  duration_ms: 0.674549
+  type: 'test'
+  ...
+# Subtest: sin referencia oficial permite generar con alineación no verificada
+ok 129 - sin referencia oficial permite generar con alineación no verificada
+  ---
+  duration_ms: 0.770624
+  type: 'test'
+  ...
+# Subtest: workflow de refuerzo y evaluación acepta kinds específicos
+ok 130 - workflow de refuerzo y evaluación acepta kinds específicos
+  ---
+  duration_ms: 0.63555
+  type: 'test'
+  ...
+# Subtest: kind genérico se conserva por compatibilidad pero produce advertencia
+ok 131 - kind genérico se conserva por compatibilidad pero produce advertencia
+  ---
+  duration_ms: 0.970446
+  type: 'test'
+  ...
+# Subtest: workflow rechaza combinations incoherentes
+ok 132 - workflow rechaza combinations incoherentes
+  ---
+  duration_ms: 0.769782
+  type: 'test'
+  ...
+# Subtest: rúbricas, cotejo y claves validan criterios deterministas
+ok 133 - rúbricas, cotejo y claves validan criterios deterministas
+  ---
+  duration_ms: 1.293164
+  type: 'test'
+  ...
+# Subtest: evaluationPlan puede acompañar la propuesta sin imponer preguntas
+ok 134 - evaluationPlan puede acompañar la propuesta sin imponer preguntas
+  ---
+  duration_ms: 0.391311
+  type: 'test'
+  ...
+# Subtest: límites de estructura conservan el techo y eliminan mínimos artificiales
+ok 135 - límites de estructura conservan el techo y eliminan mínimos artificiales
+  ---
+  duration_ms: 0.525293
+  type: 'test'
+  ...
+# Subtest: matemáticas parametrizadas son deterministas y tienen clave verificable
+ok 136 - matemáticas parametrizadas son deterministas y tienen clave verificable
+  ---
+  duration_ms: 6.203081
+  type: 'test'
+  ...
+# Subtest: generación parametrizada rechaza rangos imposibles
+ok 137 - generación parametrizada rechaza rangos imposibles
+  ---
+  duration_ms: 0.247484
+  type: 'test'
+  ...
+# Subtest: diagrama y línea del tiempo conservan familias internas evaluables
+ok 138 - diagrama y línea del tiempo conservan familias internas evaluables
+  ---
+  duration_ms: 1.497563
+  type: 'test'
+  ...
+# Subtest: R7 migra snapshot v2 a v4 sin perdida y de forma idempotente
+ok 139 - R7 migra snapshot v2 a v4 sin perdida y de forma idempotente
+  ---
+  duration_ms: 10.81575
+  type: 'test'
+  ...
+# Subtest: R6 no convierte un grado v2 no confirmado en contexto docente
+ok 140 - R6 no convierte un grado v2 no confirmado en contexto docente
+  ---
+  duration_ms: 2.244941
+  type: 'test'
+  ...
+# Subtest: R6 no asocia contextos implicitos y conserva ids explicitos
+ok 141 - R6 no asocia contextos implicitos y conserva ids explicitos
+  ---
+  duration_ms: 2.762003
+  type: 'test'
+  ...
+# Subtest: R6 configura y edita un perfil multinivel sin heredar quinto grado
+ok 142 - R6 configura y edita un perfil multinivel sin heredar quinto grado
+  ---
+  duration_ms: 0.490031
+  type: 'test'
+  ...
+# Subtest: R6 persiste evaluaciones, archivos y resultados sin mezclar evidencias
+ok 143 - R6 persiste evaluaciones, archivos y resultados sin mezclar evidencias
+  ---
+  duration_ms: 6.263853
+  type: 'test'
+  ...
+# Subtest: R6 modela retiro sin afirmar borrado fisico y rechaza blobs
+ok 144 - R6 modela retiro sin afirmar borrado fisico y rechaza blobs
+  ---
+  duration_ms: 0.907992
+  type: 'test'
+  ...
+# Subtest: R7 una sola relación activa materia-grupo se consulta desde ambas caras
+ok 145 - R7 una sola relación activa materia-grupo se consulta desde ambas caras
+  ---
+  duration_ms: 3.689925
+  type: 'test'
+  ...
+# Subtest: R7 rechaza relaciones entre niveles incompatibles
+ok 146 - R7 rechaza relaciones entre niveles incompatibles
+  ---
+  duration_ms: 0.240884
+  type: 'test'
+  ...
+# Subtest: R7 acumula páginas en una entrega y aísla resultados por entrega
+ok 147 - R7 acumula páginas en una entrega y aísla resultados por entrega
+  ---
+  duration_ms: 2.452475
+  type: 'test'
+  ...
+# Subtest: R7 migra un snapshot v3 incompleto sin vaciar solicitudes ni clases
+ok 148 - R7 migra un snapshot v3 incompleto sin vaciar solicitudes ni clases
+  ---
+  duration_ms: 2.676403
+  type: 'test'
+  ...
+# Subtest: R7 persiste relaciones y entregas en snapshot v4
+ok 149 - R7 persiste relaciones y entregas en snapshot v4
+  ---
+  duration_ms: 1.414897
+  type: 'test'
+  ...
+# Subtest: R7 conserva 35 entregas y 70 páginas dentro de una sola evaluación
+ok 150 - R7 conserva 35 entregas y 70 páginas dentro de una sola evaluación
+  ---
+  duration_ms: 8.831953
+  type: 'test'
+  ...
+# Subtest: R9 plantilla fraction-lab: esquema real, dos contenidos, validación wire y exportaciones
+ok 151 - R9 plantilla fraction-lab: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 18.201998
+  type: 'test'
+  ...
+# Subtest: R9 plantilla number-line: esquema real, dos contenidos, validación wire y exportaciones
+ok 152 - R9 plantilla number-line: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 5.551016
+  type: 'test'
+  ...
+# Subtest: R9 plantilla geometry: esquema real, dos contenidos, validación wire y exportaciones
+ok 153 - R9 plantilla geometry: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 4.990008
+  type: 'test'
+  ...
+# Subtest: R9 plantilla charts: esquema real, dos contenidos, validación wire y exportaciones
+ok 154 - R9 plantilla charts: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 6.551468
+  type: 'test'
+  ...
+# Subtest: R9 plantilla matching: esquema real, dos contenidos, validación wire y exportaciones
+ok 155 - R9 plantilla matching: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 4.831339
+  type: 'test'
+  ...
+# Subtest: R9 plantilla classification: esquema real, dos contenidos, validación wire y exportaciones
+ok 156 - R9 plantilla classification: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 8.133067
+  type: 'test'
+  ...
+# Subtest: R9 plantilla timeline: esquema real, dos contenidos, validación wire y exportaciones
+ok 157 - R9 plantilla timeline: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 4.051531
+  type: 'test'
+  ...
+# Subtest: R9 plantilla ordering: esquema real, dos contenidos, validación wire y exportaciones
+ok 158 - R9 plantilla ordering: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 3.055816
+  type: 'test'
+  ...
+# Subtest: R9 plantilla cloze: esquema real, dos contenidos, validación wire y exportaciones
+ok 159 - R9 plantilla cloze: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 5.460349
+  type: 'test'
+  ...
+# Subtest: R9 plantilla assessment: esquema real, dos contenidos, validación wire y exportaciones
+ok 160 - R9 plantilla assessment: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 5.252004
+  type: 'test'
+  ...
+# Subtest: R9 plantilla diagram: esquema real, dos contenidos, validación wire y exportaciones
+ok 161 - R9 plantilla diagram: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 5.562023
+  type: 'test'
+  ...
+# Subtest: R9 plantilla flashcards: esquema real, dos contenidos, validación wire y exportaciones
+ok 162 - R9 plantilla flashcards: esquema real, dos contenidos, validación wire y exportaciones
+  ---
+  duration_ms: 3.436121
+  type: 'test'
+  ...
+# Subtest: R9 cálculo exacto addition: reproducible, clave y puntuación
+ok 163 - R9 cálculo exacto addition: reproducible, clave y puntuación
+  ---
+  duration_ms: 5.306757
+  type: 'test'
+  ...
+# Subtest: R9 cálculo exacto subtraction: reproducible, clave y puntuación
+ok 164 - R9 cálculo exacto subtraction: reproducible, clave y puntuación
+  ---
+  duration_ms: 2.40947
+  type: 'test'
+  ...
+# Subtest: R9 cálculo exacto multiplication: reproducible, clave y puntuación
+ok 165 - R9 cálculo exacto multiplication: reproducible, clave y puntuación
+  ---
+  duration_ms: 2.112552
+  type: 'test'
+  ...
+# Subtest: R9 cálculo exacto division: reproducible, clave y puntuación
+ok 166 - R9 cálculo exacto division: reproducible, clave y puntuación
+  ---
+  duration_ms: 1.633889
+  type: 'test'
+  ...
+# Subtest: R9 parámetros inválidos y límite de transporte no truncan contenido
+ok 167 - R9 parámetros inválidos y límite de transporte no truncan contenido
+  ---
+  duration_ms: 9.403366
+  type: 'test'
+  ...
+# Subtest: R9 correspondencias → tarjetas → correspondencias, conservación y revisión
+ok 168 - R9 correspondencias → tarjetas → correspondencias, conservación y revisión
+  ---
+  duration_ms: 2.531424
+  type: 'test'
+  ...
+# Subtest: R9 conversiones incompatibles no recortan, no inventan ni mezclan identidad
+ok 169 - R9 conversiones incompatibles no recortan, no inventan ni mezclan identidad
+  ---
+  duration_ms: 8.043001
+  type: 'test'
+  ...
+# Subtest: R9 banco → evaluación/ficha: selección, puntos, claves y procedencia
+ok 170 - R9 banco → evaluación/ficha: selección, puntos, claves y procedencia
+  ---
+  duration_ms: 6.369052
+  type: 'test'
+  ...
+# Subtest: R9 CLI agente: stdin JSON, salida tipada y errores explícitos
+ok 171 - R9 CLI agente: stdin JSON, salida tipada y errores explícitos
+  ---
+  duration_ms: 244.136139
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip fraction-lab
+ok 172 - independent closed-wire roundtrip fraction-lab
+  ---
+  duration_ms: 58.165391
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip number-line
+ok 173 - independent closed-wire roundtrip number-line
+  ---
+  duration_ms: 17.577314
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip geometry
+ok 174 - independent closed-wire roundtrip geometry
+  ---
+  duration_ms: 16.718928
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip charts
+ok 175 - independent closed-wire roundtrip charts
+  ---
+  duration_ms: 8.885463
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip matching
+ok 176 - independent closed-wire roundtrip matching
+  ---
+  duration_ms: 8.309052
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip classification
+ok 177 - independent closed-wire roundtrip classification
+  ---
+  duration_ms: 8.540963
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip timeline
+ok 178 - independent closed-wire roundtrip timeline
+  ---
+  duration_ms: 8.053327
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip ordering
+ok 179 - independent closed-wire roundtrip ordering
+  ---
+  duration_ms: 10.069152
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip cloze
+ok 180 - independent closed-wire roundtrip cloze
+  ---
+  duration_ms: 7.869658
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip assessment
+ok 181 - independent closed-wire roundtrip assessment
+  ---
+  duration_ms: 12.562628
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip diagram
+ok 182 - independent closed-wire roundtrip diagram
+  ---
+  duration_ms: 9.777912
+  type: 'test'
+  ...
+# Subtest: independent closed-wire roundtrip flashcards
+ok 183 - independent closed-wire roundtrip flashcards
+  ---
+  duration_ms: 8.119997
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip fraction-lab
+ok 184 - control explicit empty reference roundtrip fraction-lab
+  ---
+  duration_ms: 8.187669
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip number-line
+ok 185 - control explicit empty reference roundtrip number-line
+  ---
+  duration_ms: 18.96451
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip geometry
+ok 186 - control explicit empty reference roundtrip geometry
+  ---
+  duration_ms: 15.321626
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip charts
+ok 187 - control explicit empty reference roundtrip charts
+  ---
+  duration_ms: 17.405635
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip matching
+ok 188 - control explicit empty reference roundtrip matching
+  ---
+  duration_ms: 12.127441
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip classification
+ok 189 - control explicit empty reference roundtrip classification
+  ---
+  duration_ms: 17.854854
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip timeline
+ok 190 - control explicit empty reference roundtrip timeline
+  ---
+  duration_ms: 6.250754
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip ordering
+ok 191 - control explicit empty reference roundtrip ordering
+  ---
+  duration_ms: 5.486098
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip cloze
+ok 192 - control explicit empty reference roundtrip cloze
+  ---
+  duration_ms: 6.906073
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip assessment
+ok 193 - control explicit empty reference roundtrip assessment
+  ---
+  duration_ms: 7.985805
+  type: 'test'
+  ...
+# Subtest: control explicit empty reference roundtrip diagram
+ok 194 - control explicit empty reference roundtrip diagram
+  ---
+  duration_ms: 7.965874
+  type: 'test'
+  ...
+# LISTING_BYTES 6961 [
+#   [ 'get_teacher_context', 2506 ],
+#   [ 'submit_activity', 2516 ],
+#   [ 'get_activity_status', 1935 ]
+# ]
+# STRESS {"valid":480,"limited":0,"limits":{}}
+# FRESH_WRITE {"ok":true,"revision":"r1"}
+# FILES_PUT_OBJECT {"ok":true,"storedIds":["evidence-56d106da-b6d9-4c72-918e-abf45061bbe1"],"entries":[{"id":"evidence-56d106da-b6d9-4c72-918e-abf45061bbe1","evaluationId":"ev-audit","fileId":"file-test-id","name":"sintetica.png","mimeType":"image/png","sizeBytes":3,"state":"stored","consent":{"granted":true,"scope":"synthetic audit","grantedAt":"2026-12-12T06:01:42.957Z"},"createdAt":"2026-12-12T06:01:42.957Z","removedAt":null}]}
+# FALSE_OFFER {"result":{"ok":true,"partial":true,"offered":false,"evaluationId":"evaluation-mxk0bu42-ihyvb","requestId":"audit-batch-request","message":"La evaluación quedó registrada, pero la oferta visual no pudo prepararse: Deska no confirmó la preparación de la oferta. No se envió a una tarea.. Abre la evaluación y reintenta el lote sin volver a cargar las páginas."},"cursor":0}
+# NO_SEND_NEXT {"first":0,"second":0,"offers":2}
+# CRITERIA_DELIVERY {"fileId":"file-image-9","offered":["file-image-9","file-image-1","file-image-2","file-image-3","file-image-4"],"result":{"ok":true,"offered":true,"evaluationId":"evaluation-mxk0bu4i-1z1rj","batchCursor":0,"batchTotal":2,"nextBatchAvailable":true,"message":"Lote 1 de 2 preparado. Usa Enviar a tarea y espera su resultado antes de continuar.","requestId":"audit-batch-request"}}
+# Subtest: control explicit empty reference roundtrip flashcards
+ok 195 - control explicit empty reference roundtrip flashcards
+  ---
+  duration_ms: 6.178444
+  type: 'test'
+  ...
+# Subtest: negative write conforms to documented error enum
+ok 196 - negative write conforms to documented error enum
+  ---
+  duration_ms: 1.012329
+  type: 'test'
+  ...
+# Subtest: missing read follows its declared output schema
+ok 197 - missing read follows its declared output schema
+  ---
+  duration_ms: 1.409018
+  type: 'test'
+  ...
+# Subtest: documented listing fits 8 KiB before get_activity_status
+ok 198 - documented listing fits 8 KiB before get_activity_status
+  ---
+  duration_ms: 0.640387
+  type: 'test'
+  ...
+# Subtest: rubric input advertised by app is available in manifest
+ok 199 - rubric input advertised by app is available in manifest
+  ---
+  duration_ms: 0.055864
+  type: 'test'
+  ...
+# Subtest: offer boundaries: seven images, duplicate, 8001 chars rejected
+ok 200 - offer boundaries: seven images, duplicate, 8001 chars rejected
+  ---
+  duration_ms: 0.788752
+  type: 'test'
+  ...
+# Subtest: offer rejects invisible control characters before host
+ok 201 - offer rejects invisible control characters before host
+  ---
+  duration_ms: 0.306152
+  type: 'test'
+  ...
+# Subtest: stress arithmetic 4 operations x 40 seeds x 3 ranges
+ok 202 - stress arithmetic 4 operations x 40 seeds x 3 ranges
+  ---
+  duration_ms: 321.885637
+  type: 'test'
+  ...
+# Subtest: fresh independent activity via real app port and reference omission
+ok 203 - fresh independent activity via real app port and reference omission
+  ---
+  duration_ms: 5.066704
+  type: 'test'
+  ...
+# Subtest: SDK documented files.put metadata is accepted by lifecycle
+ok 204 - SDK documented files.put metadata is accepted by lifecycle
+  ---
+  duration_ms: 3.424202
+  type: 'test'
+  ...
+# Subtest: a false offer is not reported as offered and must not advance batch cursor
+ok 205 - a false offer is not reported as offered and must not advance batch cursor
+  ---
+  duration_ms: 9.846876
+  type: 'test'
+  ...
+# Subtest: next batch must not replace an unconfirmed first offer silently
+ok 206 - next batch must not replace an unconfirmed first offer silently
+  ---
+  duration_ms: 8.370385
+  type: 'test'
+  ...
+# Subtest: attached image criteria is actually delivered as a reference or has explicit unresolved gate
+ok 207 - attached image criteria is actually delivered as a reference or has explicit unresolved gate
+  ---
+  duration_ms: 5.542173
+  type: 'test'
+  ...
+# Subtest: complete lot required; no foreign pages; result survives reload and next batch
+ok 208 - complete lot required; no foreign pages; result survives reload and next batch
+  ---
+  duration_ms: 14.660848
+  type: 'test'
+  ...
+# Subtest: 35 synthetic deliveries / 70 pages: batch plan remains one evaluation
+ok 209 - 35 synthetic deliveries / 70 pages: batch plan remains one evaluation
+  ---
+  duration_ms: 181.143526
+  type: 'test'
+  ...
+# Subtest: PDF criteria and oversized single delivery fail before any upload
+ok 210 - PDF criteria and oversized single delivery fail before any upload
+  ---
+  duration_ms: 1.672286
+  type: 'test'
+  ...
+# Subtest: partial upload failure reports unconfirmed removal, never registers partial pages
+ok 211 - partial upload failure reports unconfirmed removal, never registers partial pages
+  ---
+  duration_ms: 2.008484
+  type: 'test'
+  ...
+# Subtest: R9 skill: fraction-lab, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 212 - R9 skill: fraction-lab, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 12.170456
+  type: 'test'
+  ...
+# Subtest: R9 skill: number-line, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 213 - R9 skill: number-line, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 2.93262
+  type: 'test'
+  ...
+# Subtest: R9 skill: geometry, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 214 - R9 skill: geometry, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 3.278052
+  type: 'test'
+  ...
+# Subtest: R9 skill: charts, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 215 - R9 skill: charts, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 1.97271
+  type: 'test'
+  ...
+# Subtest: R9 skill: matching, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 216 - R9 skill: matching, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 3.196198
+  type: 'test'
+  ...
+# Subtest: R9 skill: classification, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 217 - R9 skill: classification, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 3.158821
+  type: 'test'
+  ...
+# Subtest: R9 skill: timeline, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 218 - R9 skill: timeline, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 2.80041
+  type: 'test'
+  ...
+# Subtest: R9 skill: ordering, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 219 - R9 skill: ordering, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 3.995021
+  type: 'test'
+  ...
+# Subtest: R9 skill: cloze, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 220 - R9 skill: cloze, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 6.621553
+  type: 'test'
+  ...
+# Subtest: R9 skill: assessment, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 221 - R9 skill: assessment, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 3.213384
+  type: 'test'
+  ...
+# Subtest: R9 skill: diagram, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 222 - R9 skill: diagram, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 2.732709
+  type: 'test'
+  ...
+# Subtest: R9 skill: flashcards, ejemplo local, clave, respuesta negativa y propuesta wire
+ok 223 - R9 skill: flashcards, ejemplo local, clave, respuesta negativa y propuesta wire
+  ---
+  duration_ms: 2.446256
+  type: 'test'
+  ...
+# Subtest: R9 skill: oferta actual referencia skill y conserva consentimiento
+ok 224 - R9 skill: oferta actual referencia skill y conserva consentimiento
+  ---
+  duration_ms: 1.611474
+  type: 'test'
+  ...
+# Subtest: R9 skill: transporte JSON de plan de evaluación admitido
+ok 225 - R9 skill: transporte JSON de plan de evaluación admitido
+  ---
+  duration_ms: 2.530773
+  type: 'test'
+  ...
+# Subtest: R9 skill: clase sin actividad, sin referencia, sin componente
+ok 226 - R9 skill: clase sin actividad, sin referencia, sin componente
+  ---
+  duration_ms: 0.407746
+  type: 'test'
+  ...
+# Subtest: exporta las doce familias tipadas con plantilla fija, controles y documentos separados
+ok 227 - exporta las doce familias tipadas con plantilla fija, controles y documentos separados
+  ---
+  duration_ms: 40.094692
+  type: 'test'
+  ...
+# Subtest: acepta component.parameters y conserva la salida determinista
+ok 228 - acepta component.parameters y conserva la salida determinista
+  ---
+  duration_ms: 1.104398
+  type: 'test'
+  ...
+# Subtest: el feedback tipado calcula respuestas correctas e incorrectas sin nota oficial
+ok 229 - el feedback tipado calcula respuestas correctas e incorrectas sin nota oficial
+  ---
+  duration_ms: 0.141684
+  type: 'test'
+  ...
+# Subtest: el runtime tipado calcula en local, muestra feedback y reinicia
+ok 230 - el runtime tipado calcula en local, muestra feedback y reinicia
+  ---
+  duration_ms: 2.851728
+  type: 'test'
+  ...
+# Subtest: el exportador no contiene red, eval ni generacion dinamica de codigo
+ok 231 - el exportador no contiene red, eval ni generacion dinamica de codigo
+  ---
+  duration_ms: 0.99967
+  type: 'test'
+  ...
+# Subtest: escapa texto y atributos derivados de parametros validos
+ok 232 - escapa texto y atributos derivados de parametros validos
+  ---
+  duration_ms: 0.909504
+  type: 'test'
+  ...
+# Subtest: rechaza componentes desconocidos o parametros invalidos
+ok 233 - rechaza componentes desconocidos o parametros invalidos
+  ---
+  duration_ms: 0.907591
+  type: 'test'
+  ...
+# Subtest: D0 legacy sin componente conserva el quiz P0 y sus tres salidas
+ok 234 - D0 legacy sin componente conserva el quiz P0 y sus tres salidas
+  ---
+  duration_ms: 0.865087
+  type: 'test'
+  ...
+# Subtest: R6 reconoce sólo los cuatro niveles educativos admitidos
+ok 235 - R6 reconoce sólo los cuatro niveles educativos admitidos
+  ---
+  duration_ms: 1.225101
+  type: 'test'
+  ...
+# Subtest: R6 deriva una organización docente coherente cuando no hay preferencia explícita
+ok 236 - R6 deriva una organización docente coherente cuando no hay preferencia explícita
+  ---
+  duration_ms: 0.245781
+  type: 'test'
+  ...
+# Subtest: R6 respeta la organización explícita del perfil multisnivel
+ok 237 - R6 respeta la organización explícita del perfil multisnivel
+  ---
+  duration_ms: 0.166532
+  type: 'test'
+  ...
+# Subtest: R7 los selectores sólo admiten los niveles configurados en el perfil
+ok 238 - R7 los selectores sólo admiten los niveles configurados en el perfil
+  ---
+  duration_ms: 0.241816
+  type: 'test'
+  ...
+1..238
+# tests 255
+# suites 0
+# pass 255
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1505.917699

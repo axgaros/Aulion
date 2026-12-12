@@ -1,0 +1,38 @@
+{
+  "type": "timeline",
+  "title": "Diario de una planta",
+  "goal": "Ordenar observaciones registradas en días diferentes.",
+  "instructions": "Ordena las observaciones de este diario ficticio desde la más antigua a la más reciente.",
+  "parameters": {
+    "events": [
+      {
+        "label": "Inicia la germinación del frijol",
+        "date": "Día 2"
+      },
+      {
+        "label": "Aparece el tallo",
+        "date": "Día 5"
+      },
+      {
+        "label": "Se observan hojas abiertas",
+        "date": "Día 9"
+      }
+    ]
+  },
+  "good": {
+    "order": [
+      "Inicia la germinación del frijol",
+      "Aparece el tallo",
+      "Se observan hojas abiertas"
+    ]
+  },
+  "bad": {
+    "order": [
+      "Se observan hojas abiertas",
+      "Aparece el tallo",
+      "Inicia la germinación del frijol"
+    ]
+  },
+  "level": "Primaria",
+  "why": "Fechas de una observación simulada, no tiempos biológicos universales."
+}

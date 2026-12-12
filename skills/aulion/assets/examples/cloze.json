@@ -1,0 +1,27 @@
+{
+  "type": "cloze",
+  "title": "Cambios de estado",
+  "goal": "Identificar los nombres de cambios de estado del agua.",
+  "instructions": "Completa con los términos científicos de cambio de estado que corresponden. Usa evaporación y condensación.",
+  "parameters": {
+    "template": "Cuando agua líquida pasa a vapor en su superficie ocurre la {{1}}. Cuando el vapor pasa a agua líquida ocurre la {{2}}.",
+    "answers": [
+      "evaporación",
+      "condensación"
+    ]
+  },
+  "good": {
+    "answers": [
+      "evaporación",
+      "condensación"
+    ]
+  },
+  "bad": {
+    "answers": [
+      "condensación",
+      "evaporación"
+    ]
+  },
+  "level": "Primaria",
+  "why": "Banco de términos delimita la respuesta; comprueba diferencia entre cambios inversos."
+}

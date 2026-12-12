@@ -1,0 +1,9 @@
+{
+  "manifest": "PASS",
+  "spikeSyntax": "PASS",
+  "curriculum": "PASS",
+  "fixture": "PASS",
+  "questions": 4,
+  "totalPoints": 4,
+  "runtimeEvidence": "PASS in audit/M1_DESKTOP.md (Deska Desktop 2.10.0)"
+}

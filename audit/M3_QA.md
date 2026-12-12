@@ -4,7 +4,7 @@
 
 **Auditor:** DS-04, QA independiente
 
-**Worktree:** `C:\Users\axelg\.codex\worktrees\e591\Aulion`
+**Worktree:** `<worktree-aislado-de-Aulion>`
 
 **Commit auditado:** `a8175d5c3127e7116707bea8982c7a82f402736c` (`feat:compose-m3-vertical-slice`)
 

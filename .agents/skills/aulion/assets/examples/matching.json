@@ -1,0 +1,56 @@
+{
+  "type": "matching",
+  "title": "Vocabulario en contexto",
+  "goal": "Relacionar expresiones inglesas con su significado en español.",
+  "instructions": "Relaciona cada expresión con su traducción. Después usa una en una frase propia.",
+  "parameters": {
+    "pairs": [
+      {
+        "left": "Apple in a lunchbox",
+        "right": "Manzana en una lonchera"
+      },
+      {
+        "left": "Book on a desk",
+        "right": "Libro sobre un escritorio"
+      },
+      {
+        "left": "Water in a bottle",
+        "right": "Agua en una botella"
+      }
+    ]
+  },
+  "good": {
+    "matches": [
+      {
+        "left": "Apple in a lunchbox",
+        "right": "Manzana en una lonchera"
+      },
+      {
+        "left": "Book on a desk",
+        "right": "Libro sobre un escritorio"
+      },
+      {
+        "left": "Water in a bottle",
+        "right": "Agua en una botella"
+      }
+    ]
+  },
+  "bad": {
+    "matches": [
+      {
+        "left": "Apple in a lunchbox",
+        "right": "Libro sobre un escritorio"
+      },
+      {
+        "left": "Book on a desk",
+        "right": "Manzana en una lonchera"
+      },
+      {
+        "left": "Water in a bottle",
+        "right": "Agua en una botella"
+      }
+    ]
+  },
+  "level": "Secundaria",
+  "why": "Cada expresión tiene un contexto que limita ambigüedad."
+}

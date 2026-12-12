@@ -1,0 +1,53 @@
+{
+  "type": "diagram",
+  "title": "Relación entre materia y energía",
+  "goal": "Identificar un proceso vegetal y su fuente de carbono.",
+  "instructions": "Escribe el nombre del proceso y del gas descrito. Explica la relación señalada en el diagrama.",
+  "parameters": {
+    "nodes": [
+      {
+        "id": "n1",
+        "prompt": "Proceso por el que la planta incorpora energía luminosa para producir azúcares",
+        "answer": "fotosíntesis"
+      },
+      {
+        "id": "n2",
+        "prompt": "Gas del aire que la planta utiliza como fuente de carbono",
+        "answer": "dióxido de carbono"
+      }
+    ],
+    "links": [
+      {
+        "from": "n2",
+        "to": "n1",
+        "label": "Aporta carbono"
+      }
+    ]
+  },
+  "good": {
+    "labels": [
+      {
+        "id": "n1",
+        "label": "fotosíntesis"
+      },
+      {
+        "id": "n2",
+        "label": "dióxido de carbono"
+      }
+    ]
+  },
+  "bad": {
+    "labels": [
+      {
+        "id": "n1",
+        "label": "respiración"
+      },
+      {
+        "id": "n2",
+        "label": "oxígeno"
+      }
+    ]
+  },
+  "level": "Secundaria",
+  "why": "La respuesta abierta de explicación es revisable por el docente; el motor sólo verifica etiquetas."
+}

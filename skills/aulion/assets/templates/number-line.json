@@ -1,0 +1,40 @@
+{
+  "templateVersion": 1,
+  "type": "number-line",
+  "label": "Recta numérica",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "min": {
+        "kind": "integer"
+      },
+      "max": {
+        "kind": "integer"
+      },
+      "step": {
+        "kind": "integer",
+        "min": 1
+      },
+      "target": {
+        "kind": "integer"
+      },
+      "prompt": {
+        "kind": "text",
+        "max": 240,
+        "required": false
+      }
+    }
+  },
+  "rules": [
+    "Localizar enteros e interpretar escalas.",
+    "Intervalo -1000..1000; paso positivo; máximo 31 marcas; extremo y objetivo alineados.",
+    "No usar decimales ni fracciones directas."
+  ],
+  "example": "../examples/number-line.json",
+  "wireLimit": 4000
+}

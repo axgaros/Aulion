@@ -6,7 +6,7 @@
 
 **SHA auditado:** `1ec0d5d7d643c5837415dd3e5c5d7569ea628944`
 
-**Worktree exclusivo:** `C:\Users\axelg\.codex\worktrees\16e6\Aulion`
+**Worktree exclusivo:** `<worktree-aislado-de-Aulion>`
 
 **Entorno:** Windows, Node `v24.11.1`, Microsoft Edge headless `158.0.4370.61`.
 

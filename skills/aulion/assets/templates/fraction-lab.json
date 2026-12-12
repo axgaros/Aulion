@@ -1,0 +1,35 @@
+{
+  "templateVersion": 1,
+  "type": "fraction-lab",
+  "label": "Laboratorio de fracciones",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "left": {
+        "kind": "fraction",
+        "range": "0..12 / 1..12"
+      },
+      "right": {
+        "kind": "fraction",
+        "range": "0..12 / 1..12"
+      },
+      "prompt": {
+        "kind": "text",
+        "max": 240,
+        "required": false
+      }
+    }
+  },
+  "rules": [
+    "Comparar fracciones de un mismo entero.",
+    "Denominador 1–12 y numerador 0–denominador; una comparación por recurso.",
+    "Verificar por productos cruzados; no revelar el signo en la consigna."
+  ],
+  "example": "../examples/fraction-lab.json",
+  "wireLimit": 4000
+}

@@ -12,7 +12,7 @@ La interacción gráfica fue realizada exclusivamente por el propietario. DS-00 
 
 | ID | Comprobación | Estado | Evidencia real |
 |---|---|---|---|
-| M34-01 | Carga local del panel Aulion | PASS | Deska 2.10.0 aceptó `C:\Users\axelg\Documents\Aulion\panel` y mostró contexto Fase 5, quinto grado, 30 minutos, recursos, preferencias y referencia SEP. |
+| M34-01 | Carga local del panel Aulion | PASS | Deska 2.10.0 aceptó `<ruta-local-del-proyecto>\panel` y mostró contexto Fase 5, quinto grado, 30 minutos, recursos, preferencias y referencia SEP. |
 | M34-02 | `get_teacher_context` MCP | PASS | `tools.deska.panels_connected` y `tools.deska.panel_action` reales; respuesta `revision:r0` y `reference.id:aulion-sep-f5-q5-fracciones-equivalentes`. |
 | M34-03 | `submit_activity` MCP | PASS | El intento `SYN-F5-FRAC-001-A1` quedó persistido y la revisión avanzó de `r0` a `r1`. |
 | M34-04 | `get_activity_status` MCP | PASS | La lectura real devolvió `state:VALIDATED`, `errors:[]`, `warnings:[]` para `attemptId:SYN-F5-FRAC-001-A1`. |

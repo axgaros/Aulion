@@ -18,7 +18,7 @@ No requiere backend, servidor MCP propio, cuenta de Aulion, base de datos, OAuth
 3. Carga:
 
 ```text
-C:\Users\axelg\Documents\Aulion\panel
+<ruta-local-del-proyecto>\panel
 ```
 
 4. Agrega Aulion al lienzo. No envíes el desarrollo a revisión ni lo publiques.
@@ -66,11 +66,14 @@ La propuesta sin actividad se valida con `includeActivity: false`; no es sólo u
 7. El resultado aparece dentro de la evaluación. Primero se marca como revisado y después puede aprobarse. El concentrado CSV conserva su carácter provisional y no es una nota oficial.
 8. **Retirar evidencia** elimina la selección o referencia local. Si el archivo ya fue almacenado, sólo se informa eliminación efectiva cuando `files.remove` confirma el borrado del host. Pueden permanecer copias en el historial de la tarea.
 
+La confirmación de criterios y la selección de evidencias no borran el nombre, la materia, el grupo ni el texto de criterios del borrador actual. Al editar los criterios, su confirmación vuelve a pendiente.
+
 ## Resultado de una propuesta
 
 1. El agente llama `get_teacher_context`, `submit_activity` y `get_activity_status`.
 2. Revisa la propuesta. Solo una acción humana aprueba.
 3. Guarda por separado actividad HTML, ficha y clave. La revisión pasa a `EXPORTED` cuando las tres existen.
+4. En Materiales, **Regenerar y guardar esta versión** vuelve a producir el artefacto con el renderizador actual. No promete bytes idénticos a una exportación histórica.
 
 ## Acciones MCP
 
@@ -101,14 +104,19 @@ Cada componente declara esquema, objetivo, instrucciones, validación, evaluaci�
 
 ```powershell
 node --test tests/unit/*.test.mjs
+node --test tests/qa/r5-audit.test.mjs
 node scripts/check-m1.mjs
 node scripts/check-m2.mjs
 node scripts/check-m3.mjs
+node scripts/check-aulion-skill.mjs
 ```
 
 Con navegador headless autorizado:
 
 ```powershell
+python scripts/build-r10-demo.py "$env:TEMP\AULION_REVIEW.html"
+$env:CHROMIUM="C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+python tests/browser/check-r10.py "$env:TEMP\AULION_REVIEW.html"
 node scripts/check-panel-browser.mjs
 node scripts/check-export-browser.mjs
 node tests/qa/r6-ui-browser.mjs

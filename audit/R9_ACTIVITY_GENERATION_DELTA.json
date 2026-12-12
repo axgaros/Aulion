@@ -1,0 +1,84 @@
+{
+  "baseline_sha256": "a8ffa1933475a41e7598fb0c8664f1272e9d2a14227f84a121e0404c62fed50e",
+  "baseline_files": 1323,
+  "unchanged": 1314,
+  "changed": {
+    "Aulion/.agents/skills/aulion/SKILL.md": {
+      "before": "3e2f1859d3a4709e9cd86a21f4fcc75fcbddd8a670f0142d87fb4fd1d5b9e23e",
+      "after": "de8b357eb1270120d266ca03d1e862f3c6e4c84a1cbd173df32a0ecc0ba8b50a"
+    },
+    "Aulion/.agents/skills/aulion/references/ACTIVITY_TYPES.md": {
+      "before": "244a9127ccf386e384a49008605b521196c462d2d0a20ec17b471a3fc689614f",
+      "after": "b19405d25d75772c31c70a3a4e307122d42c0a77733c795187c7af9ee6555b04"
+    },
+    "Aulion/.agents/skills/aulion/references/SOURCES.md": {
+      "before": "34cca0e44c803c211d5f8b4c602eab8cdd33d71813f996de4d070bcd4616fe9b",
+      "after": "337ea41090c6641437f0385936dd172edf5af9fead2739737fe951eef5dafc92"
+    },
+    "Aulion/.agents/skills/aulion/references/activities/PROCEDURE.md": {
+      "before": "888aec3f0ed28c5a93804aa0ae719261837c38410ad5b8ae947f257cf8fb1670",
+      "after": "c571cd0f3e5c67a1ec07048e295e5517325d6f3792a5235a122201c5205fc7ce"
+    },
+    "Aulion/scripts/check-aulion-skill.mjs": {
+      "before": "82dd04d04b2688a870d48e81783cddc995b5ba9875cd2ad1c19adfa7094d415e",
+      "after": "553706a20d9043e34247c595c6398be40408e5073d7dfbb30f04dd8a4c73fa94"
+    },
+    "Aulion/skills/aulion/SKILL.md": {
+      "before": "3e2f1859d3a4709e9cd86a21f4fcc75fcbddd8a670f0142d87fb4fd1d5b9e23e",
+      "after": "de8b357eb1270120d266ca03d1e862f3c6e4c84a1cbd173df32a0ecc0ba8b50a"
+    },
+    "Aulion/skills/aulion/references/ACTIVITY_TYPES.md": {
+      "before": "244a9127ccf386e384a49008605b521196c462d2d0a20ec17b471a3fc689614f",
+      "after": "b19405d25d75772c31c70a3a4e307122d42c0a77733c795187c7af9ee6555b04"
+    },
+    "Aulion/skills/aulion/references/SOURCES.md": {
+      "before": "34cca0e44c803c211d5f8b4c602eab8cdd33d71813f996de4d070bcd4616fe9b",
+      "after": "337ea41090c6641437f0385936dd172edf5af9fead2739737fe951eef5dafc92"
+    },
+    "Aulion/skills/aulion/references/activities/PROCEDURE.md": {
+      "before": "888aec3f0ed28c5a93804aa0ae719261837c38410ad5b8ae947f257cf8fb1670",
+      "after": "c571cd0f3e5c67a1ec07048e295e5517325d6f3792a5235a122201c5205fc7ce"
+    }
+  },
+  "added": {
+    "Aulion/.agents/skills/aulion/assets/templates/INDEX.md": "c3405f084e9c423d8ef3fa3b3a3f1eaf6a8ef5b8d8a02cf90fbadccba44b0314",
+    "Aulion/.agents/skills/aulion/assets/templates/assessment.json": "d1f1d14d8faa66019bf29e6edabc6a8cf24cf04008561740707be8bcd8956529",
+    "Aulion/.agents/skills/aulion/assets/templates/charts.json": "2deeebf06a908544e6b51c7ee3356cee7bbda0b7d3383febe29f97324ceab5a5",
+    "Aulion/.agents/skills/aulion/assets/templates/classification.json": "63228ded690caa27d3d5045ea1fc28c391eae905ce8a3853c36edec1215ecbd9",
+    "Aulion/.agents/skills/aulion/assets/templates/cloze.json": "85b8bd181afbe3a5023305bc4c5bc05f1641612c720845a5199f4bf56d910d37",
+    "Aulion/.agents/skills/aulion/assets/templates/diagram.json": "20d50cbed8c2efa1ef64122d3587efaee53b6e282c3d1836a3d5035f20496228",
+    "Aulion/.agents/skills/aulion/assets/templates/flashcards.json": "64e92a9aafdf36d6b7c91083a0ccdaf95038bb1a28ec6068d543300c46efd8e5",
+    "Aulion/.agents/skills/aulion/assets/templates/fraction-lab.json": "2ca3ad3368b0b9c84b3e6cea04c58c54c459172b67d2303388fbb91bef9f96c0",
+    "Aulion/.agents/skills/aulion/assets/templates/geometry.json": "ea7981e876487a63b62dac9a17885e9207010cd6e3ed78086040c4fc53af4898",
+    "Aulion/.agents/skills/aulion/assets/templates/matching.json": "a412896efd901f5c944592935f8b6035da7f3af8abc5272ba04a3f8d4f12ddf4",
+    "Aulion/.agents/skills/aulion/assets/templates/number-line.json": "e49ea5e5184eded49662b194cc011f3cc8db891ee9198e70ed64478dcd479287",
+    "Aulion/.agents/skills/aulion/assets/templates/ordering.json": "e639ef39e6c8be9f3b7706f599c2b0eec49ffbc0c72c01cf671426b0af817e95",
+    "Aulion/.agents/skills/aulion/assets/templates/timeline.json": "f705bc799d8a067406b4f29b835ed8d89e04c7dfe9b2b00165b0dee08a5812e3",
+    "Aulion/.agents/skills/aulion/references/activities/TEMPLATES.md": "528701c9e44d4029d68775f595cf29f379c060ea6385760446acbf52481cf577",
+    "Aulion/audit/R9_ACTIVITY_GENERATION_REPORT.md": "a1362aab04badb7f2e7dd09923eff93e0f9df5ef2bfde21729b3626bc089530f",
+    "Aulion/audit/R9_ACTIVITY_GENERATION_SKILL_HASHES.json": "2880e2f74c8e6d210cc303900bc5ca428a85bcaeb6459b8926da899077f0f0af",
+    "Aulion/audit/R9_ACTIVITY_GENERATION_TESTS.txt": "a28011863eec389d671c47706dc1e610526581fff23f127786c50eb682f0bab4",
+    "Aulion/docs/R9_ACTIVITY_GENERATION_INTEGRATION.md": "3adc0fe66ee814f7331e8c1800bb70af61d6590945c7ce31d12f2a87227f7f47",
+    "Aulion/panel/js/activity-templates.js": "cf95742a1af438ed01f1b60b35f43961d53da245b74d6ba8da92273802dbc75f",
+    "Aulion/panel/js/activity-transformers.js": "3a0a282ad796686738fce1b9e0f56cb92943b0d18e22d83b2ad73c5a9c2fa59c",
+    "Aulion/scripts/activity-generation.mjs": "271d19b6141b815900af2034c343c818daf17d014ca770aa1207e8d230e1fdd9",
+    "Aulion/skills/aulion/assets/templates/INDEX.md": "c3405f084e9c423d8ef3fa3b3a3f1eaf6a8ef5b8d8a02cf90fbadccba44b0314",
+    "Aulion/skills/aulion/assets/templates/assessment.json": "d1f1d14d8faa66019bf29e6edabc6a8cf24cf04008561740707be8bcd8956529",
+    "Aulion/skills/aulion/assets/templates/charts.json": "2deeebf06a908544e6b51c7ee3356cee7bbda0b7d3383febe29f97324ceab5a5",
+    "Aulion/skills/aulion/assets/templates/classification.json": "63228ded690caa27d3d5045ea1fc28c391eae905ce8a3853c36edec1215ecbd9",
+    "Aulion/skills/aulion/assets/templates/cloze.json": "85b8bd181afbe3a5023305bc4c5bc05f1641612c720845a5199f4bf56d910d37",
+    "Aulion/skills/aulion/assets/templates/diagram.json": "20d50cbed8c2efa1ef64122d3587efaee53b6e282c3d1836a3d5035f20496228",
+    "Aulion/skills/aulion/assets/templates/flashcards.json": "64e92a9aafdf36d6b7c91083a0ccdaf95038bb1a28ec6068d543300c46efd8e5",
+    "Aulion/skills/aulion/assets/templates/fraction-lab.json": "2ca3ad3368b0b9c84b3e6cea04c58c54c459172b67d2303388fbb91bef9f96c0",
+    "Aulion/skills/aulion/assets/templates/geometry.json": "ea7981e876487a63b62dac9a17885e9207010cd6e3ed78086040c4fc53af4898",
+    "Aulion/skills/aulion/assets/templates/matching.json": "a412896efd901f5c944592935f8b6035da7f3af8abc5272ba04a3f8d4f12ddf4",
+    "Aulion/skills/aulion/assets/templates/number-line.json": "e49ea5e5184eded49662b194cc011f3cc8db891ee9198e70ed64478dcd479287",
+    "Aulion/skills/aulion/assets/templates/ordering.json": "e639ef39e6c8be9f3b7706f599c2b0eec49ffbc0c72c01cf671426b0af817e95",
+    "Aulion/skills/aulion/assets/templates/timeline.json": "f705bc799d8a067406b4f29b835ed8d89e04c7dfe9b2b00165b0dee08a5812e3",
+    "Aulion/skills/aulion/references/activities/TEMPLATES.md": "528701c9e44d4029d68775f595cf29f379c060ea6385760446acbf52481cf577",
+    "Aulion/tests/unit/r9-activity-generation.test.mjs": "0da19c5421029957084b46f4ef4f463fc581defe8a9da1183513cc531fe6a5d3"
+  },
+  "manifest_excludes_itself": true,
+  "protected_existing_panel_files": 16,
+  "removed": []
+}

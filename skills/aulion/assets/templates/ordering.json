@@ -1,0 +1,28 @@
+{
+  "templateVersion": 1,
+  "type": "ordering",
+  "label": "Ordenamiento",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "items": {
+        "kind": "array",
+        "min": 2,
+        "max": 12,
+        "item": "text"
+      }
+    }
+  },
+  "rules": [
+    "Ordenar pasos o elementos con un criterio verificable.",
+    "2–12 textos distintos en orden correcto.",
+    "No utilizar secuencias con más de un orden legítimo."
+  ],
+  "example": "../examples/ordering.json",
+  "wireLimit": 4000
+}

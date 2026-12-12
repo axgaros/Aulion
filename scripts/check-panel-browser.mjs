@@ -126,7 +126,7 @@ const fakeSdk = `(() => {
       },
       async put(file) {
         uploads.push({ name: file.name, size: file.size, type: file.type });
-        return "file-image-test-1";
+        return { id: "file-image-test-1", type: file.type, size: file.size, createdAt: 1 };
       },
     },
     storage: {

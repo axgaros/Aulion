@@ -1,0 +1,41 @@
+{
+  "templateVersion": 1,
+  "type": "timeline",
+  "label": "Línea del tiempo",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "events": {
+        "kind": "array",
+        "min": 2,
+        "max": 12,
+        "item": {
+          "kind": "record",
+          "fields": {
+            "label": {
+              "kind": "text",
+              "max": 160
+            },
+            "date": {
+              "kind": "text",
+              "max": 80,
+              "required": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "rules": [
+    "Ordenar acontecimientos en una cronología.",
+    "2–12 eventos en orden correcto, fecha opcional.",
+    "Verificar hechos y cronología; no exigir orden arbitrario de sucesos simultáneos."
+  ],
+  "example": "../examples/timeline.json",
+  "wireLimit": 4000
+}

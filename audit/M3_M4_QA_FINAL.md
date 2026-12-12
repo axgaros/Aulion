@@ -4,7 +4,7 @@
 
 **Auditor:** DS-04, QA independiente
 
-**Worktree:** `C:\Users\axelg\.codex\worktrees\7b44\Aulion`
+**Worktree:** `<worktree-aislado-de-Aulion>`
 
 **Commit auditado:** `d58219f88043dab48532216986b4f9df4805255b` (`feat:close-m3-m4-and-harden-storage`)
 
@@ -221,7 +221,7 @@ Interpretacion:
 - HTML 4/4 y 0/4, reinicio, ficha, clave, impresion y reapertura;
 - timeouts previos al fix con lecturas posteriores que confirmaron el estado durable.
 
-El repo principal referenciado por la evidencia (`C:\Users\axelg\Documents\Aulion`) estaba limpio y en el mismo `HEAD` auditado. Su historial contiene checkpoints de Deska entre `01:04:43` y `01:08:54`, coherentes con la ventana de acciones descrita. Los tres archivos exportados se escribieron a las `01:13` y el commit de cierre se creo a las `01:28:39`.
+El repo principal referenciado por la evidencia (`<ruta-local-del-proyecto>`) estaba limpio y en el mismo `HEAD` auditado. Su historial contiene checkpoints de Deska entre `01:04:43` y `01:08:54`, coherentes con la ventana de acciones descrita. Los tres archivos exportados se escribieron a las `01:13` y el commit de cierre se creo a las `01:28:39`.
 
 Los archivos conservados en `.salidas-local` coinciden byte a byte con la salida determinista de los renderizadores actuales para el fixture D0 aprobado:
 

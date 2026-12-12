@@ -1,0 +1,21 @@
+# R9 — Contrato operativo corregido (manifest 0.1.1)
+
+Autoridad: `panel/panel.json` y `contracts/p0.contract.json` (revisión 9). Sustituye la frontera R8, no los formatos internos del motor. Tres acciones, permisos intactos. Los documentos anteriores son históricos. No ejecutar versiones de la skill y manifiesto de revisiones distintas.
+
+- Lecturas: `get_teacher_context(requestId)` y `get_activity_status(requestId,attemptId)` devuelven objetos cerrados compatibles con el esquema anunciado; error explícito `{error: "invalid"|"conflict"|"not_found"|"failed"}`. No interpretar la ausencia de un contexto como éxito. Campos de éxito condicionales por workflow; el contexto de foto incluye sólo evidencias del lote actualmente ofrecido.
+- Escritura: `submit_activity` devuelve `{ok:true,revision}` o `{ok:false,error}` con enum documentado `invalid`, `conflict`, `not_found`, `failed`. Diagnósticos internos no cruzan la frontera como códigos nuevos. El resultado no equivale a aprobación. Revisión e identidad obligatorias, idempotencia de attemptId para contenido idéntico.
+- `referenceId` opcional string: omitir si no hay referencia; ausencia o cadena vacía se normaliza a null en las entidades persistidas. No inventar SEP.
+- Instrumentos: `evaluationPlanJson` opcional, string JSON hasta 4000 caracteres; se decodifica y valida con el contrato del motor existente. Modos answer_key, rubric, checklist. No mandar objeto evaluationPlan directo.
+- Foto: `deliveryResults` contiene un resultado por cada entrega completa del lote; IDs de evidencia separados por comas en `evidenceIdsText`. Los antiguos campos fotográficos de primer nivel no pertenecen al nuevo manifiesto. Las listas JSON de cada entrega viajan como strings (hasta 4000 caracteres cada una). El panel conserva resultado completo; el status MCP expone resumen e IDs por intento, no repite las listas completas. Los intentos históricos sin asociación inequívoca a resultados no se reconstruyen por suposición.
+- `files.put` devuelve metadatos `{id,type,size,createdAt}`; sólo el ID se persiste. Compatibilidad explícita con string antiguo. `files.remove` confirmación lógica del host, no evidencia de borrado físico o historial. No eliminar archivos ante persistencia incierta.
+- `agent.offer`: hasta 6 imágenes distintas PNG/JPEG/WebP, incluyendo criterios; true sólo confirma preparación. No es envío ni procesamiento. Una nueva oferta reemplaza la anterior. Los lotes conservan entregas completas. Reintentar reofrece exactamente el lote pendiente; avanzar sólo después de persistir un resultado por cada entrega. Sin acceso autorizado, no evaluar. Criterio de texto adjunto se incorpora con marcador de origen, imagen requiere texto confirmado y ocupa cupo. PDF/Word no viajan por esta API; alternativa pegar criterios revisados. Rechazar una entrega individual superior al cupo; no inventar nota parcial como completa. Rechazar caracteres invisibles/control antes del envío (salvo CR/LF/tab), política conservadora.
+- Tamaño de las tres acciones compactadas: 6961 bytes (JSON de name, description, kind, input, output, sin envoltura del host). El presupuesto documentado de descubrimiento es compartido entre paneles; no se garantiza descubrimiento global. Usar mecanismo de listado/llamada de la versión instalada y comprobar las tres acciones.
+- Snapshot v4 se mantiene (migra v2/v3); el límite de intentos fotográficos aumenta a 100 (no se cambia el límite global de registros/volumen). La UI no se modifica: el contador de lotes ahora representa resultados persistidos, no meras ofertas. El botón existente reofrece el lote pendiente si todavía no hay resultados.
+
+## Fuentes oficiales
+- https://www.deska.dev/docs/panel-sdk — formas de files.put/remove, agent.offer y límites.
+- https://www.deska.dev/docs/panel-mcp — esquemas cerrados, límites, códigos de escritura y descubrimiento compartido.
+- https://www.deska.dev/docs/panel-debugging — separación de pruebas browser/nativas.
+- https://opencode.ai/docs/skills/ — descubrimiento de `.agents/skills/`; no acredita carga efectiva.
+
+Pruebas locales: `tests/unit/r9-integration-recheck.test.mjs` y suite unitaria completa. Ver `audit/R9_INTEGRATION_RECHECK.md`. No se ha ejecutado Deska Desktop ni inferencia real.

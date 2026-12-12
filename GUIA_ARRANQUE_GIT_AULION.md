@@ -1,6 +1,6 @@
 # Aulion — Inicio en Windows, GitHub y agentes DeepSeek
 
-**Ruta:** `C:\Users\axelg\Documents\Aulion` · Deskathon 2026 · Documento operativo complementario.
+**Ruta:** `<ruta-local-del-proyecto>` · Deskathon 2026 · Documento operativo complementario.
 
 > **Decisiones definitivas del propietario (10 dic 2026).** El repositorio `origin` ya existe y es público; no hay que crearlo ni cambiar su visibilidad. El cliente de desarrollo es Codex. DS-00 a DS-04 usarán `deepseek-flash` con razonamiento `high`, incluido frontend; Pro requiere autorización expresa y Max no está autorizado. Presupuesto DeepSeek: USD 10 total, USD 8 de desarrollo y USD 2 de reserva. Máximo tres subagentes simultáneos además del orquestador. DS-04 interviene por hitos. El catálogo funcional permanece intacto y el frontend seguirá el lenguaje visual de los Community Panels de Deska. Las instrucciones históricas sobre repositorio privado, OpenCode o modelos Pro quedan supeditadas a este bloque.
 

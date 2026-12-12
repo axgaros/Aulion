@@ -1,0 +1,67 @@
+{
+  "templateVersion": 1,
+  "type": "diagram",
+  "label": "Diagrama para etiquetar",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "nodes": {
+        "kind": "array",
+        "min": 1,
+        "max": 20,
+        "item": {
+          "kind": "record",
+          "fields": {
+            "id": {
+              "kind": "text",
+              "max": 80
+            },
+            "prompt": {
+              "kind": "text",
+              "max": 160
+            },
+            "answer": {
+              "kind": "text",
+              "max": 120
+            }
+          }
+        }
+      },
+      "links": {
+        "kind": "array",
+        "min": 0,
+        "max": 30,
+        "item": {
+          "kind": "record",
+          "fields": {
+            "from": {
+              "kind": "text",
+              "max": 80
+            },
+            "to": {
+              "kind": "text",
+              "max": 80
+            },
+            "label": {
+              "kind": "text",
+              "max": 120,
+              "required": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "rules": [
+    "Identificar etiquetas y relaciones en una estructura.",
+    "1–20 nodos, 0–30 enlaces entre IDs existentes.",
+    "No revelar etiqueta en el prompt; verificar relaciones, no simular mapa libre."
+  ],
+  "example": "../examples/diagram.json",
+  "wireLimit": 4000
+}

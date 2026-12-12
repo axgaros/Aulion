@@ -1,0 +1,176 @@
+{
+  "base": "Aulion_R9_Skills_y_Generacion.zip",
+  "base_sha256": "f11c173ab746017418db4613fa42d03842e50c3175027d2155029373e3985678",
+  "unchanged": 1340,
+  "changed": [
+    {
+      "path": "contracts/p0.contract.json",
+      "before": "5750c688a224ea0387c4c0ed7b0323295b78228ffe5f7c6d0e088c5f019168fd",
+      "after": "70286201a6aa558407ad05644ef469e5759c4f429f3d7c2e2ad3c9a25e977313"
+    },
+    {
+      "path": "panel/app.js",
+      "before": "6fb76558f0bcc55bb12e293bdd44b184f50fb110733bf1c846d8593bef6daaa1",
+      "after": "d065e395e6434eaf6321da01a902fcfcb67273f1619d75c19ebde8c577593a72"
+    },
+    {
+      "path": "panel/js/agent.js",
+      "before": "b48b087abc6126c2c87a8b111ae03b159f491c7ff40a0730f6a2f9a7acb6bf24",
+      "after": "365c5ea955f232ab85e071415efa0eb4b525f40a1c6bcf7cb2d23b9c8829362d"
+    },
+    {
+      "path": "panel/js/deska-adapter.js",
+      "before": "28637259e2204199d77b1b6ed063f56a67caa76edc3292cda568cd78bfb5d6c9",
+      "after": "baee18fbfbbb38932860fc6ce8a2e40a85694a02bd2e61d1d7570708b251d098"
+    },
+    {
+      "path": "panel/js/storage.js",
+      "before": "451a59df35e616580a277887e29c1d2422cb15eb8028f503d17f7c5d41c1a1b3",
+      "after": "bf5043552ca697febe0398f7cac9518284bb7675aeed8b435f788dc22d02f0d9"
+    },
+    {
+      "path": "panel/panel.json",
+      "before": "55790280926a7582f173ef890e8ebd0113aee450b347a37582cf17177ffb5766",
+      "after": "2cbe1d1d12f2502f6f5e39a35767b102aca315f2480a6567fc20ac53be35c0dd"
+    },
+    {
+      "path": "scripts/check-m2.mjs",
+      "before": "1e6b270e99fdf14971bcd9148e59f618bf77758def7fff1910682cc0c57542e1",
+      "after": "571f5853ab43f3f28b3e3ca75ec60a9c3707d3277f4ce20f5d1f2ac1e07a5577"
+    },
+    {
+      "path": "scripts/check-panel-browser.mjs",
+      "before": "7728e101224ea3d81b957b4c76c679a15644b88061592227a4ace1fd0c2b1276",
+      "after": "be4664f804c2a9927d5e5550305ce57f07acbcee79908bda470785f8324a7ba0"
+    },
+    {
+      "path": "skills/aulion/references/OUTPUTS.md",
+      "before": "f239dbb72097263b33b1eaf95a4e9aa81d1bddc8d5c70a718ac3bb1a58ff0c28",
+      "after": "c8121f8ae496e9deb94c34d53064ff48d7d1c919eca6d174efe1e224485ff6ab"
+    },
+    {
+      "path": "skills/aulion/SKILL.md",
+      "before": "de8b357eb1270120d266ca03d1e862f3c6e4c84a1cbd173df32a0ecc0ba8b50a",
+      "after": "42159969516d17555114990b94152e90d5f1a91343961b12499fca7457445f49"
+    },
+    {
+      "path": "tests/unit/app.test.mjs",
+      "before": "9019cef97a33483a07fb4bd7c03c71034af5176fb757bf50f9df3d27255c0fda",
+      "after": "f8eb1255603bd9a1d161823c0359f94091abab099b6d6e8886b1b57366e161d7"
+    },
+    {
+      "path": "tests/unit/deska-adapter.test.mjs",
+      "before": "68e01cb661c0f5d4e3af547839db69befa1ea98ed957459ca1dbfecd55b0ddc2",
+      "after": "4dcfc9f7c34b7cf87bbbeadc8f4a5111be04ad3a605bec633762fd7b2c990700"
+    },
+    {
+      "path": "tests/unit/m5-agent.test.mjs",
+      "before": "228ea986f02d31b238137985684d088428896943b32bcecd500584f9e82da6d4",
+      "after": "0d702d9b6466c7da01b7bc9449d02ab969dc0d9eee2b51f09d0a933c1f3fb562"
+    },
+    {
+      "path": "tests/unit/r5-files.test.mjs",
+      "before": "dcce31b1aa5af6d0deb7846b7c28645b7da3afaa37e12a0d28f626adde8907c9",
+      "after": "843d6e1cdfa0868f98540650763d7343ac0d2955d196cd5822936e259748c07b"
+    },
+    {
+      "path": ".agents/skills/aulion/SKILL.md",
+      "before": "de8b357eb1270120d266ca03d1e862f3c6e4c84a1cbd173df32a0ecc0ba8b50a",
+      "after": "42159969516d17555114990b94152e90d5f1a91343961b12499fca7457445f49"
+    },
+    {
+      "path": ".agents/skills/aulion/references/OUTPUTS.md",
+      "before": "f239dbb72097263b33b1eaf95a4e9aa81d1bddc8d5c70a718ac3bb1a58ff0c28",
+      "after": "c8121f8ae496e9deb94c34d53064ff48d7d1c919eca6d174efe1e224485ff6ab"
+    },
+    {
+      "path": ".agents/skills/aulion/references/assessment/PROCEDURE.md",
+      "before": "50be97322775a4f781f7ad7d371b48c6658877919d7fc11ab76355a989b6ef9c",
+      "after": "cca87587af8367d9bf946cd4d55047ea2fba30307f6b5811cb26ec2ef71ba8b1"
+    },
+    {
+      "path": "scripts/check-aulion-skill.mjs",
+      "before": "553706a20d9043e34247c595c6398be40408e5073d7dfbb30f04dd8a4c73fa94",
+      "after": "de56afa831fff3cb98a7be54383521499314d47485262200b697e289964ab3fb"
+    },
+    {
+      "path": "skills/aulion/references/assessment/PROCEDURE.md",
+      "before": "50be97322775a4f781f7ad7d371b48c6658877919d7fc11ab76355a989b6ef9c",
+      "after": "cca87587af8367d9bf946cd4d55047ea2fba30307f6b5811cb26ec2ef71ba8b1"
+    },
+    {
+      "path": "tests/unit/r9-pedagogical-skill.test.mjs",
+      "before": "d08d88bd07d5fc0755d9f8af8a7360a35423e0512c7889edfd03f327276a5639",
+      "after": "89fb2ac77b9862e63047de7f2abf08300160e58edd72ea9849f8d3ea9bff8428"
+    }
+  ],
+  "added": [
+    {
+      "path": "audit/R9_INTEGRATION_M1.txt",
+      "sha256": "2abcbc4354b4b45af93d59d37340ece964836047dac4f56565fa715ffa2fa3c9"
+    },
+    {
+      "path": "audit/R9_INTEGRATION_M2.txt",
+      "sha256": "346ebe2fa8d819d1610068c87188b4377b03f7741697e24f909114b2e542b238"
+    },
+    {
+      "path": "audit/R9_INTEGRATION_M3.txt",
+      "sha256": "4060e512ac701c2154adc20c028398df0c252e43c51de1ddb2ae556925140706"
+    },
+    {
+      "path": "audit/R9_INTEGRATION_RECHECK.md",
+      "sha256": "594426b647d27574996682ff6936fc4a8e4f4f1e571aa10fef7560e1de66abd5"
+    },
+    {
+      "path": "audit/R9_INTEGRATION_SKILL_HASHES.json",
+      "sha256": "1c69bac5e5d22b1ead58514fcd9e1438654abe44c6e860074557cd9b516ba432"
+    },
+    {
+      "path": "audit/R9_INTEGRATION_UNIT_TESTS.txt",
+      "sha256": "72afc728bb25f6eac1b743e3bd0d08f9e1e5bca1f3c0bcc97ca50fcf08b01cc8"
+    },
+    {
+      "path": "contracts/R9_MCP.md",
+      "sha256": "a4f926f8a020ee0f46761332a18f03e1646735b7c7694010349f963cb22d4770"
+    },
+    {
+      "path": "docs/R9_INTEGRATION_FIX.md",
+      "sha256": "b591b3a6f7410c8054f92f50c2835f09cfa4e7300e1c254ac014e8378ac1c7b7"
+    },
+    {
+      "path": "tests/unit/r9-integration-recheck.test.mjs",
+      "sha256": "ee0207e0bff7bc2a111192ae7f21a2c7ff3694b531b8c3153fca6eb0353bd265"
+    }
+  ],
+  "delta_manifest_self_excluded": "audit/R9_INTEGRATION_DELTA.json",
+  "protected_verified": [
+    ".codex/agents/ds00-lead.toml",
+    ".codex/agents/ds01-deska.toml",
+    ".codex/agents/ds02-core.toml",
+    ".codex/agents/ds03-frontend.toml",
+    ".codex/agents/ds04-qa.toml",
+    ".codex/config.toml",
+    "design/COMMUNITY_PANEL_BASELINE.md",
+    "design/R5_PRODUCT_BASELINE.md",
+    "panel/app.css",
+    "panel/icon.svg",
+    "panel/index.html",
+    "panel/js/activity-engine.js",
+    "panel/js/core.js",
+    "panel/js/domain.js",
+    "panel/js/evaluation-engine.js",
+    "panel/js/export.js",
+    "panel/js/file-lifecycle.js",
+    "panel/js/ui.js",
+    "panel/knowledge/curriculum.json",
+    "skills/roles/DS00.md",
+    "skills/roles/DS01.md",
+    "skills/roles/DS02.md",
+    "skills/roles/DS03.md",
+    "skills/roles/DS04.md",
+    "panel/js/activity-templates.js",
+    "panel/js/activity-transformers.js"
+  ],
+  "deleted": 0,
+  "git_metadata_preserved": true
+}

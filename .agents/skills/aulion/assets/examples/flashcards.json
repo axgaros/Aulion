@@ -1,0 +1,31 @@
+{
+  "type": "flashcards",
+  "title": "Conceptos de estadística",
+  "goal": "Recuperar significados de medidas estadísticas antes de comprobarlos.",
+  "instructions": "Intenta explicar el frente sin mirar la respuesta. Voltea y compara con tu explicación; marca conocidas sólo si puedes justificarlas.",
+  "parameters": {
+    "cards": [
+      {
+        "id": "c1",
+        "front": "¿Qué es la mediana?",
+        "back": "Valor central de datos ordenados. Si hay dos centrales, se calcula su promedio."
+      },
+      {
+        "id": "c2",
+        "front": "¿Qué es la moda?",
+        "back": "Valor o valores de mayor frecuencia. Puede haber más de uno."
+      }
+    ]
+  },
+  "good": {
+    "knownCardIds": [
+      "c1",
+      "c2"
+    ]
+  },
+  "bad": {
+    "knownCardIds": []
+  },
+  "level": "Media superior",
+  "why": "Autorreporte de recuperación, no puntuación de aprendizaje."
+}

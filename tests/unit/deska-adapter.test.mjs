@@ -124,7 +124,7 @@ test("manifest exposes exactly the frozen P0 actions and inline schemas", async 
 
   assert.equal(manifest.schema, 1);
   assert.equal(manifest.id, "aulion");
-  assert.equal(manifest.version, "0.1.0");
+  assert.equal(manifest.version, "0.1.1");
   assert.deepEqual(manifest.permissions, ["agent"]);
   assert.deepEqual(manifest.network, []);
   assert.equal(manifest.sdk, 8);
@@ -286,11 +286,11 @@ test("adapter responds only with frozen protocol error codes", async () => {
   assert.deepEqual(fake.responseCalls, [
     {
       callId: "call-2",
-      payload: { ok: false, error: "conflict" },
+      payload: { error: "conflict" },
     },
     {
       callId: "call-3",
-      payload: { ok: false, error: "failed" },
+      payload: { error: "failed" },
     },
   ]);
 });

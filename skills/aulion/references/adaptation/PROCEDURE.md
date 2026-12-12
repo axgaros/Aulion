@@ -1,0 +1,17 @@
+# P04 · Adaptación y reforzamiento
+
+**Activación:** reutilizar, adaptar duración/nivel/dificultad/recursos, o reforzar errores. **Entrada:** material original realmente accesible y contexto de solicitud hija, modificación solicitada y evidencia disponible. **Salida:** variante válida que conserva el original. No modificar archivos ni registros por fuera de MCP.
+
+1. Identifica qué cambia y qué no: objetivo, constructo evaluado, referencia, hechos, dificultad, tiempo, recursos, formato, clave y procedencia. Usa el ID/revisión de la solicitud activa; la existencia de un `parentRequestId` o `activityId` no significa que puedas leer el contenido original. Si no está disponible por una ruta autorizada, pide el contenido; no lo reconstruyas de memoria.
+2. Si el panel ya ofrece adaptación determinista de minutos, aprovecha esa función; no gastes inferencia en repartir tiempos si no hay cambio pedagógico. Si se requiere una propuesta, conserva el objetivo, datos y componente cuando sigan siendo válidos; ajusta minutos enteros, comprueba suma y reduce tareas antes de comprimirlas hasta hacerlas imposibles. Una adaptación de 20 min no puede sumar 21.
+3. Para cambiar nivel/dificultad, modifica una dimensión a la vez cuando sea útil: rango de números, apoyos, longitud, número de decisiones, abstracción, contexto familiar, vocabulario. Conserva el concepto; si el cambio implica otro objetivo o criterios, indícalo y solicita confirmación si es material. No prometas un nivel lector calculado. Aplica LEVELS y DISCIPLINES.
+4. Para cambio de recursos, identifica la función del recurso: representar, practicar, registrar o revisar. Sustituye proyector por papel sólo si la evidencia sigue siendo posible; no exijas dispositivos individuales. Usa el material imprimible real del motor, no inventes exportaciones.
+5. En reforzamiento (`kind: reinforcement`), parte de errores observados, criterios o conteos aportados. No infieras diagnósticos, causas individuales ni patrones a partir de una sola foto. Clasifica el error conceptual/procedimental/de lectura/ambiguo sin etiquetar al alumno. Si no existe evidencia suficiente, prepara una comprobación breve y distingue hipótesis de hallazgo.
+6. Diseña el refuerzo: mostrar contraste entre respuesta plausible y correcta sin exhibir datos privados; modelo breve; práctica sobre ese error; nuevo caso que compruebe transferencia. No repetir toda la clase ni generar una lista genérica de ejercicios. El feedback explica siguiente paso y una forma de autocorrección.
+7. Registra sólo la solicitud hija confirmada, con revisión vigente. No sobrescribas el original ni inventes una nueva relación. Si el workflow real no admite la operación (W04/W06 u otra), comunica límite. No cambies referencia curricular sin contexto correspondiente.
+
+## Caso de ejemplo
+
+Si el docente observa que 8 de 20 respuestas sumaron denominadores, no diagnostiques a 8 alumnos: usa el patrón colectivo aportado. Contrasta 1/4 + 1/4 con 2/4 y la falsa respuesta 2/8 mediante partes del mismo entero. Después pide resolver 2/5 + 1/5 y justificar por qué el denominador permanece. Para una sesión de 15 min: 3 min detectar, 4 modelar, 6 practicar, 2 comprobar. Si sólo se solicitó reducir una planeación de 30 a 20 min, no sustituyas la fracción ni el objetivo.
+
+**Fundamento:** S11 (adaptación), S12 (práctica), S13 (feedback), S17 (edición localizada). El mecanismo de revisión, tiempos e IDs es el del repo local.

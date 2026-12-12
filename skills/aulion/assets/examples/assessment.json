@@ -1,0 +1,62 @@
+{
+  "type": "assessment",
+  "title": "Descuentos y precio original",
+  "goal": "Resolver porcentajes directos e inversos con una única respuesta numérica.",
+  "instructions": "Resuelve ambas situaciones, registra tus cálculos en papel y comprueba la opción elegida.",
+  "parameters": {
+    "questions": [
+      {
+        "id": "q1",
+        "prompt": "Una mochila de 240 pesos tiene 25 por ciento de descuento. ¿Cuánto se paga?",
+        "options": [
+          "60 pesos",
+          "215 pesos",
+          "180 pesos",
+          "300 pesos"
+        ],
+        "answer": 2,
+        "points": 2,
+        "explanation": "El descuento es 240 dividido entre 4, igual a 60. Se paga 240 menos 60."
+      },
+      {
+        "id": "q2",
+        "prompt": "Un artículo cuesta 120 pesos después de un descuento de 20 por ciento. ¿Cuál era su precio original?",
+        "options": [
+          "150 pesos",
+          "144 pesos",
+          "96 pesos",
+          "100 pesos"
+        ],
+        "answer": 0,
+        "points": 2,
+        "explanation": "120 representa 80 por ciento del precio inicial. Divide 120 entre 0.8 para obtener 150."
+      }
+    ]
+  },
+  "good": {
+    "answers": [
+      {
+        "questionId": "q1",
+        "optionIndex": 2
+      },
+      {
+        "questionId": "q2",
+        "optionIndex": 0
+      }
+    ]
+  },
+  "bad": {
+    "answers": [
+      {
+        "questionId": "q1",
+        "optionIndex": 0
+      },
+      {
+        "questionId": "q2",
+        "optionIndex": 1
+      }
+    ]
+  },
+  "level": "Secundaria",
+  "why": "Distingue monto de descuento de precio final y base original de precio descontado."
+}

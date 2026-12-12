@@ -190,7 +190,7 @@ Contrato documento en `contracts/R8_MCP.md`; contrato máquina en
 
 La autorización temporal otorgada para finalizar M1 quedó revocada al completar `audit/M1_DESKTOP.md`. DS-00 y todos los subagentes no pueden usar Computer Use ni controlar mouse, teclado, escritorio, ventanas o aplicaciones, salvo una nueva autorización expresa del propietario. Las operaciones gráficas indispensables se documentarán como instrucciones manuales.
 
-Prueba manual pendiente de M3: en Deska Desktop 2.10.0, cargar `C:\Users\axelg\Documents\Aulion\panel`, abrir una tarea local con una cuenta DeepSeek Flash y pedirle que lea `skills/aulion/SKILL.md`, use `get_teacher_context`, `submit_activity` y `get_activity_status`, y verificar que la propuesta queda validada en la UI y que los archivos HTML/ficha/clave se guardan localmente. No publicar en Marketplace.
+Prueba manual pendiente de M3: en Deska Desktop 2.10.0, cargar `<ruta-local-del-proyecto>\panel`, abrir una tarea local con una cuenta DeepSeek Flash y pedirle que lea `skills/aulion/SKILL.md`, use `get_teacher_context`, `submit_activity` y `get_activity_status`, y verificar que la propuesta queda validada en la UI y que los archivos HTML/ficha/clave se guardan localmente. No publicar en Marketplace.
 
 ## Bitácora
 
@@ -214,3 +214,11 @@ Prueba manual pendiente de M3: en Deska Desktop 2.10.0, cargar `C:\Users\axelg\D
 | 2026-12-11 | M5 BUILD. | Adaptación y visión integradas sin MCP nuevos; 62/62 pruebas y panel headless PASS; gate manual pendiente. |
 | 2026-12-11 | R5 A-E. | Contexto dinámico, workspace, motor tipado, 12 componentes, export ledger, README y auditoría; 126/126 pruebas. |
 | 2026-12-11 | M6 PASS automatizado. | DS-04 cerró seis bloqueos y habilitó M6 con límites explícitos. |
+
+## R10 — Folio Contraste integrado (revisión local)
+
+Base R9 corregida + port selectivo del Folio Contraste aprobado. M0–M7 implementados en los alcances de `audit/R10_FINAL.md`; gate de release nativo sigue abierto. Suite local 270/270, runner offline Chromium 80/80 (incluye 56 verificaciones de navegación/tamaño), checks M1/M2/M3/skill exit 0. No se han acreditado inferencia, SDK nativo ni usuarios reales. No sobrescribir R9 posterior con HTML de demo. `audit/r10/changes.json` identifica delta; `scripts/build-r10-demo.py` genera la referencia navegable desde panel. Próxima prueba obligatoria: cargar carpeta panel en Deska y ejecutar casos nativos N01–N20, preservar snapshots y comprobar exportación/reapertura.
+
+## R11 — corrección funcional final
+
+Sobre la misma candidata final se corrigieron H01–H08 de `audit/R11_FINAL.md`: lotes, borrador y envío de evaluaciones, criterios, contexto académico, modo oscuro, verificador nativo, semántica de regeneración de materiales, expansión estable del árbol lateral y salto al contenido. Suite local 272/272; QA R5 7/7 con fixtures de contexto explícito actualizados; runner browser 94/94 con 600×900, formulario de evaluación completo, reintento de lote, tema oscuro, árbol persistente y humo de accesibilidad; verificador nativo 18/18. El propietario confirmó manualmente la persistencia del onboarding y perfil al cerrar y reabrir. Visión, lectura documental y eliminación física continúan sin certificación nativa.

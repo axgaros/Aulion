@@ -1,0 +1,58 @@
+{
+  "templateVersion": 1,
+  "type": "charts",
+  "label": "Gráficas y tablas",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "chartType": {
+        "kind": "enum",
+        "values": [
+          "bar",
+          "table"
+        ]
+      },
+      "question": {
+        "kind": "enum",
+        "values": [
+          "max",
+          "min",
+          "value"
+        ]
+      },
+      "categories": {
+        "kind": "array",
+        "item": {
+          "kind": "record",
+          "fields": {
+            "label": {
+              "kind": "text",
+              "max": 80
+            },
+            "value": {
+              "kind": "integer",
+              "min": 0
+            }
+          }
+        }
+      },
+      "target": {
+        "kind": "text",
+        "max": 80,
+        "required": false
+      }
+    }
+  },
+  "rules": [
+    "Leer e interpretar una tabla o gráfica de barras.",
+    "2–12 categorías, valores enteros 0–1000000. Para value, target existente; para min/max, extremo único.",
+    "Etiquetar datos sintéticos como tales; comprobar fuente para datos reales."
+  ],
+  "example": "../examples/charts.json",
+  "wireLimit": 4000
+}

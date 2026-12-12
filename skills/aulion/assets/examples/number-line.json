@@ -1,0 +1,21 @@
+{
+  "type": "number-line",
+  "title": "Temperatura bajo cero",
+  "goal": "Interpretar la posición de un entero negativo respecto de cero.",
+  "instructions": "Ubica la temperatura de cuatro grados bajo cero. Explica qué significa estar a la izquierda de cero.",
+  "parameters": {
+    "min": -10,
+    "max": 10,
+    "step": 2,
+    "target": -4,
+    "prompt": "Ubica cuatro grados bajo cero."
+  },
+  "good": {
+    "value": -4
+  },
+  "bad": {
+    "value": 4
+  },
+  "level": "Secundaria",
+  "why": "Cada marca representa dos grados; cuatro bajo cero corresponde a -4, no +4."
+}

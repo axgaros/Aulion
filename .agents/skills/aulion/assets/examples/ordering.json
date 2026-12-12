@@ -1,0 +1,32 @@
+{
+  "type": "ordering",
+  "title": "Resolver y comprobar",
+  "goal": "Reconocer una secuencia de resolución de problemas.",
+  "instructions": "Ordena estos pasos según el método de cuatro etapas que indica el docente, desde leer hasta comprobar.",
+  "parameters": {
+    "items": [
+      "Leer el enunciado completo",
+      "Identificar datos y pregunta",
+      "Elegir operación y resolver",
+      "Comprobar resultado con los datos"
+    ]
+  },
+  "good": {
+    "order": [
+      "Leer el enunciado completo",
+      "Identificar datos y pregunta",
+      "Elegir operación y resolver",
+      "Comprobar resultado con los datos"
+    ]
+  },
+  "bad": {
+    "order": [
+      "Comprobar resultado con los datos",
+      "Elegir operación y resolver",
+      "Identificar datos y pregunta",
+      "Leer el enunciado completo"
+    ]
+  },
+  "level": "Primaria",
+  "why": "La consigna especifica el método; no pretende que sea la única estrategia matemática válida."
+}

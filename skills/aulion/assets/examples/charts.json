@@ -1,0 +1,32 @@
+{
+  "type": "charts",
+  "title": "Registro de semillas",
+  "goal": "Interpretar datos de una tabla y localizar la categoría de mayor valor.",
+  "instructions": "Los datos son inventados para practicar. Identifica qué bandeja contiene más semillas germinadas y explica cómo lo sabes.",
+  "parameters": {
+    "chartType": "bar",
+    "question": "max",
+    "categories": [
+      {
+        "label": "Bandeja A",
+        "value": 7
+      },
+      {
+        "label": "Bandeja B",
+        "value": 11
+      },
+      {
+        "label": "Bandeja C",
+        "value": 4
+      }
+    ]
+  },
+  "good": {
+    "label": "Bandeja B"
+  },
+  "bad": {
+    "label": "Bandeja A"
+  },
+  "level": "Primaria",
+  "why": "11 supera 7 y 4. Los datos son sintéticos, no un experimento real."
+}

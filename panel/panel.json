@@ -2,10 +2,12 @@
   "schema": 1,
   "id": "aulion",
   "name": "Aulion",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Prepara actividades docentes revisables con contexto local y validación explícita.",
   "author": "Aulion Deskathon",
-  "permissions": ["agent"],
+  "permissions": [
+    "agent"
+  ],
   "network": [],
   "sdk": 8,
   "contributes": {
@@ -18,7 +20,7 @@
     "actions": [
       {
         "name": "get_teacher_context",
-        "description": "Devuelve el contexto docente local acotado y la referencia curricular de la solicitud activa.",
+        "description": "Devuelve contexto docente y evidencias del lote vigente de la solicitud activa, o un código de error.",
         "kind": "read",
         "input": {
           "type": "object",
@@ -28,7 +30,9 @@
               "maxLength": 80
             }
           },
-          "required": ["requestId"]
+          "required": [
+            "requestId"
+          ]
         },
         "output": {
           "type": "object",
@@ -137,7 +141,12 @@
                   "maxLength": 64
                 }
               },
-              "required": ["id", "pdaText", "locator", "sha256"]
+              "required": [
+                "id",
+                "pdaText",
+                "locator",
+                "sha256"
+              ]
             },
             "revision": {
               "type": "string",
@@ -146,7 +155,10 @@
             "alignmentStatus": {
               "type": "string",
               "maxLength": 100,
-              "enum": ["verified", "unverified_requires_review"]
+              "enum": [
+                "verified",
+                "unverified_requires_review"
+              ]
             },
             "evaluationId": {
               "type": "string",
@@ -198,7 +210,12 @@
                     "maxLength": 40
                   }
                 },
-                "required": ["id", "label", "pageEvidenceIdsText", "state"]
+                "required": [
+                  "id",
+                  "label",
+                  "pageEvidenceIdsText",
+                  "state"
+                ]
               }
             },
             "evaluationPurpose": {
@@ -209,39 +226,25 @@
               "type": "string",
               "maxLength": 4000
             },
-            "explicitContext": {
-              "type": "boolean"
-            },
             "contextConfirmed": {
               "type": "boolean"
+            },
+            "error": {
+              "type": "string",
+              "maxLength": 20,
+              "enum": [
+                "invalid",
+                "conflict",
+                "not_found",
+                "failed"
+              ]
             }
-          },
-          "required": [
-            "requestId",
-            "contextId",
-            "workflow",
-            "objective",
-            "includeActivity",
-            "level",
-            "topic",
-            "phase",
-            "grade",
-            "field",
-            "durationMinutes",
-            "resources",
-            "preferences",
-            "reference",
-            "revision",
-            "alignmentStatus",
-            "evidenceIds",
-            "explicitContext",
-            "contextConfirmed"
-          ]
+          }
         }
       },
       {
         "name": "submit_activity",
-        "description": "Registra un intento versionado de clase y actividad. Un intento registrado no equivale a una propuesta validada ni aprobada.",
+        "description": "Registra una propuesta versionada o resultados por entrega (deliveryResults) del lote vigente, sin aprobar ni exportar.",
         "kind": "write",
         "input": {
           "type": "object",
@@ -277,7 +280,10 @@
             "alignmentStatus": {
               "type": "string",
               "maxLength": 100,
-              "enum": ["verified", "unverified_requires_review"]
+              "enum": [
+                "verified",
+                "unverified_requires_review"
+              ]
             },
             "includeActivity": {
               "type": "boolean"
@@ -312,7 +318,12 @@
                     "maxLength": 120
                   }
                 },
-                "required": ["label", "minutes", "instruction", "resource"]
+                "required": [
+                  "label",
+                  "minutes",
+                  "instruction",
+                  "resource"
+                ]
               }
             },
             "questions": {
@@ -368,157 +379,6 @@
             "evaluationId": {
               "type": "string",
               "maxLength": 80
-            },
-            "resultId": {
-              "type": "string",
-              "maxLength": 80
-            },
-            "evidenceIds": {
-              "type": "array",
-              "maxItems": 100,
-              "items": {
-                "type": "string",
-                "maxLength": 80
-              }
-            },
-            "transcribedText": {
-              "type": "string",
-              "maxLength": 4000
-            },
-            "items": {
-              "type": "array",
-              "maxItems": 100,
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "prompt": {
-                    "type": "string",
-                    "maxLength": 500
-                  },
-                  "response": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "expected": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "kind": {
-                    "type": "string",
-                    "maxLength": 40
-                  },
-                  "status": {
-                    "type": "string",
-                    "maxLength": 40
-                  },
-                  "maxScore": {
-                    "type": "number"
-                  },
-                  "awardedScore": {
-                    "type": "number"
-                  },
-                  "answer": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "correctAnswer": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "points": {
-                    "type": "number"
-                  },
-                  "score": {
-                    "type": "number"
-                  },
-                  "illegible": {
-                    "type": "boolean"
-                  },
-                  "procedure": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "ambiguousReason": {
-                    "type": "string",
-                    "maxLength": 500
-                  },
-                  "errorCode": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "feedback": {
-                    "type": "string",
-                    "maxLength": 1000
-                  }
-                },
-                "required": ["id"]
-              }
-            },
-            "procedures": {
-              "type": "array",
-              "maxItems": 100,
-              "items": {
-                "type": "string",
-                "maxLength": 1000
-              }
-            },
-            "ambiguousSegments": {
-              "type": "array",
-              "maxItems": 100,
-              "items": {
-                "type": "string",
-                "maxLength": 1000
-              }
-            },
-            "criteriaScores": {
-              "type": "array",
-              "maxItems": 100,
-              "items": {
-                "type": "object",
-                "properties": {
-                  "criterionId": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "score": {
-                    "type": "number"
-                  },
-                  "maxScore": {
-                    "type": "number"
-                  },
-                  "evidence": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "feedback": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "status": {
-                    "type": "string",
-                    "maxLength": 40
-                  }
-                },
-                "required": ["criterionId"]
-              }
-            },
-            "provisionalScore": {
-              "type": "number"
-            },
-            "maxScore": {
-              "type": "number"
-            },
-            "feedback": {
-              "type": "string",
-              "maxLength": 4000
-            },
-            "reviewState": {
-              "type": "string",
-              "maxLength": 40
             },
             "deliveryResults": {
               "type": "array",
@@ -576,11 +436,15 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["deliveryId", "evidenceIdsText"]
+                "required": [
+                  "deliveryId",
+                  "evidenceIdsText"
+                ]
               }
             },
-            "isOfficialGrade": {
-              "type": "boolean"
+            "evaluationPlanJson": {
+              "type": "string",
+              "maxLength": 4000
             }
           },
           "required": [
@@ -593,7 +457,7 @@
       },
       {
         "name": "get_activity_status",
-        "description": "Devuelve el estado de validacion acotado de un intento registrado y los diagnosticos necesarios para corregirlo.",
+        "description": "Devuelve estado, revisión y diagnósticos del intento de la solicitud activa; para fotos, resumen por entrega, o código de error.",
         "kind": "read",
         "input": {
           "type": "object",
@@ -607,7 +471,10 @@
               "maxLength": 80
             }
           },
-          "required": ["requestId", "attemptId"]
+          "required": [
+            "requestId",
+            "attemptId"
+          ]
         },
         "output": {
           "type": "object",
@@ -647,7 +514,11 @@
                     "maxLength": 300
                   }
                 },
-                "required": ["field", "code", "message"]
+                "required": [
+                  "field",
+                  "code",
+                  "message"
+                ]
               }
             },
             "warnings": {
@@ -669,7 +540,11 @@
                     "maxLength": 300
                   }
                 },
-                "required": ["field", "code", "message"]
+                "required": [
+                  "field",
+                  "code",
+                  "message"
+                ]
               }
             },
             "resultState": {
@@ -692,91 +567,6 @@
                 "maxLength": 80
               }
             },
-            "transcribedText": {
-              "type": "string",
-              "maxLength": 4000
-            },
-            "items": {
-              "type": "array",
-              "maxItems": 100,
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "prompt": {
-                    "type": "string",
-                    "maxLength": 500
-                  },
-                  "response": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "expected": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "kind": {
-                    "type": "string",
-                    "maxLength": 40
-                  },
-                  "status": {
-                    "type": "string",
-                    "maxLength": 40
-                  },
-                  "maxScore": {
-                    "type": "number"
-                  },
-                  "awardedScore": {
-                    "type": "number"
-                  },
-                  "answer": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "correctAnswer": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "points": {
-                    "type": "number"
-                  },
-                  "score": {
-                    "type": "number"
-                  },
-                  "illegible": {
-                    "type": "boolean"
-                  },
-                  "procedure": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "ambiguousReason": {
-                    "type": "string",
-                    "maxLength": 500
-                  },
-                  "errorCode": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "feedback": {
-                    "type": "string",
-                    "maxLength": 1000
-                  }
-                },
-                "required": ["id"]
-              }
-            },
-            "procedures": {
-              "type": "array",
-              "maxItems": 100,
-              "items": {
-                "type": "string",
-                "maxLength": 1000
-              }
-            },
             "ambiguousSegments": {
               "type": "array",
               "maxItems": 100,
@@ -785,47 +575,11 @@
                 "maxLength": 1000
               }
             },
-            "criteriaScores": {
-              "type": "array",
-              "maxItems": 100,
-              "items": {
-                "type": "object",
-                "properties": {
-                  "criterionId": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "score": {
-                    "type": "number"
-                  },
-                  "maxScore": {
-                    "type": "number"
-                  },
-                  "evidence": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "feedback": {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  "status": {
-                    "type": "string",
-                    "maxLength": 40
-                  }
-                },
-                "required": ["criterionId"]
-              }
-            },
             "provisionalScore": {
               "type": "number"
             },
             "maxScore": {
               "type": "number"
-            },
-            "feedback": {
-              "type": "string",
-              "maxLength": 4000
             },
             "deliveryResults": {
               "type": "array",
@@ -850,21 +604,28 @@
                     "maxLength": 40
                   }
                 },
-                "required": ["resultId", "deliveryId", "evidenceIdsText", "reviewState"]
+                "required": [
+                  "resultId",
+                  "deliveryId",
+                  "evidenceIdsText",
+                  "reviewState"
+                ]
               }
             },
             "isOfficialGrade": {
               "type": "boolean"
+            },
+            "error": {
+              "type": "string",
+              "maxLength": 20,
+              "enum": [
+                "invalid",
+                "conflict",
+                "not_found",
+                "failed"
+              ]
             }
-          },
-          "required": [
-            "requestId",
-            "attemptId",
-            "revision",
-            "state",
-            "errors",
-            "warnings"
-          ]
+          }
         }
       }
     ]

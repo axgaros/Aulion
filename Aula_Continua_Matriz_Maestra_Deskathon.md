@@ -4,7 +4,7 @@
 **Revisión 4 — corrección de identidad y equipo; conserva la revisión 3 y sus IDs.**  
 **Estado:** especificación vigente; no implementación.  
 **Nombre definitivo:** Aulion.
-**Ruta de trabajo:** `C:\Users\axelg\Documents\Aulion`.
+**Ruta de trabajo:** `<ruta-local-del-proyecto>`.
 
 > **DECISIONES DEFINITIVAS DEL PROPIETARIO (10 dic 2026).** Presupuesto DeepSeek total USD 10: USD 8 para desarrollo y USD 2 de reserva para contingencias/demo. DS-00, DS-01, DS-02, DS-03 y DS-04 usarán `deepseek-flash` con razonamiento `high`, incluido frontend; Pro requiere autorización expresa y Max no está autorizado. El cliente de desarrollo es Codex. El repositorio GitHub ya existe y es público. Máximo tres subagentes simultáneos además del orquestador. DS-04 interviene por hitos. El catálogo funcional U01–U45/I01–I14 permanece aprobado e intacto. El frontend seguirá el lenguaje visual de los Community Panels de Deska. Estas decisiones prevalecen sobre menciones históricas contradictorias.
 
@@ -421,6 +421,6 @@ Los enlaces F1–F16 sustentan el contexto o las posibilidades técnicas; las de
 - Este documento conserva las 38 capacidades y las 12 necesidades, con decisiones nuevas por ID. Lo descartado no debe implementarse en Deskathon. Se puede reconsiderar después únicamente por mandato explícito.
 - El núcleo cambió de evaluación fotográfica y seguimiento académico a **producción y adaptación de materiales sin datos personales**, porque reduce seguridad, dependencias y fricción. La evaluación sintética queda como opcional, no como promesa.
 - No se han probado Deska, los modelos, MCP, formatos LMS ni aceptación por docentes; la documentación confirma mecanismos, no nuestra implementación. No se ha realizado nueva investigación de campo. Las fuentes antiguas se conservan con sus límites. La originalidad es hipótesis, no puntuación.
-- Ruta local declarada: `C:\Users\axelg\Documents\Aulion`. El remoto GitHub todavía no se ha creado/verificado. DS-00 debe versionar esta copia y el roadmap en el repositorio. No se ha publicado, creado repo ni configurado software en el equipo del usuario.
+- Ruta local declarada: `<ruta-local-del-proyecto>`. El remoto GitHub todavía no se ha creado/verificado. DS-00 debe versionar esta copia y el roadmap en el repositorio. No se ha publicado, creado repo ni configurado software en el equipo del usuario.
 
 **Decisión final: un panel, una tarea supervisada, pocos procedimientos educativos y un material real utilizable. Todo lo demás debe demostrar su necesidad antes de convertirse en código.**

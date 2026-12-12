@@ -1,0 +1,382 @@
+{
+  "results": [
+    {
+      "case": "nav Inicio 1440x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Mis clases 1440x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Actividades 1440x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Evaluaciones 1440x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materiales 1440x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materias 1440x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Grupos 1440x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Preferencias 1440x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Inicio 1200x720",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Mis clases 1200x720",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Actividades 1200x720",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Evaluaciones 1200x720",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materiales 1200x720",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materias 1200x720",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Grupos 1200x720",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Preferencias 1200x720",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Inicio 960x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Mis clases 960x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Actividades 960x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Evaluaciones 960x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materiales 960x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materias 960x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Grupos 960x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Preferencias 960x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Inicio 700x1000",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Mis clases 700x1000",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Actividades 700x1000",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Evaluaciones 700x1000",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materiales 700x1000",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materias 700x1000",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Grupos 700x1000",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Preferencias 700x1000",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Inicio 600x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Mis clases 600x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Actividades 600x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Evaluaciones 600x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materiales 600x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materias 600x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Grupos 600x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Preferencias 600x900",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Inicio 1440x480",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Mis clases 1440x480",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Actividades 1440x480",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Evaluaciones 1440x480",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materiales 1440x480",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materias 1440x480",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Grupos 1440x480",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Preferencias 1440x480",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Inicio 390x844",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Mis clases 390x844",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Actividades 390x844",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Evaluaciones 390x844",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materiales 390x844",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materias 390x844",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Grupos 390x844",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Preferencias 390x844",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Inicio 320x700",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Mis clases 320x700",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Actividades 320x700",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Evaluaciones 320x700",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materiales 320x700",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Materias 320x700",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Grupos 320x700",
+      "result": "PASS"
+    },
+    {
+      "case": "nav Preferencias 320x700",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset assessment",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset charts",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset classification",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset cloze",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset diagram",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset flashcards",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset fraction-lab",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset geometry",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset matching",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset number-line",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset ordering",
+      "result": "PASS"
+    },
+    {
+      "case": "example good/bad/reset timeline",
+      "result": "PASS"
+    },
+    {
+      "case": "math reproducibility, invalid range, save + human approve",
+      "result": "PASS"
+    },
+    {
+      "case": "material regeneration, cancel, layout",
+      "result": "PASS"
+    },
+    {
+      "case": "reopen stored snapshot",
+      "result": "PASS"
+    },
+    {
+      "case": "onboarding source text and relative path handoff",
+      "result": "PASS"
+    },
+    {
+      "case": "onboarding save Inicio rápido",
+      "result": "PASS"
+    },
+    {
+      "case": "onboarding save Configuración completa",
+      "result": "PASS"
+    },
+    {
+      "case": "onboarding save Desde mis materiales",
+      "result": "PASS"
+    },
+    {
+      "case": "matching to flashcards through UI, provenance and original",
+      "result": "PASS"
+    },
+    {
+      "case": "question subset through UI, no mutation",
+      "result": "PASS"
+    },
+    {
+      "case": "evaluation evidence, pending not zero, explicit zero, approval and CSV",
+      "result": "PASS"
+    },
+    {
+      "case": "evaluation batch retry reaches host without ReferenceError",
+      "result": "PASS"
+    },
+    {
+      "case": "evaluation draft survives render and submits complete context",
+      "result": "PASS"
+    },
+    {
+      "case": "activities inherit academic context and filter incompatible groups",
+      "result": "PASS"
+    },
+    {
+      "case": "sidebar tree keeps teacher expansion after navigation",
+      "result": "PASS"
+    },
+    {
+      "case": "keyboard entry and visible-control accessible names",
+      "result": "PASS"
+    },
+    {
+      "case": "light and dark color schemes both render",
+      "result": "PASS"
+    },
+    {
+      "case": "zero javascript errors",
+      "result": "PASS"
+    },
+    {
+      "case": "zero external network requests",
+      "result": "PASS"
+    }
+  ],
+  "pageerrors": [],
+  "externalRequests": []
+}

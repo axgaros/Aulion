@@ -1,0 +1,54 @@
+{
+  "templateVersion": 1,
+  "type": "geometry",
+  "label": "Geometría",
+  "metadata": {
+    "title": "text 1–120",
+    "goal": "text 1–500",
+    "instructions": "text 1–1000"
+  },
+  "parameterSchema": {
+    "kind": "record",
+    "fields": {
+      "shape": {
+        "kind": "enum",
+        "values": [
+          "rectangle",
+          "square",
+          "triangle"
+        ]
+      },
+      "question": {
+        "kind": "enum",
+        "values": [
+          "area",
+          "perimeter"
+        ]
+      },
+      "width": {
+        "kind": "integer",
+        "min": 1
+      },
+      "height": {
+        "kind": "integer",
+        "min": 1
+      },
+      "base": {
+        "kind": "integer",
+        "min": 1
+      },
+      "unit": {
+        "kind": "text",
+        "max": 12,
+        "required": false
+      }
+    }
+  },
+  "rules": [
+    "Calcular área o perímetro a partir de dimensiones.",
+    "Rectángulo: width y height; cuadrado: width (height igual si se da); triángulo: base y height, sólo área. Dimensiones 1–1000.",
+    "Usar unidades coherentes; no prometer perímetro triangular."
+  ],
+  "example": "../examples/geometry.json",
+  "wireLimit": 4000
+}

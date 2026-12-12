@@ -1,3 +1,4 @@
+import {validateReferencePaths} from "./reference-paths.js";
 export const STORAGE_KEY = "aulion.p0";
 export const RECOVERY_KEY = "aulion.p0.recovery";
 export const SNAPSHOT_SCHEMA_VERSION = 4;
@@ -446,6 +447,7 @@ function validateProfile(profile, errors, schemaVersion = SNAPSHOT_SCHEMA_VERSIO
     return;
   }
 
+  if (profile.referencePaths !== undefined && !validateReferencePaths(profile.referencePaths)) addError(errors,"profile.referencePaths","invalid_structure","Rutas relativas no válidas.");
   if (!isIdentifier(profile.id)) {
     addError(errors, "profile.id", "invalid_identifier", "profile.id no es un token válido.");
   }
@@ -964,12 +966,13 @@ function validateRequest(request, index, errors, schemaVersion = SNAPSHOT_SCHEMA
   if (!Array.isArray(request.attempts)) {
     addError(errors, `${field}.attempts`, "invalid_structure", "attempts debe ser un arreglo.");
   } else {
-    if (request.attempts.length > SNAPSHOT_LIMITS.attemptsPerRequest) {
+    const attemptLimit = request.workflow === "photo_evaluation" ? 100 : SNAPSHOT_LIMITS.attemptsPerRequest;
+    if (request.attempts.length > attemptLimit) {
       addError(
         errors,
         `${field}.attempts`,
         "limit_exceeded",
-        `Cada solicitud admite ${SNAPSHOT_LIMITS.attemptsPerRequest} intentos.`,
+        `Esta solicitud admite ${attemptLimit} intentos.`,
       );
     }
 

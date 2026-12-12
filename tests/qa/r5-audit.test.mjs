@@ -214,6 +214,8 @@ test("QA-R5-02: generated teacher context matches the frozen reference wire shap
   const prepared = await view.ports().onPrepareRequest({
     requestText: "Preparar una clase sobre fracciones.",
     topic: "Fracciones equivalentes",
+    objective: "Comprender y comparar fracciones equivalentes.",
+    classId: "class-1",
     durationMinutes: 30,
     resources: ["papel"],
     componentType: "",
@@ -276,6 +278,8 @@ test("QA-R5-03: a generated activity inherits the selected class subject", async
   await view.ports().onPrepareRequest({
     requestText: "Preparar una clase sobre fracciones.",
     topic: "Fracciones equivalentes",
+    objective: "Comprender y comparar fracciones equivalentes.",
+    classId: "class-1",
     durationMinutes: 30,
     resources: ["papel"],
     componentType: "",

@@ -1,14 +1,5 @@
-# Pedagogía operativa
+# Pedagogía operativa — índice compatible
 
-- Objetivo observable → evidencia de desempeño → actividad → feedback.
-- Principiante: ejemplo resuelto y retiro gradual.
-- Repaso: recuperación con feedback.
-- Comprensión: comparación, autoexplicación y caso nuevo.
-- Exploración: predicción, manipulación, observación y explicación.
-- No uses todas las mecánicas en una sesión.
-- No infieras estilos de aprendizaje, diagnósticos ni rasgos de alumnos.
-- Una clase sin actividad sigue necesitando una secuencia pedagógica válida, propósito y evidencia; no necesita preguntas ni componente interactivo.
-- Las preguntas son opcionales salvo que la tarea solicite una actividad que las requiera.
-- No inventes puntuaciones de calidad o dominio; la rúbrica humana y la evidencia del objetivo mandan.
+El procedimiento completo está en [pedagogy/PROCEDURE.md](pedagogy/PROCEDURE.md). Para edad y grado consulta [LEVELS.md](pedagogy/LEVELS.md); para dominio de contenido [DISCIPLINES.md](pedagogy/DISCIPLINES.md).
 
-Para evaluación, usa claves cuando exista una respuesta verificable; usa rúbricas para desempeño complejo y listas de cotejo para presencia de criterios. Toda puntuación es provisional hasta la revisión docente.
+Reglas mínimas: objetivo observable → evidencia → experiencia → feedback. Usa ejemplos resueltos con retiro gradual para principiantes, recuperación con retroalimentación para repaso, contraste y casos nuevos para comprensión, y predicción–observación–explicación para exploración. No infieras estilos de aprendizaje ni diagnósticos. Una clase sin actividad no genera componente ni preguntas. Evalúa con clave sólo si es verificable; rúbrica y lista requieren criterio humano. Toda puntuación es provisional. No rellenes estructuras por cumplir una cuota.

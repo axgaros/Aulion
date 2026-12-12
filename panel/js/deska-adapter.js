@@ -1,3 +1,5 @@
+import manifest from "../panel.json" with { type: "json" };
+
 const ACTION_NAMES = Object.freeze([
   "get_teacher_context",
   "submit_activity",
@@ -5,7 +7,14 @@ const ACTION_NAMES = Object.freeze([
 ]);
 
 const ERROR_CODES = new Set([
+  "invalid",
   "invalid_input",
+  "invalid_state",
+  "evaluation_mismatch",
+  "delivery_mismatch",
+  "limit_exceeded",
+  "result_conflict",
+  "invalid_transition",
   "conflict",
   "not_found",
   "failed",
@@ -17,7 +26,14 @@ const ERROR_CODES = new Set([
 ]);
 
 const WIRE_ERRORS = Object.freeze({
-  invalid_input: "invalid_input",
+  invalid: "invalid",
+  invalid_input: "invalid",
+  invalid_state: "invalid",
+  evaluation_mismatch: "invalid",
+  delivery_mismatch: "invalid",
+  limit_exceeded: "invalid",
+  result_conflict: "conflict",
+  invalid_transition: "conflict",
   conflict: "conflict",
   not_found: "not_found",
   failed: "failed",
@@ -77,17 +93,36 @@ function isPayload(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+const READ_SCHEMAS = new Map(manifest.agent.actions.filter((a) => a.kind === "read").map((a) => [a.name, a.output]));
+
+function wireMatches(schema, value) {
+  if (schema.type === "object") {
+    return isPayload(value) && (schema.required ?? []).every((k) => Object.hasOwn(value, k)) &&
+      Object.entries(value).every(([k, v]) => Object.hasOwn(schema.properties, k) && wireMatches(schema.properties[k], v));
+  }
+  if (schema.type === "array") return Array.isArray(value) && value.length <= schema.maxItems && value.every((v) => wireMatches(schema.items, v));
+  if (schema.type === "string") return typeof value === "string" && value.length <= schema.maxLength && (!schema.enum || schema.enum.includes(value));
+  if (schema.type === "integer") return Number.isInteger(value);
+  if (schema.type === "number") return typeof value === "number" && Number.isFinite(value);
+  if (schema.type === "boolean") return typeof value === "boolean";
+  return false;
+}
+
+function failure(action, code) {
+  return READ_SCHEMAS.has(action) ? { error: code } : { ok: false, error: code };
+}
+
 function normalizeResponse(action, payload) {
   if (!isPayload(payload)) {
-    return { ok: false, error: "failed" };
+    return failure(action, "failed");
   }
 
   if (payload.ok === false) {
     const code =
-      typeof payload.error === "string" && WIRE_ERRORS[payload.error]
+      typeof payload.error === "string" && Object.hasOwn(WIRE_ERRORS, payload.error)
         ? WIRE_ERRORS[payload.error]
         : "failed";
-    return { ok: false, error: code };
+    return failure(action, code);
   }
 
   if (action === "submit_activity") {
@@ -103,6 +138,12 @@ function normalizeResponse(action, payload) {
     return { ok: true, revision: payload.revision };
   }
 
+  const schema = READ_SCHEMAS.get(action);
+  // A failed read is explicit, never a fabricated empty context. Check both JSON and
+  // an upper bound for escaping by the host; no silent truncation of teacher data.
+  if (!schema || !wireMatches(schema, payload)) return failure(action, "failed");
+  const serialized = JSON.stringify(payload);
+  if (serialized.length > 65536 || serialized.replace(/[<>&]/g, "\\u0000").length > 65536) return failure(action, "failed");
   return payload;
 }
 
@@ -166,7 +207,7 @@ export function createDeskaAdapter(client = getDefaultClient()) {
 
     try {
       if (typeof handler !== "function") {
-        payload = { ok: false, error: "invalid_input" };
+        payload = { ok: false, error: "invalid" };
       } else {
         try {
           payload = await handler(input, { action, callId, client });
@@ -215,7 +256,14 @@ export function createDeskaAdapter(client = getDefaultClient()) {
       throw new TypeError("file must be a Blob or File");
     }
 
-    return client.files.put(file);
+    const kept = await client.files.put(file);
+    // SDK returns metadata. A legacy string is accepted for older fixtures/hosts,
+    // but no object or missing identifier may enter persistence as an ID.
+    const id = typeof kept === "string" ? kept : kept?.id;
+    if (typeof id !== "string" || !id.trim() || id.trim() !== id || id.length > 120 || /[\p{Cc}\p{Cf}]/u.test(id)) {
+      throw new Error("files.put no devolvió un identificador válido.");
+    }
+    return id;
   }
 
   async function removeFile(fileId) {

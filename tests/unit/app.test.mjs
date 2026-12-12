@@ -120,7 +120,7 @@ function createFakeDeska(initialStored = null, options = {}) {
       },
       async put(file) {
         uploadedFiles.push(file);
-        return `file-image-${uploadedFiles.length}`;
+        return { id: `file-image-${uploadedFiles.length}`, type: file.type, size: file.size, createdAt: 1 };
       },
       async remove(fileId) {
         removedFiles.push(fileId);
@@ -359,17 +359,17 @@ test("practice evaluation prepares criteria-driven work but no official grade", 
   assert.equal(result.ok, true);
   assert.equal(state.domain.requests.at(-1).workflow, "evaluation");
   assert.match(fake.offers[0].text, /No emitas notas oficiales/i);
-  assert.match(fake.offers[0].text, /evaluationPlan.mode=rubric/);
+  assert.match(fake.offers[0].text, /evaluationPlanJson.*mode=rubric/);
 
   const evaluationRequest = state.domain.requests.at(-1);
-  await fake.call("rubric-submit", "submit_activity", {
+  const rubricWrite = await fake.call("rubric-submit", "submit_activity", {
     requestId: evaluationRequest.requestId,
     attemptId: "rubric-attempt-1",
     baseRevision: "r0",
     kind: "evaluation",
     title: "Rúbrica de comparación de fracciones",
     objective: activity.objective,
-    referenceId: evaluationRequest.reference?.id ?? null,
+    ...(evaluationRequest.reference?.id ? { referenceId: evaluationRequest.reference.id } : {}),
     alignmentStatus: evaluationRequest.alignmentStatus,
     includeActivity: true,
     segments: [{
@@ -379,7 +379,7 @@ test("practice evaluation prepares criteria-driven work but no official grade", 
       resource: "papel",
     }],
     questions: [],
-    evaluationPlan: {
+    evaluationPlanJson: JSON.stringify({
       mode: "rubric",
       criteria: [{
         id: "comparison",
@@ -389,8 +389,9 @@ test("practice evaluation prepares criteria-driven work but no official grade", 
           { label: "Logrado", points: 2, description: "Justifica con productos cruzados." },
         ],
       }],
-    },
+    }),
   });
+  assert.deepEqual(rubricWrite.payload, { ok: true, revision: "r1" });
   assert.equal((await view.getPorts().onApprove()).ok, true);
   assert.equal((await view.getPorts().onSaveEvaluationPlan()).ok, true);
   assert.equal(
@@ -709,7 +710,7 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
   });
   assert.equal(status.payload.evaluationId, request.evaluationId);
   assert.equal(status.payload.provisionalScore, 2);
-  assert.equal(status.payload.resultState, "provisional");
+  assert.equal(status.payload.resultState, "needs_review");
   assert.equal(status.payload.ambiguousSegments.length, 1);
   assert.equal(status.payload.isOfficialGrade, false);
   assert.deepEqual(
@@ -879,7 +880,8 @@ test("R7 conserva criterios separados y varias entregas en una sola evaluación"
     ),
     [],
   );
-  assert.equal(context.payload.criteriaText, "");
+  assert.match(context.payload.criteriaText, /Criterio: respuesta y procedimiento/);
+  assert.match(fake.offers.at(-1).text, /Criterio: respuesta y procedimiento/);
   assert.equal(context.payload.criteriaConfirmed, true);
   assert.equal(context.payload.criteriaAttachmentIds.length, 1);
   assert.equal(context.payload.deliveries.length, 2);
@@ -900,7 +902,7 @@ test("R7 conserva criterios separados y varias entregas en una sola evaluación"
       itemsJson: "{}",
     }],
   });
-  assert.deepEqual(malformedWire.payload, { ok: false, error: "invalid_input" });
+  assert.deepEqual(malformedWire.payload, { ok: false, error: "invalid" });
 
   const submitted = await fake.call("r7-results", "submit_activity", {
     requestId: request.requestId,
@@ -982,11 +984,10 @@ test("R8 prepares one six-image offer at a time without replacing silently", asy
     criteriaConfirmed: true,
     consent: true,
     files,
-    deliveries: [{
-      id: "delivery-r8",
-      label: "Trabajo 01",
-      fileIndexes: files.map((_, index) => index),
-    }],
+    deliveries: [
+      { id: "delivery-r8-a", label: "Trabajo 01", fileIndexes: [0,1,2,3,4,5] },
+      { id: "delivery-r8-b", label: "Trabajo 02", fileIndexes: [6,7] },
+    ],
   });
 
   assert.equal(submitted.ok, true);
@@ -995,13 +996,24 @@ test("R8 prepares one six-image offer at a time without replacing silently", asy
   assert.equal(fake.offers.length, 1);
   assert.equal(fake.offers[0].files.length, 6);
 
-  const next = await view.getPorts().onPrepareNextEvaluationBatch(
-    submitted.evaluationId,
-  );
+  const retry = await view.getPorts().onPrepareNextEvaluationBatch(submitted.evaluationId);
+  assert.equal(retry.ok, true);
+  assert.equal(retry.batchCursor, 0);
+  assert.deepEqual(fake.offers[1].files, fake.offers[0].files);
+  const context = (await fake.call("first-context", "get_teacher_context", {requestId:submitted.requestId})).payload;
+  assert.equal(context.evidenceIds.length, 6);
+  const write = await fake.call("first-result", "submit_activity", {
+    requestId:submitted.requestId, attemptId:"r9-batch-a", baseRevision:context.revision, kind:"photo_evaluation", evaluationId:submitted.evaluationId,
+    deliveryResults:context.deliveries.map(d=>({deliveryId:d.id,evidenceIdsText:d.pageEvidenceIdsText,itemsJson:"[]",reviewState:"needs_review"})),
+  });
+  assert.deepEqual(write.payload,{ok:true,revision:"r1"});
+  assert.equal(view.getPorts().getState().domain.evaluations[0].batchCursor,1);
+  const next = await view.getPorts().onPrepareNextEvaluationBatch(submitted.evaluationId);
   assert.equal(next.ok, true);
+  assert.equal(next.batchCursor, 1);
   assert.equal(next.batchTotal, 2);
   assert.equal(next.nextBatchAvailable, false);
-  assert.equal(fake.offers.length, 2);
-  assert.equal(fake.offers[1].files.length, 2);
+  assert.equal(fake.offers.length, 3);
+  assert.equal(fake.offers[2].files.length, 2);
   app.destroy();
 });

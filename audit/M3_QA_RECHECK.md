@@ -4,7 +4,7 @@
 
 **Auditor:** DS-04, QA independiente
 
-**Worktree:** `C:\Users\axelg\.codex\worktrees\0e6e\Aulion`
+**Worktree:** `<worktree-aislado-de-Aulion>`
 
 **Commit auditado:** `5f2eb119f4aae459a2562c53400d9a5686350488` (`fix:address-m3-qa-findings`)
 
