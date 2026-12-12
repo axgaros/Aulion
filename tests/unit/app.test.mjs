@@ -603,6 +603,9 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
     ambiguousSegments: ["La segunda respuesta no es legible."],
     reviewState: "approved",
     isOfficialGrade: false,
+    teacherCorrections: [
+      { itemId: "q2", awardedScore: 2, feedback: "Intento no autorizado." },
+    ],
   });
   assert.deepEqual(submitted.payload, { ok: true, revision: "r1" });
 
@@ -615,6 +618,10 @@ test("R6 registra múltiples evidencias, devuelve resultado estructurado y elimi
   assert.equal(status.payload.resultState, "provisional");
   assert.equal(status.payload.ambiguousSegments.length, 1);
   assert.equal(status.payload.isOfficialGrade, false);
+  assert.deepEqual(
+    view.getPorts().getState().domain.evaluationResults[0].teacherCorrections,
+    [],
+  );
 
   const resultId = status.payload.resultId;
   const reviewed = await view.getPorts().onReviewEvaluationResult(

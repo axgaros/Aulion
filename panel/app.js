@@ -606,7 +606,7 @@ export async function createAulionApp(deska, root, options = {}) {
             errors: input.errors,
             feedback: input.feedback,
             reviewState: reviewStateFromAgent(input.reviewState),
-            teacherCorrections: input.teacherCorrections,
+            teacherCorrections: [],
             aggregates: input.aggregates,
           });
           if (!created.ok) {
