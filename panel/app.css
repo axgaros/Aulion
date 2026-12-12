@@ -100,7 +100,9 @@ body {
 }
 
 body {
-  overflow: hidden;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--aulion-bg);
   color: var(--aulion-text);
   font-family: var(--aulion-font-ui);
@@ -281,19 +283,20 @@ code {
 
 .aulion-root {
   width: 100%;
-  height: 100vh;
-  height: 100dvh;
+  height: auto;
+  min-height: 100dvh;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   background: var(--aulion-bg);
+  scrollbar-gutter: stable;
 }
 
 .aulion-shell {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: 100%;
+  height: auto;
+  min-height: 100dvh;
   min-width: 0;
-  min-height: 0;
 }
 
 .workspace-sidebar {
@@ -736,7 +739,7 @@ code {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
-  min-height: 0;
+  min-height: 100dvh;
   background: var(--aulion-bg);
 }
 
@@ -852,7 +855,7 @@ code {
   gap: 12px;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: visible;
   overscroll-behavior: contain;
   padding: 10px;
   scroll-behavior: smooth;
@@ -1421,14 +1424,13 @@ code {
 
 .onboarding-panel {
   border-color: color-mix(in srgb, var(--aulion-accent) 40%, var(--aulion-border));
-  box-shadow: inset 3px 0 0 var(--aulion-accent);
 }
 
 .onboarding-shell {
   display: grid;
   min-height: 100%;
   grid-template-rows: auto minmax(0, 1fr);
-  overflow: auto;
+  overflow: visible;
   background: var(--aulion-bg);
 }
 
@@ -2331,13 +2333,17 @@ code {
   .aulion-shell {
     grid-template-rows: minmax(0, 1fr);
     grid-template-columns: 192px minmax(0, 1fr);
+    min-height: 100dvh;
   }
 
   .workspace-sidebar {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    height: 100%;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
     border-right: 1px solid var(--aulion-border);
     border-bottom: 0;
     padding: 11px 8px 9px;
@@ -2400,13 +2406,13 @@ code {
   }
 
   .toolbar {
-    grid-template-columns: minmax(220px, 1fr) minmax(280px, 0.9fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: end;
     padding: 9px 10px;
   }
 
   .filter-row {
-    grid-template-columns: repeat(2, minmax(110px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .content-columns {
@@ -2466,6 +2472,10 @@ code {
   .workspace {
     gap: 16px;
     padding: 18px;
+  }
+
+  .toolbar {
+    grid-template-columns: minmax(220px, 1fr) minmax(280px, 0.9fr);
   }
 
   .workspace-content {

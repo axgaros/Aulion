@@ -4840,6 +4840,29 @@ function buildProfileForm(documentRef, workspace, options, { onboarding = false 
     help: "Puedes seleccionar varios. Educación superior, universidad y posgrado no forman parte de Aulion.",
   });
   levelGroup.classList.add("form-field--wide");
+  const gradesField = makeFormField(documentRef, {
+    label: "Grados",
+    name: "grades",
+    value: grades.join(", "),
+    placeholder: "Ej. 1, 2, 3",
+    help: "Aplica a preescolar, primaria y secundaria.",
+  });
+  gradesField.dataset.profileStage = "grades";
+  const semestersField = makeFormField(documentRef, {
+    label: "Semestres",
+    name: "semesters",
+    value: semesters.join(", "),
+    placeholder: "Ej. 1, 3, 5",
+    help: "Aplica a media superior.",
+  });
+  semestersField.dataset.profileStage = "semesters";
+  const stageHint = makeElement(
+    documentRef,
+    "p",
+    "field-help form-field--wide",
+    "Selecciona al menos un nivel para mostrar grados o semestres.",
+  );
+  stageHint.dataset.profileStageHint = "true";
   grid.append(
     levelGroup,
     makeSelect(documentRef, {
@@ -4856,20 +4879,9 @@ function buildProfileForm(documentRef, workspace, options, { onboarding = false 
         })),
       ],
     }),
-    makeFormField(documentRef, {
-      label: "Grados",
-      name: "grades",
-      value: grades.join(", "),
-      placeholder: "Ej. 1, 2, 3",
-      help: "Separados por comas. Usa este campo para preescolar, primaria y secundaria.",
-    }),
-    makeFormField(documentRef, {
-      label: "Semestres",
-      name: "semesters",
-      value: semesters.join(", "),
-      placeholder: "Ej. 1, 3, 5",
-      help: "Aplica cuando la organización académica use semestres.",
-    }),
+    gradesField,
+    semestersField,
+    stageHint,
     makeFormField(documentRef, {
       label: "Materias o asignaturas",
       name: "subjects",
@@ -4913,6 +4925,36 @@ function buildProfileForm(documentRef, workspace, options, { onboarding = false 
       help: "Estas preferencias orientan la generación; puedes cambiarlas después.",
     }),
   );
+
+  const levelInputs = Array.from(
+    levelGroup.querySelectorAll('input[name="levels"]'),
+  );
+  const updateStageFields = () => {
+    const selectedLevels = new Set(
+      levelInputs
+        .filter((input) => input.checked)
+        .map((input) => input.value),
+    );
+    const hasGrades = ["preschool", "primary", "secondary"].some(
+      (level) => selectedLevels.has(level),
+    );
+    const hasSemesters = selectedLevels.has("high_school");
+    gradesField.hidden = !hasGrades;
+    semestersField.hidden = !hasSemesters;
+    stageHint.hidden = hasGrades || hasSemesters;
+    for (const control of gradesField.querySelectorAll("input")) {
+      control.disabled = !hasGrades;
+      control.required = false;
+    }
+    for (const control of semestersField.querySelectorAll("input")) {
+      control.disabled = !hasSemesters;
+      control.required = false;
+    }
+  };
+  for (const input of levelInputs) {
+    input.addEventListener("change", updateStageFields);
+  }
+  updateStageFields();
 
   const organizationHelp = makeElement(
     documentRef,

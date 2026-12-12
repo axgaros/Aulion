@@ -31,6 +31,11 @@ DS-04 emitió un primer NO-GO con dos P0 y cinco P1.
 - Resultados por `deliveryId` y documento con `deliveryResults`.
 - Revisión y aprobación secuencial; el agente no puede aprobar.
 - Error parcial conserva entregas completas y devuelve `retryDeliveryIds`.
+- El panel usa scroll vertical de página en Deska, conserva la barra lateral
+  sticky en anchos grandes y no reduce tipografías ni controles.
+- El onboarding oculta Grados para media superior, oculta Semestres para
+  preescolar/primaria/secundaria y muestra ambos cuando corresponde.
+- Se retiró la línea decorativa de acento del borde del onboarding.
 
 ## 3. Hallazgos DS-04 y cierre
 

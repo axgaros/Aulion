@@ -95,7 +95,7 @@ const fakeSdk = `(() => {
   const uploads = [];
   let stored = ${JSON.stringify(initialSnapshot)};
   const onboarding = new URLSearchParams(location.search).has("onboarding");
-  const onboardingStored = ${JSON.stringify(onboardingSnapshot)};
+  let onboardingStored = ${JSON.stringify(onboardingSnapshot)};
   const failures = [];
 
   window.deska = {
@@ -136,7 +136,10 @@ const fakeSdk = `(() => {
           : null;
       },
       async set(key, value) {
-        if (key === "aulion.p0" && !onboarding) stored = value;
+        if (key === "aulion.p0") {
+          if (onboarding) onboardingStored = value;
+          else stored = value;
+        }
       },
     },
   };
@@ -578,6 +581,54 @@ try {
   assert(onboardingState.present, "onboarding is not present on a clean workspace");
   assert(onboardingState.state === "new", "clean onboarding state is incorrect");
   assert(!onboardingState.sidebar, "workspace sidebar is visible before onboarding");
+  const stageStates = await evaluate(`(() => {
+    const form = document.querySelector("#aulion-onboarding form");
+    const grades = form?.querySelector('[data-profile-stage="grades"]');
+    const semesters = form?.querySelector('[data-profile-stage="semesters"]');
+    if (!form || !grades || !semesters) return null;
+    const initial = { grades: !grades.hidden, semesters: !semesters.hidden };
+    const primary = form.querySelector('input[name="levels"][value="primary"]');
+    const highSchool = form.querySelector('input[name="levels"][value="high_school"]');
+    primary.checked = true;
+    primary.dispatchEvent(new Event("change", { bubbles: true }));
+    const basic = { grades: !grades.hidden, semesters: !semesters.hidden };
+    primary.checked = false;
+    primary.dispatchEvent(new Event("change", { bubbles: true }));
+    highSchool.checked = true;
+    highSchool.dispatchEvent(new Event("change", { bubbles: true }));
+    const high = { grades: !grades.hidden, semesters: !semesters.hidden };
+    primary.checked = true;
+    primary.dispatchEvent(new Event("change", { bubbles: true }));
+    return { initial, basic, high, both: { grades: !grades.hidden, semesters: !semesters.hidden } };
+  })()`);
+  assert(
+    stageStates &&
+      !stageStates.initial.grades &&
+      !stageStates.initial.semesters &&
+      stageStates.basic.grades &&
+      !stageStates.basic.semesters &&
+      !stageStates.high.grades &&
+      stageStates.high.semesters &&
+      stageStates.both.grades &&
+      stageStates.both.semesters,
+    "profile stage fields do not follow the selected education levels",
+  );
+  const scrollState = await evaluate(`(() => {
+    const scroller = document.scrollingElement;
+    const before = scroller.scrollHeight - scroller.clientHeight;
+    scroller.scrollTop = Math.min(500, before);
+    return {
+      before,
+      after: scroller.scrollTop,
+      bodyOverflow: getComputedStyle(document.body).overflowY,
+    };
+  })()`);
+  assert(
+    scrollState.before > 0 &&
+      scrollState.after > 0 &&
+      scrollState.bodyOverflow === "auto",
+    "onboarding content does not scroll vertically",
+  );
   const onboardingResponsive = [];
   for (const width of [360, 600, 900]) {
     await send("Emulation.setDeviceMetricsOverride", {
@@ -587,6 +638,10 @@ try {
       mobile: false,
     });
     await new Promise((resolve) => setTimeout(resolve, 60));
+    await evaluate(`(() => {
+      document.scrollingElement.scrollTop = 0;
+      return document.scrollingElement.scrollTop;
+    })()`);
     await capture(`r7-onboarding-light-${width}.png`);
     onboardingResponsive.push(await evaluate(`({
       width: ${width},
@@ -597,6 +652,34 @@ try {
   assert(
     onboardingResponsive.every((item) => item.overflow <= 1 && item.onboarding),
     "onboarding responsive gate failed",
+  );
+  const onboardingExit = await evaluate(`(() => {
+    const form = document.querySelector("#aulion-onboarding form");
+    if (!form) return false;
+    const primary = form.querySelector('input[name="levels"][value="primary"]');
+    const highSchool = form.querySelector('input[name="levels"][value="high_school"]');
+    primary.checked = true;
+    primary.dispatchEvent(new Event("change", { bubbles: true }));
+    highSchool.checked = false;
+    highSchool.dispatchEvent(new Event("change", { bubbles: true }));
+    form.querySelector('select[name="organization"]').value = "groups_first";
+    form.querySelector('input[name="grades"]').value = "5";
+    form.querySelector('input[name="subjects"]').value = "Matemáticas";
+    form.querySelector('input[name="groups"]').value = "5A";
+    form.requestSubmit();
+    return true;
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const completedOnboarding = await evaluate(`({
+    submitted: ${onboardingExit},
+    onboarding: Boolean(document.querySelector("#aulion-onboarding")),
+    workspace: Boolean(document.querySelector(".workspace-sidebar")),
+  })`);
+  assert(
+    completedOnboarding.submitted &&
+      !completedOnboarding.onboarding &&
+      completedOnboarding.workspace,
+    "onboarding cannot be completed with a valid profile",
   );
   assert(exceptions.length === 0, `browser exceptions: ${exceptions.join(" | ")}`);
 
@@ -616,6 +699,9 @@ try {
     adaptationOffer: "PASS",
     visionUploadAndOffer: "PASS",
     onboarding: onboardingState,
+    onboardingStages: stageStates,
+    onboardingScroll: scrollState,
+    onboardingCompleted: completedOnboarding,
     onboardingResponsive,
     responsive: responsive,
     browserExceptions: exceptions.length,

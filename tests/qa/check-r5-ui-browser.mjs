@@ -655,6 +655,14 @@ try {
       width: ${width},
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       controls: document.querySelectorAll("button, input, select, textarea").length,
+      offenders: [...document.querySelectorAll("*")]
+        .filter((item) => item.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+        .slice(0, 8)
+        .map((item) => ({
+          tag: item.tagName,
+          className: item.className?.toString() ?? "",
+          right: Math.round(item.getBoundingClientRect().right),
+        })),
     })`));
   }
   results.responsive = responsive;
