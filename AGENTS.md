@@ -37,6 +37,18 @@ Las reglas base permanecen breves. Cada rol consulta bajo demanda su referencia 
 - Retirar de la UI, borrar la referencia y eliminar en el host son estados distintos. `files.remove` sólo se acredita con confirmación real.
 - El estado del catálogo se mantiene en `audit/R6_CAPABILITY_STATUS.md`; parcial, pendiente y bloqueado no equivalen a terminado.
 
+## Evolución R7: coherencia estructural
+
+- El onboarding sustituye el workspace cuando no existe un perfil listo; no es una tarjeta secundaria.
+- `academicLinks` es la única relación materia↔grupo y conserva vínculos archivados cuando se desvincula.
+- La barra lateral cambia su jerarquía real: Grupo→Materia o Materia→Grupo.
+- Seleccionar una hoja conserva materia y grupo entre secciones; los formularios heredan ese contexto.
+- La evaluación principal sólo pide nombre, materia, grupo, clase opcional y criterios. No expone finalidad ni nivel.
+- Criterios y trabajos tienen roles de archivo distintos. Cada página es una evidencia y se agrupa en una entrega mediante `deliveryId`.
+- Una evaluación admite varios lotes y conserva todos sus resultados por entrega.
+- La aprobación local exige `provisional/needs_review -> reviewed -> approved`; el agente no puede autoaprobar.
+- Snapshot v4 migra v2/v3. Visión real, persistencia nativa y borrado físico siguen sujetos al runtime de Deska.
+
 ## Equipo y modelos
 
 - DS-00 coordina e integra; DS-01 integra Deska; DS-02 mantiene el núcleo docente; DS-03 construye interfaz; DS-04 audita por hitos.

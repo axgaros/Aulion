@@ -22,8 +22,10 @@ import {
   createSubject,
   createUnit,
   linkActivityToClass,
+  linkSubjectGroup,
   reviewEvaluationResult,
   transitionAttachmentStatus,
+  unlinkSubjectGroup,
   updateTeacherProfile,
 } from "./js/domain.js";
 import { createDeskaAdapter } from "./js/deska-adapter.js";
@@ -86,6 +88,9 @@ function normalizeWorkspace(value) {
     evidence: Array.isArray(value.evidence) ? value.evidence : [],
     evaluationResults: Array.isArray(value.evaluationResults)
       ? value.evaluationResults
+      : [],
+    academicLinks: Array.isArray(value.academicLinks)
+      ? value.academicLinks
       : [],
   };
 }
@@ -386,6 +391,31 @@ function isEvaluationRequest(request) {
 
 function filterWorkspaceView(workspace, uiState) {
   const query = uiState.search.trim().toLowerCase();
+  const navigationContext = isRecord(uiState.navigationContext)
+    ? uiState.navigationContext
+    : {};
+  const contextualSubjectId = typeof navigationContext.subjectId === "string"
+    ? navigationContext.subjectId
+    : "";
+  const contextualGroupId = typeof navigationContext.groupId === "string"
+    ? navigationContext.groupId
+    : "";
+  const activityMatchesGroup = (activityId) => (
+    !contextualGroupId ||
+    workspace.requests.some(
+      (request) =>
+        request.activityId === activityId &&
+        Array.isArray(request.groupIds) &&
+        request.groupIds.includes(contextualGroupId),
+    ) ||
+    workspace.classes.some(
+      (classItem) =>
+        Array.isArray(classItem.activityIds) &&
+        classItem.activityIds.includes(activityId) &&
+        Array.isArray(classItem.groupIds) &&
+        classItem.groupIds.includes(contextualGroupId),
+    )
+  );
   const contains = (...values) =>
     !query || values.some((value) => String(value ?? "").toLowerCase().includes(query));
   const filters = isRecord(uiState.filters) ? uiState.filters : {};
@@ -394,20 +424,45 @@ function filterWorkspaceView(workspace, uiState) {
   return {
     ...workspace,
     subjects: workspace.subjects.filter((item) =>
-      contains(item.name, item.field),
+      contains(item.name, item.field)
+      && (
+        !contextualGroupId ||
+        workspace.academicLinks.some(
+          (link) =>
+            link.state === "active" &&
+            link.subjectId === item.id &&
+            link.groupId === contextualGroupId,
+        )
+      ),
     ),
     groups: workspace.groups.filter((item) =>
-      contains(item.name, item.grade),
+      contains(item.name, item.grade)
+      && (
+        !contextualSubjectId ||
+        workspace.academicLinks.some(
+          (link) =>
+            link.state === "active" &&
+            link.subjectId === contextualSubjectId &&
+            link.groupId === item.id,
+        )
+      ),
     ),
     classes: workspace.classes.filter((item) =>
       contains(item.title, item.state, item.subjectId)
       && (!filters.subjectId || item.subjectId === filters.subjectId)
-      && (!filters.state || item.state === filters.state),
+      && (!filters.state || item.state === filters.state)
+      && (!contextualSubjectId || item.subjectId === contextualSubjectId)
+      && (
+        !contextualGroupId ||
+        item.groupIds.includes(contextualGroupId)
+      ),
     ),
     activities: workspace.activities.filter((item) =>
       contains(item.title, item.objective, item.componentType)
       && (!filters.subjectId || item.subjectId === filters.subjectId)
-      && (!filters.type || item.componentType === filters.type),
+      && (!filters.type || item.componentType === filters.type)
+      && (!contextualSubjectId || item.subjectId === contextualSubjectId)
+      && activityMatchesGroup(item.id),
     ),
     materials: workspace.materials.filter((item) =>
       contains(
@@ -417,8 +472,42 @@ function filterWorkspaceView(workspace, uiState) {
         activityTitle(item.activityId),
       )
       && (!filters.kind || item.kind === filters.kind)
-      && (!filters.state || item.state === filters.state),
+      && (!filters.state || item.state === filters.state)
+      && (
+        !contextualSubjectId ||
+        workspace.activities.find((activity) => activity.id === item.activityId)
+          ?.subjectId === contextualSubjectId
+      )
+      && (
+        activityMatchesGroup(item.activityId) ||
+        workspace.requests.some(
+          (request) =>
+            request.requestId === item.requestId &&
+            Array.isArray(request.groupIds) &&
+            request.groupIds.includes(contextualGroupId),
+        )
+      ),
     ),
+    evaluations: workspace.evaluations.filter((item) =>
+      (!contextualSubjectId || item.context?.subjectId === contextualSubjectId)
+      && (
+        !contextualGroupId ||
+        item.context?.groupIds?.includes(contextualGroupId)
+      ),
+    ),
+    evidence: workspace.evidence.filter((item) => {
+      if (!contextualSubjectId && !contextualGroupId) return true;
+      const evaluation = workspace.evaluations.find(
+        (candidate) => candidate.id === item.evaluationId,
+      );
+      return (
+        (!contextualSubjectId || evaluation?.context?.subjectId === contextualSubjectId)
+        && (
+          !contextualGroupId ||
+          evaluation?.context?.groupIds?.includes(contextualGroupId)
+        )
+      );
+    }),
   };
 }
 
@@ -441,6 +530,7 @@ function snapshotEnvelope(workspace, uiState) {
     selection: uiState.selection,
     filters: uiState.filters,
     search: uiState.search,
+    navigationContext: uiState.navigationContext,
     busy: uiState.busy,
     request: request ? { text: request.requestText, revision: request.revision } : undefined,
     requestText: request?.requestText ?? "",
@@ -463,7 +553,7 @@ export async function createAulionApp(deska, root, options = {}) {
     legacyCompatibility: false,
     ...options.storageOptions,
   });
-  const evidenceLifecycle = createFileLifecycle({
+  const makeEvidenceLifecycle = () => createFileLifecycle({
     putFile: typeof deska.files?.put === "function"
       ? (file) => adapter.putFile(file)
       : undefined,
@@ -473,6 +563,7 @@ export async function createAulionApp(deska, root, options = {}) {
     maxFiles: 10,
     maxBytes: 10 * 1024 * 1024,
   });
+  let evidenceLifecycle = makeEvidenceLifecycle();
   const listeners = new Set();
   const uiState = {
     selectedView: "home",
@@ -480,6 +571,7 @@ export async function createAulionApp(deska, root, options = {}) {
     filters: {},
     search: "",
     busy: false,
+    navigationContext: { subjectId: null, groupId: null, classId: null },
   };
   let workspace = null;
   let mounted = null;
@@ -535,7 +627,27 @@ export async function createAulionApp(deska, root, options = {}) {
       if (workspace.activeRequestId !== requestId) {
         throw makeError("conflict", "La solicitud no es la selección activa.");
       }
-      return hostSafeContext(requestContext(request));
+      const safe = hostSafeContext(requestContext(request));
+      const evaluation = request.evaluationId
+        ? workspace.evaluations.find((item) => item.id === request.evaluationId)
+        : null;
+      return {
+        ...safe,
+        criteriaText: evaluation?.criteriaText ?? "",
+        criteriaConfirmed: evaluation?.criteriaConfirmed === true,
+        criteriaAttachmentIds: Array.isArray(evaluation?.criteriaAttachments)
+          ? evaluation.criteriaAttachments
+          : [],
+        deliveries: Array.isArray(evaluation?.deliveries)
+          ? evaluation.deliveries.map((delivery) => ({
+              id: delivery.id,
+              label: delivery.label,
+              pageEvidenceIds: Array.isArray(delivery.pageEvidenceIds)
+                ? delivery.pageEvidenceIds
+                : [],
+            }))
+          : [],
+      };
     },
 
     async submit_activity(input) {
@@ -595,64 +707,110 @@ export async function createAulionApp(deska, root, options = {}) {
               "El resultado debe usar sólo las evidencias de esta evaluación.",
             );
           }
-          const items = Array.isArray(input.items) ? input.items : [];
-          const totalMaxScore = items.reduce(
-            (total, item) =>
-              total + Math.max(
-                0,
-                Number(item.maxScore ?? item.points ?? 1),
-              ),
-            0,
-          );
-          const provisional = calculateProvisionalScore({
-            items: items.map((item) => ({
-              ...item,
-              maxScore: Number.isFinite(item.maxScore)
-                ? item.maxScore
-                : item.points ?? 1,
-              awardedScore: Number.isFinite(item.awardedScore)
-                ? item.awardedScore
-                : Number.isFinite(item.score)
-                  ? item.score
-                  : null,
-            })),
-          });
-          const created = createEvaluationResult(domain, {
-            id: input.resultId || `result-${input.attemptId}`,
-            evaluationId: request.evaluationId,
-            requestId: request.requestId,
-            evidenceIds: submittedEvidenceIds,
-            transcribedText: input.transcribedText ?? input.transcript ?? "",
-            items,
-            procedures: input.procedures,
-            ambiguousSegments: input.ambiguousSegments,
-            criteriaScores: input.criteriaScores,
-            provisionalScore:
-              input.provisionalScore ??
-              (provisional.ok ? provisional.provisionalScore : null),
-            maxScore:
-              input.maxScore ??
-              totalMaxScore,
-            errors: input.errors,
-            feedback: input.feedback,
-            reviewState: reviewStateFromAgent(input.reviewState),
-            teacherCorrections: [],
-            aggregates: input.aggregates,
-          });
-          if (!created.ok) {
-            throw makeError(created.code, created.message);
+          const resultInputs = Array.isArray(input.deliveryResults) &&
+            input.deliveryResults.length > 0
+            ? input.deliveryResults
+            : [{
+                ...input,
+                deliveryId: input.deliveryId,
+                evidenceIds: submittedEvidenceIds,
+              }];
+          let next = domain;
+          const createdResults = [];
+          for (let index = 0; index < resultInputs.length; index += 1) {
+            const resultInput = isRecord(resultInputs[index])
+              ? resultInputs[index]
+              : {};
+            const resultEvidenceIds = Array.isArray(resultInput.evidenceIds)
+              ? [...new Set(resultInput.evidenceIds)]
+              : submittedEvidenceIds;
+            if (
+              resultEvidenceIds.length === 0 ||
+              resultEvidenceIds.some(
+                (id) => !request.evidenceIds.includes(id),
+              )
+            ) {
+              throw makeError(
+                "evaluation_mismatch",
+                "El resultado debe usar sólo las evidencias de esta evaluación.",
+              );
+            }
+            const items = Array.isArray(resultInput.items)
+              ? resultInput.items
+              : [];
+            const totalMaxScore = items.reduce(
+              (total, item) =>
+                total + Math.max(
+                  0,
+                  Number(item.maxScore ?? item.points ?? 1),
+                ),
+              0,
+            );
+            const provisional = calculateProvisionalScore({
+              items: items.map((item) => ({
+                ...item,
+                maxScore: Number.isFinite(item.maxScore)
+                  ? item.maxScore
+                  : item.points ?? 1,
+                awardedScore: Number.isFinite(item.awardedScore)
+                  ? item.awardedScore
+                  : Number.isFinite(item.score)
+                    ? item.score
+                    : null,
+              })),
+            });
+            const baseResultId = resultInput.resultId ||
+              input.resultId ||
+              `result-${input.attemptId}`;
+            const created = createEvaluationResult(next, {
+              id: resultInputs.length === 1
+                ? baseResultId
+                : `${baseResultId}-${resultInput.deliveryId || index + 1}`,
+              evaluationId: request.evaluationId,
+              requestId: request.requestId,
+              deliveryId: resultInput.deliveryId,
+              evidenceIds: resultEvidenceIds,
+              transcribedText:
+                resultInput.transcribedText ??
+                resultInput.transcript ??
+                "",
+              items,
+              procedures: resultInput.procedures,
+              ambiguousSegments: resultInput.ambiguousSegments,
+              criteriaScores: resultInput.criteriaScores,
+              provisionalScore:
+                resultInput.provisionalScore ??
+                (provisional.ok ? provisional.provisionalScore : null),
+              maxScore:
+                resultInput.maxScore ??
+                totalMaxScore,
+              errors: resultInput.errors,
+              feedback: resultInput.feedback,
+              reviewState: reviewStateFromAgent(resultInput.reviewState),
+              teacherCorrections: [],
+              aggregates: resultInput.aggregates,
+            });
+            if (!created.ok) {
+              throw makeError(created.code, created.message);
+            }
+            next = created.domain;
+            createdResults.push(created.result);
           }
           const revision = `r${(request.attempts?.length ?? 0) + 1}`;
           responseRevision = revision;
+          const ambiguous = createdResults.some(
+            (result) => result.ambiguousSegments.length > 0,
+          );
           return {
-            ...created.domain,
-            requests: created.domain.requests.map((item) =>
+            ...next,
+            requests: next.requests.map((item) =>
               item.requestId === request.requestId
                 ? {
                     ...item,
                     revision,
                     state: "VALIDATED",
-                    resultId: created.result.id,
+                    resultId: createdResults.at(-1)?.id ?? null,
+                    resultIds: createdResults.map((result) => result.id),
                     attempts: [
                       ...(item.attempts ?? []),
                       {
@@ -665,7 +823,7 @@ export async function createAulionApp(deska, root, options = {}) {
                       },
                     ],
                     errors: [],
-                    warnings: created.result.ambiguousSegments.length > 0
+                    warnings: ambiguous
                       ? [{
                           field: "ambiguousSegments",
                           code: "review_required",
@@ -675,11 +833,11 @@ export async function createAulionApp(deska, root, options = {}) {
                   }
                 : item,
             ),
-            evaluations: created.domain.evaluations.map((item) =>
+            evaluations: next.evaluations.map((item) =>
               item.id === request.evaluationId
                 ? {
                     ...item,
-                    status: created.result.ambiguousSegments.length > 0
+                    status: ambiguous
                       ? "review_required"
                       : "validated",
                   }
@@ -783,6 +941,18 @@ export async function createAulionApp(deska, root, options = {}) {
           maxScore: Number.isFinite(result.maxScore) ? result.maxScore : 0,
           feedback: result.feedback,
           isOfficialGrade: false,
+          deliveryResults: workspace.evaluationResults
+            .filter(
+              (item) =>
+                item.requestId === request.requestId &&
+                item.evaluationId === request.evaluationId,
+            )
+            .map((item) => ({
+              resultId: item.id,
+              deliveryId: item.deliveryId,
+              evidenceIds: item.evidenceIds,
+              reviewState: item.reviewState,
+            })),
           errors: Array.isArray(attempt.errors) ? attempt.errors : [],
           warnings: Array.isArray(attempt.warnings) ? attempt.warnings : [],
         };
@@ -812,10 +982,42 @@ export async function createAulionApp(deska, root, options = {}) {
     async onNavigate(view, selection = {}) {
       uiState.selectedView = view;
       uiState.selection = isRecord(selection) ? selection : {};
+      if (isRecord(selection)) {
+        if (Object.hasOwn(selection, "subjectId")) {
+          uiState.navigationContext.subjectId = selection.subjectId || null;
+        }
+        if (Object.hasOwn(selection, "groupId")) {
+          uiState.navigationContext.groupId = selection.groupId || null;
+        }
+        if (Object.hasOwn(selection, "classId")) {
+          uiState.navigationContext.classId = selection.classId || null;
+        }
+      }
       uiState.search = "";
       uiState.filters = {};
       notify();
       return { ok: true };
+    },
+    async onSetContext(context = {}) {
+      uiState.navigationContext = {
+        subjectId: typeof context.subjectId === "string"
+          ? context.subjectId
+          : null,
+        groupId: typeof context.groupId === "string"
+          ? context.groupId
+          : null,
+        classId: typeof context.classId === "string"
+          ? context.classId
+          : null,
+      };
+      uiState.selection = {
+        ...uiState.selection,
+        subjectId: uiState.navigationContext.subjectId,
+        groupId: uiState.navigationContext.groupId,
+        classId: uiState.navigationContext.classId,
+      };
+      notify();
+      return { ok: true, message: "Contexto académico actualizado." };
     },
     async onSearch(query) {
       uiState.search = typeof query === "string" ? query.slice(0, 240) : "";
@@ -852,23 +1054,71 @@ export async function createAulionApp(deska, root, options = {}) {
     },
     async onCreateSubject(input) {
       let created;
+      let links = [];
       await commit((domain) => {
         const result = createSubject(domain, input);
         if (!result.ok) throw makeError(result.code, result.message);
         created = result.entity;
-        return result.domain;
+        let next = result.domain;
+        for (const groupId of Array.isArray(input.groupIds) ? input.groupIds : []) {
+          const linked = linkSubjectGroup(next, {
+            subjectId: created.id,
+            groupId,
+          });
+          if (!linked.ok) throw makeError(linked.code, linked.message);
+          next = linked.domain;
+          links.push(linked.link);
+        }
+        return next;
       });
-      return { ok: true, message: "Materia creada.", entity: created };
+      return { ok: true, message: "Materia creada.", entity: created, links };
     },
     async onCreateGroup(input) {
       let created;
+      let links = [];
       await commit((domain) => {
         const result = createGroup(domain, input);
         if (!result.ok) throw makeError(result.code, result.message);
         created = result.entity;
+        let next = result.domain;
+        for (const subjectId of Array.isArray(input.subjectIds) ? input.subjectIds : []) {
+          const linked = linkSubjectGroup(next, {
+            subjectId,
+            groupId: created.id,
+          });
+          if (!linked.ok) throw makeError(linked.code, linked.message);
+          next = linked.domain;
+          links.push(linked.link);
+        }
+        return next;
+      });
+      return { ok: true, message: "Grupo creado.", entity: created, links };
+    },
+    async onLinkSubjectGroup(input) {
+      let link;
+      await commit((domain) => {
+        const result = linkSubjectGroup(domain, input);
+        if (!result.ok) throw makeError(result.code, result.message);
+        link = result.link;
         return result.domain;
       });
-      return { ok: true, message: "Grupo creado.", entity: created };
+      return { ok: true, message: "Materia y grupo vinculados.", link };
+    },
+    async onUnlinkSubjectGroup(linkId) {
+      let link;
+      await commit((domain) => {
+        const result = unlinkSubjectGroup(domain, linkId, {
+          reason: "teacher_unlinked",
+        });
+        if (!result.ok) throw makeError(result.code, result.message);
+        link = result.link;
+        return result.domain;
+      });
+      return {
+        ok: true,
+        message: "Vínculo archivado; clases, evaluaciones y materiales históricos se conservaron.",
+        link,
+      };
     },
     async onCreateUnit(input) {
       let created;
@@ -1400,6 +1650,19 @@ export async function createAulionApp(deska, root, options = {}) {
                 evidenceIds: item.evidenceIds.filter(
                   (id) => id !== evidence.id,
                 ),
+                deliveries: (item.deliveries ?? []).map((delivery) => {
+                  const pageEvidenceIds = delivery.pageEvidenceIds.filter(
+                    (id) => id !== evidence.id,
+                  );
+                  return {
+                    ...delivery,
+                    pageEvidenceIds,
+                    state: pageEvidenceIds.length > 0
+                      ? delivery.state
+                      : "pending",
+                    updatedAt: new Date().toISOString(),
+                  };
+                }),
               }
             : item,
         ),
@@ -1418,17 +1681,34 @@ export async function createAulionApp(deska, root, options = {}) {
     if (!Array.isArray(payload.files) || payload.files.length === 0) {
       return { ok: false, message: "Selecciona al menos una evidencia." };
     }
+    if (payload.criteriaConfirmed !== true) {
+      return {
+        ok: false,
+        message: "Confirma que revisaste los criterios de evaluación.",
+      };
+    }
     const purposeMap = {
       assess_with_key: "evaluate_with_key",
       generate_reinforcement: "reinforce",
     };
-    const purpose = purposeMap[payload.purpose] || payload.purpose;
+    const purpose = purposeMap[payload.purpose] ||
+      payload.purpose ||
+      "evaluate_with_key";
     let evaluationId = payload.evaluationId || null;
     let evaluation;
     if (evaluationId) {
       evaluation = workspace.evaluations.find((item) => item.id === evaluationId);
       if (!evaluation) {
         return { ok: false, message: "La evaluación elegida no existe." };
+      }
+      if (
+        evaluation.context?.subjectId !== payload.subjectId ||
+        !evaluation.context?.groupIds?.includes(payload.groupIds?.[0])
+      ) {
+        return {
+          ok: false,
+          message: "La evaluación elegida pertenece a otro contexto académico.",
+        };
       }
     } else {
       evaluationId = nextId("evaluation");
@@ -1458,9 +1738,9 @@ export async function createAulionApp(deska, root, options = {}) {
                 weight: 1,
               }]
             : [],
-          answerKey: payload.answerKey
-            ? { content: payload.answerKey }
-            : null,
+          criteriaText: payload.criteria || "",
+          criteriaConfirmed: payload.criteriaConfirmed === true,
+          answerKey: null,
         });
         if (!result.ok) throw makeError(result.code, result.message);
         createdEvaluation = result.evaluation;
@@ -1469,61 +1749,210 @@ export async function createAulionApp(deska, root, options = {}) {
       evaluation = createdEvaluation;
     }
 
-    const added = await evidenceLifecycle.addFiles(payload.files, {
-      evaluationId,
-      requestId: payload.requestId,
-    });
-    if (!added.ok) return { ok: false, message: added.message };
-    evidenceLifecycle.setConsent(added.added, "evaluación docente local");
-    const stored = await evidenceLifecycle.storeConsented(added.added);
-    if (!stored.ok) {
-      return { ok: false, message: stored.message };
+    const requestedDeliveries =
+      Array.isArray(payload.deliveries) && payload.deliveries.length > 0
+        ? payload.deliveries
+        : [{
+            id: "delivery-1",
+            label: "Trabajo 01",
+            fileIndexes: payload.files.map((_, index) => index),
+          }];
+    const seenDeliveryIds = new Set();
+    const seenFileIndexes = new Set();
+    for (const delivery of requestedDeliveries) {
+      if (
+        !isRecord(delivery) ||
+        typeof delivery.id !== "string" ||
+        !delivery.id.trim() ||
+        seenDeliveryIds.has(delivery.id) ||
+        !Array.isArray(delivery.fileIndexes) ||
+        delivery.fileIndexes.length === 0 ||
+        delivery.fileIndexes.some((index) => (
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index >= payload.files.length ||
+          seenFileIndexes.has(index)
+        ))
+      ) {
+        return {
+          ok: false,
+          message: "La agrupación de entregas o páginas no es válida.",
+        };
+      }
+      seenDeliveryIds.add(delivery.id);
+      for (const index of delivery.fileIndexes) seenFileIndexes.add(index);
+    }
+    if (seenFileIndexes.size !== payload.files.length) {
+      return {
+        ok: false,
+        message: "Cada página debe pertenecer exactamente a una entrega.",
+      };
+    }
+
+    const storedBatches = [];
+    const storedFileIds = [];
+    const storedCriteria = [];
+    let storageError = null;
+    for (const delivery of requestedDeliveries) {
+      const firstNewFile = storedFileIds.length;
+      try {
+        const files = delivery.fileIndexes.map((index) => payload.files[index]);
+        const records = [];
+        for (let index = 0; index < files.length; index += 10) {
+          const lifecycle = makeEvidenceLifecycle();
+          const chunk = files.slice(index, index + 10);
+          const added = await lifecycle.addFiles(chunk, {
+            evaluationId,
+            requestId: payload.requestId,
+          });
+          if (!added.ok) throw makeError(added.code, added.message);
+          lifecycle.setConsent(added.added, "evaluación docente local");
+          const stored = await lifecycle.storeConsented(added.added);
+          if (!stored.ok) throw makeError(stored.code, stored.message);
+          records.push(...lifecycle.list().filter((item) => item.fileId));
+        }
+        if (records.length !== files.length) {
+          throw new Error("No todas las páginas de la entrega fueron almacenadas.");
+        }
+        storedBatches.push({ delivery, records });
+        storedFileIds.push(...records.map((item) => item.fileId));
+      } catch (error) {
+        for (const fileId of storedFileIds.slice(firstNewFile)) {
+          try {
+            await adapter.removeFile(fileId);
+          } catch {
+            // El fallo del host no se oculta como borrado confirmado.
+          }
+        }
+        storedFileIds.splice(firstNewFile);
+        storageError = error;
+        break;
+      }
+    }
+    if (!storageError) {
+      for (const file of Array.isArray(payload.criteriaFiles)
+        ? payload.criteriaFiles
+        : []) {
+        try {
+          const fileId = await adapter.putFile(file);
+          if (!fileId) {
+            throw new Error(`No se pudo almacenar el criterio ${file.name || ""}.`);
+          }
+          storedCriteria.push({
+            fileId,
+            name: file.name || "criterios",
+            mimeType: file.type || "application/octet-stream",
+            sizeBytes: Number(file.size) || 0,
+          });
+          storedFileIds.push(fileId);
+        } catch (error) {
+          storageError = error;
+          break;
+        }
+      }
+    }
+    if (storageError && storedBatches.length === 0) {
+      for (const fileId of storedFileIds) {
+        try {
+          await adapter.removeFile(fileId);
+        } catch {
+          // El fallo del host no se oculta como borrado confirmado.
+        }
+      }
+      return { ok: false, message: storageError.message };
     }
 
     let request;
+    let storedEvidenceIds = [];
     try {
       await commit((domain) => {
-        const records = evidenceLifecycle.list().filter(
-          (item) => item.evaluationId === evaluationId && item.fileId,
-        );
         let next = domain;
-        const attachmentIds = [];
-        for (const record of records) {
+        const criteriaAttachmentIds = [];
+        for (const criteria of storedCriteria) {
           const attachmentResult = createAttachment(next, {
-            id: `attachment-${record.id}`,
-            fileName: record.name,
-            mimeType: record.mimeType,
-            sizeBytes: record.sizeBytes,
-            hostFileId: record.fileId,
+            id: `attachment-criteria-${criteria.fileId}`,
+            fileName: criteria.name,
+            mimeType: criteria.mimeType,
+            sizeBytes: criteria.sizeBytes,
+            hostFileId: criteria.fileId,
+            role: "criteria",
             status: "stored",
             retention: "until_teacher_removes",
-            consent: { version: "r6-v1" },
+            consent: { version: "r7-v1" },
           });
           if (!attachmentResult.ok) {
             throw makeError(attachmentResult.code, attachmentResult.message);
           }
           next = attachmentResult.domain;
-          attachmentIds.push(attachmentResult.attachment.id);
+          criteriaAttachmentIds.push(attachmentResult.attachment.id);
         }
-        const evidenceResult = createEvidence(next, {
-          id: nextId("evidence"),
-          evaluationId,
-          attachmentIds,
-          sourceKind: "photograph",
-          status: "ready",
-          consent: { granted: true, version: "r6-v1" },
-        });
-        if (!evidenceResult.ok) {
-          throw makeError(evidenceResult.code, evidenceResult.message);
+
+        for (const batch of storedBatches) {
+          const pageEvidenceIds = [];
+          for (const record of batch.records) {
+            const attachmentResult = createAttachment(next, {
+              id: `attachment-${record.id}`,
+              fileName: record.name,
+              mimeType: record.mimeType,
+              sizeBytes: record.sizeBytes,
+              hostFileId: record.fileId,
+              role: "evidence",
+              status: "stored",
+              retention: "until_teacher_removes",
+              consent: { version: "r7-v1" },
+            });
+            if (!attachmentResult.ok) {
+              throw makeError(attachmentResult.code, attachmentResult.message);
+            }
+            next = attachmentResult.domain;
+            const evidenceResult = createEvidence(next, {
+              id: nextId("evidence"),
+              evaluationId,
+              deliveryId: batch.delivery.id,
+              deliveryLabel: batch.delivery.label,
+              attachmentIds: [attachmentResult.attachment.id],
+              sourceKind: "photograph",
+              status: "ready",
+              consent: { granted: true, version: "r7-v1" },
+            });
+            if (!evidenceResult.ok) {
+              throw makeError(evidenceResult.code, evidenceResult.message);
+            }
+            next = evidenceResult.domain;
+            pageEvidenceIds.push(evidenceResult.evidence.id);
+            storedEvidenceIds.push(evidenceResult.evidence.id);
+          }
         }
-        next = evidenceResult.domain;
+
+        next = {
+          ...next,
+          evaluations: next.evaluations.map((item) =>
+            item.id === evaluationId
+              ? {
+                  ...item,
+                  criteriaText: payload.criteria || item.criteriaText || "",
+                  criteriaConfirmed: payload.criteriaConfirmed === true ||
+                    item.criteriaConfirmed === true,
+                  criteriaAttachments: [
+                    ...new Set([
+                      ...(item.criteriaAttachments ?? []),
+                      ...criteriaAttachmentIds,
+                    ]),
+                  ],
+                  status: "processing",
+                  updatedAt: new Date().toISOString(),
+                }
+              : item,
+          ),
+        };
+
         if (!next.requests.some(
           (item) => item.requestId === payload.requestId &&
             item.confirmed,
         )) {
           const requestResult = createRequestWithWorkflow(next, {
             requestId: payload.requestId,
-            requestText: `Interpreta ${records.length} evidencia(s) para ${purpose}.`,
+            requestText: `Interpreta ${storedEvidenceIds.length} página(s) agrupadas en ${requestedDeliveries.length} entrega(s).`,
             topic: evaluation.title,
             objective: payload.criteria || "Interpretar evidencias y devolver un resultado revisable.",
             includeActivity: purpose === "convert_to_activity",
@@ -1549,7 +1978,7 @@ export async function createAulionApp(deska, root, options = {}) {
             ...requestResult.request,
             evaluationId,
             evaluationPurpose: purpose,
-            evidenceIds: [evidenceResult.evidence.id],
+            evidenceIds: [...storedEvidenceIds],
           };
           next = {
             ...requestResult.domain,
@@ -1561,14 +1990,32 @@ export async function createAulionApp(deska, root, options = {}) {
           request = next.requests.find(
             (item) => item.requestId === payload.requestId,
           );
+          const mergedEvidenceIds = [
+            ...new Set([
+              ...(request.evidenceIds ?? []),
+              ...storedEvidenceIds,
+            ]),
+          ];
+          request = {
+            ...request,
+            evaluationId,
+            evaluationPurpose: purpose,
+            evidenceIds: mergedEvidenceIds,
+          };
+          next = {
+            ...next,
+            requests: next.requests.map((item) =>
+              item.requestId === request.requestId ? request : item,
+            ),
+          };
         }
         return next;
       });
     } catch (error) {
-      for (const record of evidenceLifecycle.list()) {
-        if (record.fileId) {
+      for (const fileId of storedFileIds) {
+        if (fileId) {
           try {
-            await adapter.removeFile(record.fileId);
+            await adapter.removeFile(fileId);
           } catch {
             // La referencia local no oculta un fallo de eliminación del host.
           }
@@ -1577,28 +2024,40 @@ export async function createAulionApp(deska, root, options = {}) {
       return { ok: false, message: error.message };
     }
 
-    evidenceLifecycle.markOffered(
-      evidenceLifecycle.list()
-        .filter((item) => item.evaluationId === evaluationId)
-        .map((item) => item.id),
-    );
+    if (storageError) {
+      return {
+        ok: true,
+        partial: true,
+        evaluationId,
+        requestId: request.requestId,
+        retryDeliveryIds: requestedDeliveries
+          .slice(storedBatches.length)
+          .map((delivery) => delivery.id),
+        message: `Se conservaron ${storedBatches.length} entrega(s). Reintenta las entregas pendientes.`,
+      };
+    }
+
     try {
-      await prepareOffer(
-        request,
-        [
-          `Interpreta las evidencias de la evaluación ${evaluationId}.`,
-          `Finalidad: ${purpose}.`,
-          "Devuelve exactamente un resultado estructurado mediante submit_activity.",
-          "Incluye requestId, attemptId nuevo, baseRevision, kind=photo_evaluation, evaluationId, evidenceIds, transcribedText, items, procedures, ambiguousSegments, criteriaScores, provisionalScore, errors, feedback, reviewState e isOfficialGrade=false.",
-          "No inventes texto, no penalices fragmentos ilegibles y no emitas una calificación oficial.",
-        ].join("\n"),
-        {
-          files: stored.entries
-            .filter((item) => item.evaluationId === evaluationId)
-            .map((item) => item.fileId)
-            .filter(Boolean),
-        },
-      );
+      const offerFiles = storedFileIds.slice();
+      const chunks = [];
+      for (let index = 0; index < offerFiles.length; index += 10) {
+        chunks.push(offerFiles.slice(index, index + 10));
+      }
+      for (let index = 0; index < chunks.length; index += 1) {
+        await prepareOffer(
+          request,
+          [
+            `Interpreta el lote ${index + 1} de ${chunks.length} de la evaluación ${evaluationId}.`,
+            `Entrega solicitada: ${purpose}.`,
+            "Cada evidencia representa una página; respeta deliveryId y la agrupación recibida.",
+            "Los archivos de criterios son referencias, no entregas de estudiantes.",
+            "Devuelve resultados estructurados por entrega mediante submit_activity.",
+            "Incluye requestId, attemptId nuevo, baseRevision, kind=photo_evaluation, evaluationId, evidenceIds, transcribedText, items, procedures, ambiguousSegments, criteriaScores, provisionalScore, errors, feedback, reviewState e isOfficialGrade=false.",
+            "No inventes texto, no penalices fragmentos ilegibles y no emitas una calificación oficial.",
+          ].join("\n"),
+          { files: chunks[index] },
+        );
+      }
     } catch (error) {
       return {
         ok: false,

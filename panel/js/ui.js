@@ -107,7 +107,17 @@ const REVIEW_STATES = new Set(["PROPOSED", "VALIDATED", "INVALID", "ERROR", "CAN
 const EXPORT_STATES = new Set(["APPROVED", "EXPORTED"]);
 const ADAPTATION_STATES = new Set(["PROPOSED", "VALIDATED", "APPROVED", "EXPORTED"]);
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const CRITERIA_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "application/pdf",
+  "text/plain",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_EVALUATION_FILES = 70;
+const MAX_CRITERIA_FILES = 5;
 const MAX_DIAGNOSTICS = 20;
 
 export const UI_STATIC_IDS = Object.freeze([
@@ -127,11 +137,14 @@ export const UI_PORT_NAMES = Object.freeze([
   "getState",
   "subscribe",
   "onNavigate",
+  "onSetContext",
   "onSearch",
   "onFilter",
   "onSaveProfile",
   "onCreateSubject",
   "onCreateGroup",
+  "onLinkSubjectGroup",
+  "onUnlinkSubjectGroup",
   "onCreateUnit",
   "onCreateClass",
   "onPrepareRequest",
@@ -257,6 +270,27 @@ export function resolvePreferredOrganization(profile = {}) {
     return "groups_first";
   }
   return "balanced";
+}
+
+export function getProfileReadiness(workspace = {}) {
+  const profile = isRecord(workspace.profile) ? workspace.profile : {};
+  if (
+    profile.confirmed === true &&
+    profile.onboardingCompleted === true &&
+    getProfileLevels(profile).length > 0 &&
+    ORGANIZATION_LABELS[resolvePreferredOrganization(profile)]
+  ) {
+    return "ready";
+  }
+  const hasExistingRecords = [
+    "subjects",
+    "groups",
+    "classes",
+    "activities",
+    "evaluations",
+    "materials",
+  ].some((key) => Array.isArray(workspace[key]) && workspace[key].length > 0);
+  return hasExistingRecords ? "migration_required" : "new";
 }
 
 function getWorkspaceOrganization(workspace) {
@@ -537,12 +571,20 @@ function normalizeWorkspace(raw) {
       ?? domain.assessmentResults
       ?? source.assessmentResults,
     ),
+    academicLinks: listRecords(
+      domain.academicLinks
+      ?? source.academicLinks,
+    ),
     requests,
     activeRequest,
     selectedView,
     selection,
     filters,
     search: asText(envelope.search ?? source.search, 240),
+    navigationContext: firstRecord(
+      envelope.navigationContext,
+      source.navigationContext,
+    ) ?? {},
     busy: Boolean(envelope.busy ?? source.busy ?? legacy.busy),
   };
 }
@@ -1624,7 +1666,196 @@ function makeNavButton(documentRef, view, selectedView, options, canNavigate) {
   return button;
 }
 
-function appendSidebarHierarchy(documentRef, workspace, hierarchy) {
+function activeLinks(workspace) {
+  return (Array.isArray(workspace.academicLinks) ? workspace.academicLinks : [])
+    .filter((link) => link.state === "active");
+}
+
+function subjectsForGroup(workspace, groupId) {
+  const subjectIds = new Set(activeLinks(workspace)
+    .filter((link) => link.groupId === groupId)
+    .map((link) => link.subjectId));
+  return workspace.subjects.filter((subject) => subjectIds.has(subject.id));
+}
+
+function groupsForSubject(workspace, subjectId) {
+  const groupIds = new Set(activeLinks(workspace)
+    .filter((link) => link.subjectId === subjectId)
+    .map((link) => link.groupId));
+  return workspace.groups.filter((group) => groupIds.has(group.id));
+}
+
+function isSelectedAcademicContext(options, subjectId, groupId) {
+  const context = isRecord(options.academicContext)
+    ? options.academicContext
+    : {};
+  return firstText(context.subjectId) === firstText(subjectId) &&
+    firstText(context.groupId) === firstText(groupId);
+}
+
+function appendContextLeaf(
+  documentRef,
+  list,
+  workspace,
+  subject,
+  group,
+  leafKind,
+  options,
+) {
+  const item = makeElement(documentRef, "li");
+  const displayEntity = leafKind === "group" ? group : subject;
+  const button = makeElement(
+    documentRef,
+    "button",
+    "tree-context",
+    entityTitle(displayEntity, leafKind === "group" ? "Grupo" : "Materia"),
+  );
+  button.type = "button";
+  button.dataset.entityKind = leafKind;
+  button.dataset.subjectId = firstText(subject.id);
+  button.dataset.groupId = firstText(group.id);
+  button.dataset.focusKey = `context-${firstText(group.id)}-${firstText(subject.id)}`;
+  const selected = isSelectedAcademicContext(options, subject.id, group.id);
+  button.dataset.selected = selected ? "true" : "false";
+  if (selected) button.setAttribute("aria-current", "true");
+  const classes = workspace.classes.filter(
+    (classItem) =>
+      classItem.subjectId === subject.id &&
+      listText(classItem.groupIds).includes(group.id),
+  );
+  button.append(makeElement(
+    documentRef,
+    "small",
+    "",
+    `${classes.length} ${classes.length === 1 ? "clase" : "clases"}`,
+  ));
+  button.addEventListener("click", () => {
+    void options.onSelectAcademicContext({
+      subjectId: subject.id,
+      groupId: group.id,
+      view: "classes",
+    });
+  });
+  item.append(button);
+  list.append(item);
+}
+
+function appendContextBranch(
+  documentRef,
+  workspace,
+  container,
+  owner,
+  children,
+  kind,
+  options,
+) {
+  const branch = makeElement(documentRef, "section", "tree-branch-group");
+  const toggle = makeElement(
+    documentRef,
+    "button",
+    "tree-branch",
+    entityTitle(owner, kind === "group" ? "Grupo" : "Materia"),
+  );
+  toggle.type = "button";
+  toggle.dataset.entityKind = kind;
+  toggle.dataset.entityId = firstText(owner.id);
+  toggle.dataset.focusKey = `branch-${kind}-${firstText(owner.id)}`;
+  const childListId = `tree-children-${kind}-${firstText(owner.id)}`;
+  toggle.setAttribute("aria-expanded", "true");
+  toggle.setAttribute("aria-controls", childListId);
+  toggle.append(makeElement(documentRef, "small", "", String(children.length)));
+  branch.append(toggle);
+  const list = makeElement(documentRef, "ul", "tree-children");
+  list.id = childListId;
+  list.setAttribute("role", "group");
+  for (const child of children) {
+    if (kind === "group") {
+      appendContextLeaf(
+        documentRef,
+        list,
+        workspace,
+        child,
+        owner,
+        "subject",
+        options,
+      );
+    } else {
+      appendContextLeaf(
+        documentRef,
+        list,
+        workspace,
+        owner,
+        child,
+        "group",
+        options,
+      );
+    }
+  }
+  if (children.length === 0) {
+    const item = makeElement(documentRef, "li", "tree-empty");
+    item.textContent = kind === "group"
+      ? "Sin materias asociadas"
+      : "Sin grupos asociados";
+    list.append(item);
+  }
+  toggle.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", expanded ? "false" : "true");
+    list.hidden = expanded;
+    void options.onSelectAcademicContext({
+      subjectId: kind === "subject" ? owner.id : null,
+      groupId: kind === "group" ? owner.id : null,
+      view: kind === "group" ? "groups" : "subjects",
+    });
+  });
+  branch.append(list);
+  container.append(branch);
+}
+
+function appendSidebarHierarchy(documentRef, workspace, hierarchy, options) {
+  const groupsFirst = hierarchy.axis === "groups_first";
+  const subjectsFirst = hierarchy.axis === "subjects_first";
+  if (!subjectsFirst) {
+    hierarchy.append(makeElement(documentRef, "p", "sidebar-section-label", "Grupos"));
+    for (const group of workspace.groups) {
+      appendContextBranch(
+        documentRef,
+        workspace,
+        hierarchy,
+        group,
+        subjectsForGroup(workspace, group.id),
+        "group",
+        options,
+      );
+    }
+    if (workspace.groups.length === 0) {
+      hierarchy.append(makeElement(documentRef, "p", "tree-empty", "Sin grupos configurados."));
+    }
+  }
+  if (groupsFirst) return;
+  hierarchy.append(makeElement(
+    documentRef,
+    "p",
+    "sidebar-section-label",
+    subjectsFirst ? "Materias / asignaturas" : "Materias",
+  ));
+  for (const subject of workspace.subjects) {
+    appendContextBranch(
+      documentRef,
+      workspace,
+      hierarchy,
+      subject,
+      groupsForSubject(workspace, subject.id),
+      "subject",
+      options,
+    );
+  }
+  if (workspace.subjects.length === 0) {
+    hierarchy.append(makeElement(documentRef, "p", "tree-empty", "Sin materias configuradas."));
+  }
+}
+
+function legacyAppendSidebarHierarchyRemoved(documentRef, workspace, hierarchy) {
   if (hierarchy.axis === "groups_first") {
     hierarchy.append(makeElement(documentRef, "p", "sidebar-section-label", "Grupos"));
     const configuredGroups = workspace.groups.length > 0
@@ -1709,6 +1940,7 @@ function buildSidebar(documentRef, workspace, options) {
   const sidebar = makeElement(documentRef, "aside", "workspace-sidebar");
   sidebar.setAttribute("aria-label", "Navegación principal");
   sidebar.dataset.organization = getWorkspaceOrganization(workspace);
+  sidebar.dataset.academicLinks = String(activeLinks(workspace).length);
   const canNavigate = typeof options.ports.onNavigate === "function";
 
   const brand = makeElement(documentRef, "div", "brand-lockup");
@@ -1740,7 +1972,8 @@ function buildSidebar(documentRef, workspace, options) {
     const tree = makeElement(documentRef, "div", "sidebar-tree");
     const axis = getWorkspaceOrganization(workspace);
     tree.dataset.hierarchy = axis;
-    appendSidebarHierarchy(documentRef, workspace, tree);
+    tree.axis = axis;
+    appendSidebarHierarchy(documentRef, workspace, tree, options);
     sidebar.append(tree);
   }
 
@@ -2365,6 +2598,78 @@ function buildOnboardingPanel(documentRef, workspace, options) {
     ));
   }
   return panel;
+}
+
+function buildOnboardingWorkspace(documentRef, workspace, options) {
+  const shell = makeElement(documentRef, "div", "onboarding-shell");
+  const status = getProfileReadiness(workspace);
+  shell.dataset.profileState = status;
+  const header = makeElement(documentRef, "header", "onboarding-header");
+  const brand = makeElement(documentRef, "div", "brand-lockup");
+  const mark = makeElement(documentRef, "img", "brand-mark");
+  mark.src = "./icon.svg";
+  mark.alt = "";
+  mark.width = 32;
+  mark.height = 32;
+  brand.append(
+    mark,
+    makeElement(documentRef, "span", "onboarding-brand-name", "Aulion"),
+  );
+  header.append(brand);
+  const main = makeElement(documentRef, "main", "onboarding-main");
+  main.id = "aulion-main";
+  main.tabIndex = -1;
+  const statusLine = makeElement(documentRef, "p", "status-banner");
+  statusLine.id = "aulion-status";
+  statusLine.setAttribute("role", "status");
+  statusLine.setAttribute("aria-live", "polite");
+  statusLine.dataset.tone = "info";
+  statusLine.textContent = status === "migration_required"
+    ? "Completa tu perfil para recuperar tu espacio docente. Tus registros existentes se conservarán."
+    : "Configura tu perfil docente antes de comenzar.";
+  main.append(
+    makeElement(documentRef, "p", "page-kicker", "Primera configuración"),
+    makeHeading(documentRef, 1, "Configura tu espacio docente", "aulion-title"),
+    makeElement(
+      documentRef,
+      "p",
+      "onboarding-lead",
+      "Indica cómo trabajas. Aulion usará esta información para ordenar materias, grupos, clases y evaluaciones. No se solicitan datos de estudiantes.",
+    ),
+    statusLine,
+  );
+  if (status === "migration_required") {
+    const counts = [
+      `${workspace.subjects.length} materias`,
+      `${workspace.groups.length} grupos`,
+      `${workspace.classes.length} clases`,
+      `${workspace.evaluations.length} evaluaciones`,
+    ].join(" · ");
+    main.append(makeElement(
+      documentRef,
+      "p",
+      "notice",
+      `Datos conservados: ${counts}. Completar el perfil no los elimina ni crea registros ficticios.`,
+    ));
+  }
+  const panel = makeElement(documentRef, "section", "onboarding-panel");
+  panel.id = "aulion-onboarding";
+  panel.dataset.profileState = status;
+  if (typeof options.ports.onSaveProfile === "function") {
+    panel.append(buildProfileForm(documentRef, workspace, options, {
+      onboarding: true,
+    }));
+  } else {
+    panel.append(makeElement(
+      documentRef,
+      "p",
+      "notice notice--warning",
+      "La configuración del perfil no está conectada al almacenamiento local.",
+    ));
+  }
+  main.append(panel);
+  shell.append(header, main);
+  return shell;
 }
 
 function buildProfileNamesNotice(documentRef, title, names, help) {
@@ -3155,6 +3460,21 @@ function buildSelectedEvidenceList(documentRef, options) {
         ].filter(Boolean).join(" · "),
       ),
     );
+    const deliveryField = makeFormField(documentRef, {
+      label: "Entrega",
+      name: `delivery-${selection.localId}`,
+      value: firstText(selection.deliveryLabel, "Trabajo 01"),
+      focusKey: `delivery-${selection.localId}`,
+      help: "Las páginas con el mismo nombre forman una entrega; puedes corregirlo.",
+    });
+    const deliveryInput = deliveryField.querySelector("input");
+    if (deliveryInput) {
+      deliveryInput.dataset.deliveryLabel = selection.localId;
+      deliveryInput.addEventListener("change", () => {
+        selection.deliveryLabel = deliveryInput.value.trim() || "Trabajo 01";
+      });
+    }
+    copy.append(deliveryField);
     const remove = makeElement(documentRef, "button", "", "Retirar");
     remove.type = "button";
     remove.dataset.variant = "quiet";
@@ -3163,7 +3483,23 @@ function buildSelectedEvidenceList(documentRef, options) {
     remove.addEventListener("click", () => {
       void options.onRemoveEvidenceSelection(selection.localId);
     });
-    item.append(preview, copy, remove);
+    const order = makeElement(documentRef, "div", "evidence-order");
+    const up = makeElement(documentRef, "button", "", "Subir");
+    up.type = "button";
+    up.dataset.variant = "quiet";
+    up.disabled = selections.indexOf(selection) === 0;
+    up.addEventListener("click", () => {
+      options.onMoveEvidenceSelection(selection.localId, -1);
+    });
+    const down = makeElement(documentRef, "button", "", "Bajar");
+    down.type = "button";
+    down.dataset.variant = "quiet";
+    down.disabled = selections.indexOf(selection) === selections.length - 1;
+    down.addEventListener("click", () => {
+      options.onMoveEvidenceSelection(selection.localId, 1);
+    });
+    order.append(up, down);
+    item.append(preview, copy, order, remove);
     list.append(item);
   }
   return list;
@@ -3171,31 +3507,26 @@ function buildSelectedEvidenceList(documentRef, options) {
 
 function buildEvaluationComposer(documentRef, workspace, options) {
   const section = makeElement(documentRef, "section", "panel-card evaluation-composer");
-  section.dataset.r6Form = "evaluation";
+  section.dataset.r7Form = "evaluation";
+  const context = isRecord(options.academicContext)
+    ? options.academicContext
+    : {};
+  const initialSubjectId = firstText(context.subjectId);
+  const initialGroupId = firstText(context.groupId);
   section.append(
-    makeElement(documentRef, "p", "page-kicker", "Evidencias"),
-    makeHeading(documentRef, 2, "Nueva revisión de evidencias"),
+    makeElement(documentRef, "p", "page-kicker", "Evaluación"),
+    makeHeading(documentRef, 2, "Nueva evaluación"),
     makeElement(
       documentRef,
       "p",
       "page-description",
-      "Carga una o varias fotografías sintéticas o materiales del grupo. La interpretación y las puntuaciones serán provisionales hasta que las revises.",
+      "Define el contexto y los criterios, después carga los trabajos. La interpretación y las puntuaciones serán provisionales hasta que las revises.",
     ),
   );
 
   const form = makeElement(documentRef, "form", "form-panel");
   const grid = makeElement(documentRef, "div", "form-grid");
   grid.append(
-    makeSelect(documentRef, {
-      label: "Finalidad",
-      name: "purpose",
-      required: true,
-      focusKey: "evaluation-purpose",
-      options: [
-        { value: "", label: "Selecciona qué harás con las evidencias" },
-        ...EVIDENCE_PURPOSES,
-      ],
-    }),
     makeFormField(documentRef, {
       label: "Nombre de la evaluación",
       name: "title",
@@ -3204,63 +3535,209 @@ function buildEvaluationComposer(documentRef, workspace, options) {
       focusKey: "evaluation-title",
     }),
     makeSelect(documentRef, {
-      label: "Clase relacionada (opcional)",
-      name: "classId",
-      value: "",
-      options: [
-        { value: "", label: "Sin clase vinculada" },
-        ...workspace.classes.map((item, index) => ({
-          value: entityId(item, index),
-          label: entityTitle(item, "Clase"),
-        })),
-      ],
-    }),
-    makeSelect(documentRef, {
-      label: "Materia o campo (opcional)",
+      label: "Materia",
       name: "subjectId",
-      value: "",
+      value: initialSubjectId,
+      required: true,
       options: [
-        { value: "", label: "Sin materia vinculada" },
+        { value: "", label: "Selecciona una materia" },
         ...workspace.subjects.map((subject) => ({
           value: firstText(subject.id, subject.name),
           label: entityTitle(subject, "Materia"),
         })),
       ],
+      focusKey: "evaluation-subject",
     }),
     makeSelect(documentRef, {
-      label: "Grupo (opcional)",
+      label: "Grupo",
       name: "groupId",
-      value: "",
+      value: initialGroupId,
+      required: true,
       options: [
-        { value: "", label: "Sin grupo vinculado" },
+        { value: "", label: "Selecciona un grupo" },
         ...workspace.groups.map((group) => ({
           value: firstText(group.id, group.name),
           label: entityTitle(group, "Grupo"),
         })),
       ],
+      focusKey: "evaluation-group",
     }),
     makeSelect(documentRef, {
-      label: "Nivel educativo",
-      name: "level",
-      value: getPrimaryLevel(workspace.profile),
-      required: true,
+      label: "Clase relacionada",
+      name: "classId",
+      value: "",
       options: [
-        { value: "", label: "Selecciona el nivel" },
-        ...LEVELS.map((level) => ({ value: level.value, label: level.label })),
+        { value: "", label: "Sin clase relacionada" },
+        ...workspace.classes
+          .filter((item) =>
+            (!initialSubjectId || item.subjectId === initialSubjectId) &&
+            (!initialGroupId || item.groupIds.includes(initialGroupId)),
+          )
+          .map((item, index) => ({
+            value: entityId(item, index),
+            label: entityTitle(item, "Clase"),
+          })),
       ],
+      help: "Opcional. Sólo aparecen clases compatibles con la materia y el grupo.",
     }),
     makeTextareaField(documentRef, {
-      label: "Criterios observables",
+      label: "Criterios de evaluación",
       name: "criteria",
-      placeholder: "Describe qué debe cumplir una respuesta o procedimiento.",
-      help: "Se usarán para la revisión provisional; no representan una nota oficial.",
-    }),
-    makeTextareaField(documentRef, {
-      label: "Clave, rúbrica o lista de cotejo",
-      name: "answerKey",
-      placeholder: "Incluye respuestas correctas, niveles esperados o elementos a comprobar.",
+      placeholder: "Escribe la clave, rúbrica, lista de cotejo o criterios esperados.",
+      help: "Puedes combinarlos con archivos de referencia. No representan una nota oficial.",
     }),
   );
+
+  const subjectControl = grid.querySelector('select[name="subjectId"]');
+  const groupControl = grid.querySelector('select[name="groupId"]');
+  const classControl = grid.querySelector('select[name="classId"]');
+  const criteriaControl = grid.querySelector('textarea[name="criteria"]');
+  const updateClassOptions = () => {
+    if (!classControl) return;
+    const createOption = (value, label) => {
+      const option = makeElement(documentRef, "option", "", label);
+      option.value = value;
+      return option;
+    };
+    const subjectId = subjectControl?.value ?? "";
+    const groupId = groupControl?.value ?? "";
+    const previous = classControl.value;
+    classControl.replaceChildren(
+      createOption("", "Sin clase relacionada"),
+      ...workspace.classes
+        .filter((item) =>
+          (!subjectId || item.subjectId === subjectId) &&
+          (!groupId || item.groupIds.includes(groupId)),
+        )
+        .map((item, index) =>
+          createOption(entityId(item, index), entityTitle(item, "Clase")),
+        ),
+    );
+    classControl.value = [...classControl.options]
+      .some((option) => option.value === previous)
+      ? previous
+      : "";
+  };
+  subjectControl?.addEventListener("change", updateClassOptions);
+  groupControl?.addEventListener("change", updateClassOptions);
+  criteriaControl?.addEventListener("change", () => {
+    if (criteriaConfirmed) {
+      options.onCriteriaConfirmed(false);
+    }
+  });
+
+  const criteriaUpload = makeElement(
+    documentRef,
+    "div",
+    "upload-field form-field--wide",
+  );
+  criteriaUpload.append(
+    makeElement(documentRef, "h3", "", "Archivos de criterios"),
+    makeElement(
+      documentRef,
+      "p",
+      "field-help",
+      "Opcional: PDF, texto, Word o imagen. Se conservan separados de los trabajos evaluados.",
+    ),
+  );
+  const criteriaLabel = makeElement(documentRef, "label", "upload-button");
+  const criteriaInput = makeElement(documentRef, "input");
+  criteriaInput.type = "file";
+  criteriaInput.name = "criteriaFiles";
+  criteriaInput.dataset.fileRole = "criteria";
+  criteriaInput.accept = [
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "application/pdf",
+    "text/plain",
+    ".docx",
+  ].join(",");
+  criteriaInput.multiple = true;
+  criteriaInput.addEventListener("change", () => {
+    void options.onCriteriaFiles(criteriaInput.files);
+  });
+  criteriaLabel.append(
+    criteriaInput,
+    makeElement(documentRef, "span", "", "Adjuntar criterios"),
+  );
+  criteriaUpload.append(criteriaLabel);
+  const criteriaSelections = Array.isArray(options.criteriaSelections)
+    ? options.criteriaSelections
+    : [];
+  if (criteriaSelections.length > 0) {
+    const list = makeElement(documentRef, "ul", "criteria-file-list");
+    for (const file of criteriaSelections) {
+      const item = makeElement(documentRef, "li", "relation-item");
+      item.append(
+        makeElement(documentRef, "span", "", file.name),
+        makeElement(
+          documentRef,
+          "small",
+          "",
+          `${formatFileSize(file.size)} · ${file.type || "archivo"}`,
+        ),
+      );
+      const remove = makeElement(documentRef, "button", "", "Retirar");
+      remove.type = "button";
+      remove.dataset.variant = "quiet";
+      remove.addEventListener("click", () => {
+        options.onRemoveCriteriaFile(file.localId);
+      });
+      item.append(remove);
+      list.append(item);
+    }
+    criteriaUpload.append(list);
+  }
+  const criteriaReview = makeElement(
+    documentRef,
+    "div",
+    "criteria-review form-field--wide",
+  );
+  criteriaReview.append(
+    makeElement(documentRef, "h3", "", "Resumen de criterios"),
+    makeElement(
+      documentRef,
+      "p",
+      "helper-copy",
+      "Revisa que el texto y los archivos correspondan antes de evaluar. Esta confirmación no inventa una ponderación.",
+    ),
+  );
+  const criteriaSummary = makeElement(
+    documentRef,
+    "p",
+    "criteria-summary",
+    [
+      criteriaSelections.length > 0
+        ? `${criteriaSelections.length} archivo(s) de referencia`
+        : "Sin archivos de referencia",
+      "El texto se interpretará sólo durante la revisión supervisada.",
+    ].join(" · "),
+  );
+  criteriaSummary.dataset.criteriaSummary = "true";
+  const confirmCriteriaLabel = makeElement(
+    documentRef,
+    "label",
+    "consent-control",
+  );
+  const confirmCriteria = makeElement(documentRef, "input");
+  confirmCriteria.type = "checkbox";
+  confirmCriteria.name = "criteriaConfirmed";
+  confirmCriteria.checked = options.criteriaConfirmed === true;
+  confirmCriteria.addEventListener("change", () => {
+    options.onCriteriaConfirmed(confirmCriteria.checked);
+  });
+  confirmCriteriaLabel.append(
+    confirmCriteria,
+    makeElement(
+      documentRef,
+      "span",
+      "",
+      "He revisado los criterios escritos y los archivos de referencia.",
+    ),
+  );
+  criteriaReview.append(criteriaSummary, confirmCriteriaLabel);
+  grid.append(criteriaUpload, criteriaReview);
 
   const upload = makeElement(documentRef, "div", "upload-field form-field--wide");
   upload.append(
@@ -3269,13 +3746,14 @@ function buildEvaluationComposer(documentRef, workspace, options) {
       documentRef,
       "p",
       "field-help",
-      "PNG, JPEG o WebP; hasta 10 MB por archivo y 10 archivos por revisión.",
+      "PNG, JPEG o WebP; hasta 10 MB por archivo. Agrupa páginas por entrega; el procesamiento se realiza por lotes.",
     ),
   );
   const fileLabel = makeElement(documentRef, "label", "upload-button");
   const fileInput = makeElement(documentRef, "input");
   fileInput.type = "file";
   fileInput.name = "evidenceFiles";
+  fileInput.dataset.fileRole = "deliveries";
   fileInput.accept = "image/png,image/jpeg,image/webp";
   fileInput.multiple = true;
   fileInput.required = true;
@@ -3344,6 +3822,7 @@ function buildEvaluationComposer(documentRef, workspace, options) {
   submit.disabled = !(
     typeof options.ports.onSubmitEvaluation === "function"
     && options.evidenceConsent === true
+    && options.criteriaConfirmed === true
     && Array.isArray(options.evidenceSelections)
     && options.evidenceSelections.length > 0
     && !options.pendingAction
@@ -3447,6 +3926,12 @@ function buildStructuredResultCard(documentRef, result, options) {
     ),
   );
   card.append(header);
+  if (result.deliveryId) {
+    card.append(makeMetaRow(documentRef, [
+      `Entrega ${firstText(result.deliveryId)}`,
+      `${listText(result.evidenceIds).length} página(s)`,
+    ]));
+  }
   card.append(makeElement(
     documentRef,
     "p",
@@ -3593,14 +4078,21 @@ function buildStructuredResultCard(documentRef, result, options) {
     review.addEventListener("click", () => {
       void options.onReviewEvaluationResult(result, "reviewed", collectCorrections());
     });
-    const approve = makeElement(documentRef, "button", "", "Aprobar resultado provisional");
+    actions.append(review);
+    card.append(actions);
+  } else if (
+    typeof options.onReviewEvaluationResult === "function"
+    && firstText(result.reviewState) === "reviewed"
+  ) {
+    const actions = makeElement(documentRef, "div", "form-actions");
+    const approve = makeElement(documentRef, "button", "", "Aprobar resultado revisado");
     approve.type = "button";
     approve.dataset.variant = "primary";
     approve.dataset.focusKey = `approve-result-${firstText(result.id, result.resultId)}`;
     approve.addEventListener("click", () => {
       void options.onReviewEvaluationResult(result, "approved", collectCorrections());
     });
-    actions.append(review, approve);
+    actions.append(approve);
     card.append(actions);
   }
   return card;
@@ -3733,7 +4225,107 @@ function buildEvaluations(documentRef, workspace, options) {
   return content;
 }
 
-function buildSubjectForm(documentRef, options) {
+function buildAcademicRelationsPanel(
+  documentRef,
+  workspace,
+  options,
+  ownerKind,
+  owner,
+) {
+  const ownerId = firstText(owner.id);
+  const isSubject = ownerKind === "subject";
+  const links = activeLinks(workspace).filter(
+    (link) => (isSubject ? link.subjectId : link.groupId) === ownerId,
+  );
+  const related = links
+    .map((link) =>
+      isSubject
+        ? {
+            link,
+            entity: workspace.groups.find((group) => group.id === link.groupId),
+          }
+        : {
+            link,
+            entity: workspace.subjects.find((subject) => subject.id === link.subjectId),
+          },
+    )
+    .filter((item) => item.entity);
+  const panel = makeElement(documentRef, "div", "academic-relations");
+  panel.append(makeElement(
+    documentRef,
+    "h4",
+    "",
+    isSubject ? "Grupos asociados" : "Materias asociadas",
+  ));
+  if (related.length === 0) {
+    panel.append(makeElement(
+      documentRef,
+      "p",
+      "field-help",
+      isSubject ? "Aún no hay grupos asociados." : "Aún no hay materias asociadas.",
+    ));
+  } else {
+    const list = makeElement(documentRef, "ul", "relation-list");
+    for (const { link, entity } of related) {
+      const item = makeElement(documentRef, "li", "relation-item");
+      item.append(
+        makeElement(documentRef, "span", "", entityTitle(entity)),
+        makeElement(documentRef, "small", "", `Vínculo ${link.id}`),
+      );
+      if (typeof options.onUnlinkAcademicRelation === "function") {
+        const remove = makeElement(documentRef, "button", "", "Desvincular");
+        remove.type = "button";
+        remove.dataset.variant = "quiet";
+        remove.dataset.focusKey = `unlink-${link.id}`;
+        remove.addEventListener("click", () => {
+          void options.onUnlinkAcademicRelation(link);
+        });
+        item.append(remove);
+      }
+      list.append(item);
+    }
+    panel.append(list);
+  }
+  if (typeof options.onLinkAcademicRelation === "function") {
+    const linkedIds = new Set(related.map((item) => item.entity.id));
+    const candidates = (
+      isSubject ? workspace.groups : workspace.subjects
+    ).filter((item) => !linkedIds.has(item.id));
+    if (candidates.length > 0) {
+      const form = makeElement(documentRef, "form", "inline-form");
+      const select = makeSelect(documentRef, {
+        label: isSubject ? "Asociar grupo existente" : "Asociar materia existente",
+        name: "relatedId",
+        required: true,
+        options: [
+          { value: "", label: "Selecciona" },
+          ...candidates.map((item) => ({
+            value: item.id,
+            label: entityTitle(item),
+          })),
+        ],
+        focusKey: `link-${ownerKind}-${ownerId}`,
+      });
+      const submit = makeElement(documentRef, "button", "", "Asociar");
+      submit.type = "submit";
+      form.append(select, submit);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const relatedId = readForm(form).relatedId;
+        if (!relatedId) return;
+        void options.onLinkAcademicRelation(
+          isSubject
+            ? { subjectId: ownerId, groupId: relatedId }
+            : { subjectId: relatedId, groupId: ownerId },
+        );
+      });
+      panel.append(form);
+    }
+  }
+  return panel;
+}
+
+function buildSubjectForm(documentRef, workspace, options) {
   const details = makeElement(documentRef, "details", "panel-card technical-details");
   details.append(makeElement(documentRef, "summary", "", "Crear materia"));
   const form = makeElement(documentRef, "form", "form-panel");
@@ -3761,6 +4353,21 @@ function buildSubjectForm(documentRef, options) {
       ],
     }),
   );
+  if (workspace.groups.length > 0) {
+    grid.append(makeSelect(documentRef, {
+      label: "Asociar a un grupo existente",
+      name: "groupId",
+      options: [
+        { value: "", label: "Asociar después" },
+        ...workspace.groups.map((group) => ({
+          value: group.id,
+          label: entityTitle(group),
+        })),
+      ],
+      help: "La asociación es opcional y puede administrarse también desde Grupos.",
+      focusKey: "subject-group",
+    }));
+  }
   const actions = makeElement(documentRef, "div", "form-actions");
   const button = makeElement(documentRef, "button", "", "Crear materia");
   button.type = "submit";
@@ -3844,7 +4451,7 @@ function buildSubjects(documentRef, workspace, options) {
       const id = firstText(subject.id, subject.name);
       const classes = workspace.classes.filter((item) => firstText(item.subjectId) === id);
       const units = workspace.units.filter((item) => firstText(item.subjectId) === id);
-      const relatedGroups = new Set(classes.flatMap((item) => listText(item.groupIds)));
+      const relatedGroups = groupsForSubject(workspace, id);
       const card = makeElement(documentRef, "article", "entity-card");
       card.append(
         makeElement(documentRef, "p", "eyebrow", "Materia"),
@@ -3857,9 +4464,16 @@ function buildSubjects(documentRef, workspace, options) {
         ),
         makeMetaRow(documentRef, [
           `${classes.length} ${classes.length === 1 ? "clase" : "clases"}`,
-          `${relatedGroups.size} ${relatedGroups.size === 1 ? "grupo" : "grupos"}`,
+          `${relatedGroups.length} ${relatedGroups.length === 1 ? "grupo" : "grupos"}`,
           `${units.length} ${units.length === 1 ? "unidad" : "unidades"}`,
         ]),
+        buildAcademicRelationsPanel(
+          documentRef,
+          workspace,
+          options,
+          "subject",
+          subject,
+        ),
         buildTechnicalDetails(documentRef, subject),
       );
       grid.append(card);
@@ -3878,7 +4492,11 @@ function buildSubjects(documentRef, workspace, options) {
     content.append(subjectNamesNotice);
   }
   if (typeof options.ports.onCreateSubject === "function") {
-    content.append(buildSubjectForm(documentRef, { ...options, profile: workspace.profile }));
+    content.append(buildSubjectForm(
+      documentRef,
+      workspace,
+      { ...options, profile: workspace.profile },
+    ));
   }
   if (typeof options.ports.onCreateUnit === "function") {
     content.append(buildUnitForm(documentRef, workspace, options));
@@ -3886,7 +4504,7 @@ function buildSubjects(documentRef, workspace, options) {
   return content;
 }
 
-function buildGroupForm(documentRef, options) {
+function buildGroupForm(documentRef, workspace, options) {
   const details = makeElement(documentRef, "details", "panel-card technical-details");
   details.append(makeElement(documentRef, "summary", "", "Crear grupo"));
   const form = makeElement(documentRef, "form", "form-panel");
@@ -3914,6 +4532,21 @@ function buildGroupForm(documentRef, options) {
       ],
     }),
   );
+  if (workspace.subjects.length > 0) {
+    grid.append(makeSelect(documentRef, {
+      label: "Asociar a una materia existente",
+      name: "subjectId",
+      options: [
+        { value: "", label: "Asociar después" },
+        ...workspace.subjects.map((subject) => ({
+          value: subject.id,
+          label: entityTitle(subject),
+        })),
+      ],
+      help: "La asociación es opcional y puede administrarse también desde Materias.",
+      focusKey: "group-subject",
+    }));
+  }
   const actions = makeElement(documentRef, "div", "form-actions");
   const button = makeElement(documentRef, "button", "", "Crear grupo");
   button.type = "submit";
@@ -3947,18 +4580,23 @@ function buildGroups(documentRef, workspace, options) {
       const classes = workspace.classes.filter(
         (item) => listText(item.groupIds).includes(id),
       );
-      const relatedSubjects = new Set(
-        classes.map((item) => firstText(item.subjectId)).filter(Boolean),
-      );
+      const relatedSubjects = subjectsForGroup(workspace, id);
       const card = makeElement(documentRef, "article", "entity-card");
       card.append(
         makeElement(documentRef, "p", "eyebrow", "Grupo"),
         makeHeading(documentRef, 3, entityTitle(group)),
         makeMetaRow(documentRef, [
           group.grade ? `${asText(group.grade, 8)}.º grado` : "",
-          `${relatedSubjects.size} ${relatedSubjects.size === 1 ? "materia" : "materias"}`,
+          `${relatedSubjects.length} ${relatedSubjects.length === 1 ? "materia" : "materias"}`,
           `${classes.length} ${classes.length === 1 ? "clase" : "clases"}`,
         ]),
+        buildAcademicRelationsPanel(
+          documentRef,
+          workspace,
+          options,
+          "group",
+          group,
+        ),
         buildTechnicalDetails(documentRef, group),
       );
       grid.append(card);
@@ -3977,7 +4615,11 @@ function buildGroups(documentRef, workspace, options) {
     content.append(groupNamesNotice);
   }
   if (typeof options.ports.onCreateGroup === "function") {
-    content.append(buildGroupForm(documentRef, { ...options, profile: workspace.profile }));
+    content.append(buildGroupForm(
+      documentRef,
+      workspace,
+      { ...options, profile: workspace.profile },
+    ));
   }
   return content;
 }
@@ -4572,6 +5214,8 @@ export function mount(root, ports = {}) {
   let imageConsent = false;
   let imageError = "";
   let evidenceSelections = [];
+  let criteriaSelections = [];
+  let criteriaConfirmed = false;
   let evidenceConsent = false;
   let evidenceError = "";
   const urlApi = documentRef.defaultView?.URL ?? globalThis.URL;
@@ -4593,6 +5237,8 @@ export function mount(root, ports = {}) {
       }
     }
     evidenceSelections = [];
+    criteriaSelections = [];
+    criteriaConfirmed = false;
     evidenceConsent = false;
   };
 
@@ -4650,6 +5296,12 @@ export function mount(root, ports = {}) {
       onRemoveImage: removeImageFile,
       onOfferImage: offerImage,
       onNavigate: navigate,
+      onSelectAcademicContext: selectAcademicContext,
+      onLinkAcademicRelation: linkAcademicRelation,
+      onUnlinkAcademicRelation: unlinkAcademicRelation,
+      academicContext: isRecord(workspace.navigationContext)
+        ? workspace.navigationContext
+        : {},
       onSearch: searchWorkspace,
       onFilter: filterWorkspace,
       onSelectActivity: selectActivity,
@@ -4677,18 +5329,29 @@ export function mount(root, ports = {}) {
       onCreateClass: createClass,
       onSaveProfile: saveProfile,
       evidenceSelections,
+      criteriaSelections,
+      criteriaConfirmed,
       evidenceConsent,
       evidenceError,
       onEvidenceFiles: selectEvidenceFiles,
+      onCriteriaFiles: selectCriteriaFiles,
+      onRemoveCriteriaFile: removeCriteriaFile,
+      onCriteriaConfirmed: (checked) => {
+        criteriaConfirmed = Boolean(checked);
+        render();
+      },
       onEvidenceConsent: updateEvidenceConsent,
       onRemoveEvidenceSelection: removeEvidenceSelection,
+      onMoveEvidenceSelection: moveEvidenceSelection,
       onRemoveStoredEvidence: removeStoredEvidence,
       onSubmitEvaluationForm: submitEvaluation,
       onSelectEvaluation: selectEvaluation,
       onReviewEvaluationResult: reviewEvaluationResult,
       onExportEvaluationCsv: exportEvaluationCsv,
     };
-    const shell = buildShell(documentRef, workspace, options);
+    const shell = getProfileReadiness(workspace) === "ready"
+      ? buildShell(documentRef, workspace, options)
+      : buildOnboardingWorkspace(documentRef, workspace, options);
 
     if (actionNotice && !actionError && !stateReadError) {
       const status = shell.querySelector("#aulion-status");
@@ -4871,6 +5534,42 @@ export function mount(root, ports = {}) {
       localView = "classes";
       selectedClassId = classId;
     });
+  };
+
+  const selectAcademicContext = async (context) => {
+    const value = isRecord(context) ? context : {};
+    const view = VIEW_BY_ID.has(value.view) ? value.view : "classes";
+    const selection = {
+      subjectId: firstText(value.subjectId),
+      groupId: firstText(value.groupId),
+      classId: firstText(value.classId) || null,
+    };
+    if (typeof ports.onSetContext === "function") {
+      const changed = await invoke(
+        "onSetContext",
+        [selection],
+        "Aplicar contexto académico",
+        () => {
+          localView = view;
+          localSearch = "";
+          localFilters = {};
+        },
+      );
+      if (changed) {
+        await navigate(view);
+      }
+      return;
+    }
+    await invoke(
+      "onNavigate",
+      [view, selection],
+      "Abrir contexto académico",
+      () => {
+        localView = view;
+        localSearch = "";
+        localFilters = {};
+      },
+    );
   };
 
   const prepareRequest = async (form, activity = null) => {
@@ -5058,6 +5757,7 @@ export function mount(root, ports = {}) {
       name: formData.name,
       field: formData.field || "",
       level: formData.level || "",
+      groupIds: formData.groupId ? [formData.groupId] : [],
     }], "Crear materia");
   };
 
@@ -5072,7 +5772,25 @@ export function mount(root, ports = {}) {
       name: formData.name,
       grade: numericValue(formData.grade, 0),
       level: formData.level || "",
+      subjectIds: formData.subjectId ? [formData.subjectId] : [],
     }], "Crear grupo");
+  };
+
+  const linkAcademicRelation = async (input) => {
+    await invoke(
+      "onLinkSubjectGroup",
+      [input],
+      "Asociar materia y grupo",
+    );
+  };
+
+  const unlinkAcademicRelation = async (link) => {
+    if (!link?.id) return;
+    await invoke(
+      "onUnlinkSubjectGroup",
+      [link.id],
+      "Desvincular materia y grupo",
+    );
   };
 
   const createUnit = async (form) => {
@@ -5391,6 +6109,59 @@ export function mount(root, ports = {}) {
     );
   };
 
+  const selectCriteriaFiles = async (fileList) => {
+    if (destroyed || pendingAction) return;
+    evidenceError = "";
+    const files = Array.from(fileList ?? []);
+    if (files.length === 0) return;
+    if (criteriaSelections.length + files.length > MAX_CRITERIA_FILES) {
+      evidenceError = `Puedes adjuntar hasta ${MAX_CRITERIA_FILES} archivos de criterios.`;
+      render();
+      return;
+    }
+    const existing = new Set(
+      criteriaSelections.map(
+        (item) => `${item.name}\u0000${item.size}\u0000${item.lastModified}`,
+      ),
+    );
+    for (const file of files) {
+      const type = asText(file?.type, 100).toLowerCase();
+      const size = Number(file?.size);
+      const key = `${firstText(file?.name, "criterios")}\u0000${size}\u0000${Number(file?.lastModified) || 0}`;
+      if (!CRITERIA_TYPES.has(type)) {
+        evidenceError = "Los criterios deben ser imagen, PDF, texto o Word compatible.";
+        render();
+        return;
+      }
+      if (!Number.isFinite(size) || size <= 0 || size > MAX_IMAGE_BYTES) {
+        evidenceError = "Cada archivo de criterios debe pesar como máximo 10 MB.";
+        render();
+        return;
+      }
+      if (existing.has(key)) continue;
+      existing.add(key);
+      criteriaSelections.push({
+        localId: `criteria-local-${Date.now()}-${criteriaSelections.length + 1}`,
+        file,
+        name: firstText(file.name, "criterios"),
+        type,
+        size,
+        lastModified: Number(file.lastModified) || 0,
+      });
+    }
+    criteriaConfirmed = false;
+    render();
+  };
+
+  const removeCriteriaFile = (localId) => {
+    if (pendingAction) return;
+    criteriaSelections = criteriaSelections.filter(
+      (item) => item.localId !== localId,
+    );
+    criteriaConfirmed = false;
+    render();
+  };
+
   const selectEvidenceFiles = async (fileList) => {
     if (destroyed || pendingAction) {
       return;
@@ -5401,8 +6172,8 @@ export function mount(root, ports = {}) {
       render();
       return;
     }
-    if (evidenceSelections.length + files.length > 10) {
-      evidenceError = "Puedes adjuntar como máximo 10 evidencias por revisión.";
+    if (evidenceSelections.length + files.length > MAX_EVALUATION_FILES) {
+      evidenceError = `Puedes adjuntar hasta ${MAX_EVALUATION_FILES} páginas por lote de evaluación.`;
       render();
       return;
     }
@@ -5443,6 +6214,7 @@ export function mount(root, ports = {}) {
         previewUrl,
         fileId: "",
         state: "validated",
+        deliveryLabel: "Trabajo 01",
       });
     }
     if (additions.length === 0) {
@@ -5498,6 +6270,7 @@ export function mount(root, ports = {}) {
     if (submit && !destroyed) {
       submit.disabled = Boolean(
         !evidenceConsent
+        || !criteriaConfirmed
         || pendingAction
         || evidenceSelections.length === 0
         || typeof ports.onSubmitEvaluation !== "function",
@@ -5554,6 +6327,23 @@ export function mount(root, ports = {}) {
     render();
   };
 
+  const moveEvidenceSelection = (localId, direction) => {
+    if (destroyed || pendingAction) return;
+    const index = evidenceSelections.findIndex((item) => item.localId === localId);
+    const nextIndex = index + (direction < 0 ? -1 : 1);
+    if (
+      index < 0 ||
+      nextIndex < 0 ||
+      nextIndex >= evidenceSelections.length
+    ) {
+      return;
+    }
+    const next = [...evidenceSelections];
+    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    evidenceSelections = next;
+    render();
+  };
+
   const removeStoredEvidence = async (evidence) => {
     if (destroyed || pendingAction) {
       return;
@@ -5576,8 +6366,18 @@ export function mount(root, ports = {}) {
       return;
     }
     const formData = readForm(form);
-    if (!formData.purpose || !formData.title) {
-      evidenceError = "Indica la finalidad y un nombre para la evaluación.";
+    if (!formData.title || !formData.subjectId || !formData.groupId) {
+      evidenceError = "Indica el nombre, la materia y el grupo de la evaluación.";
+      render();
+      return;
+    }
+    if (!formData.criteria && criteriaSelections.length === 0) {
+      evidenceError = "Escribe o adjunta los criterios de evaluación.";
+      render();
+      return;
+    }
+    if (!criteriaConfirmed) {
+      evidenceError = "Confirma que revisaste los criterios de evaluación.";
       render();
       return;
     }
@@ -5600,22 +6400,44 @@ export function mount(root, ports = {}) {
     const selectedClass = formData.classId
       ? findById(workspace.classes, formData.classId)
       : null;
-    const subjectId = formData.subjectId || firstText(selectedClass?.subjectId);
-    const groupIds = formData.groupId
-      ? [formData.groupId]
-      : listText(selectedClass?.groupIds);
+    const subjectId = formData.subjectId;
+    const groupIds = [formData.groupId];
+    if (
+      selectedClass &&
+      (
+        selectedClass.subjectId !== subjectId ||
+        !listText(selectedClass.groupIds).includes(formData.groupId)
+      )
+    ) {
+      evidenceError = "La clase relacionada no pertenece a la materia y grupo seleccionados.";
+      render();
+      return;
+    }
+    const selectedGroup = findById(workspace.groups, formData.groupId);
+    const deliveryMap = new Map();
+    evidenceSelections.forEach((item, index) => {
+      const label = firstText(item.deliveryLabel, "Trabajo 01");
+      const current = deliveryMap.get(label) ?? {
+        id: `delivery-${Date.now().toString(36)}-${deliveryMap.size + 1}`,
+        label,
+        fileIndexes: [],
+      };
+      current.fileIndexes.push(index);
+      deliveryMap.set(label, current);
+    });
     const payload = {
       requestId: `evidence-${Date.now().toString(36)}`,
       evaluationId: selectedEvaluationId || null,
       title: formData.title,
-      purpose: formData.purpose,
+      purpose: "assess_with_key",
       classId: formData.classId || null,
       subjectId: subjectId || null,
-      groupId: groupIds[0] ?? null,
       groupIds,
-      level: formData.level || getPrimaryLevel(workspace.profile),
+      level: selectedGroup?.level || workspace.subjects.find(
+        (subject) => subject.id === subjectId,
+      )?.level || null,
       criteria: formData.criteria || "",
-      answerKey: formData.answerKey || "",
+      criteriaConfirmed: true,
       consent: true,
       evidence: evidenceSelections.map((item) => ({
         localId: item.localId,
@@ -5626,11 +6448,13 @@ export function mount(root, ports = {}) {
         state: item.state,
       })),
       files: evidenceSelections.map((item) => item.file),
+      deliveries: [...deliveryMap.values()],
+      criteriaFiles: criteriaSelections.map((item) => item.file),
       context: {
         classId: formData.classId || null,
         subjectId: subjectId || null,
         groupIds,
-        level: formData.level || getPrimaryLevel(workspace.profile),
+        level: selectedGroup?.level || null,
       },
     };
     pendingAction = "onSubmitEvaluation";
@@ -5645,8 +6469,16 @@ export function mount(root, ports = {}) {
       if (result === false || (isRecord(result) && result.ok === false)) {
         evidenceError = firstText(result?.message, result?.error)
           || "No se pudieron enviar las evidencias.";
+      } else if (isRecord(result) && result.partial === true) {
+        evidenceError = firstText(result.message, "Hay entregas pendientes de reintento.");
+        if (result.evaluationId) selectedEvaluationId = result.evaluationId;
       } else {
         releaseEvidenceSelections();
+        criteriaSelections = [];
+        criteriaConfirmed = false;
+        if (isRecord(result) && result.evaluationId) {
+          selectedEvaluationId = result.evaluationId;
+        }
       }
     } catch (error) {
       evidenceError = `No se pudieron enviar las evidencias: ${readableError(error)}`;

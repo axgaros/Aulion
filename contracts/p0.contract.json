@@ -1,6 +1,6 @@
 {
   "contract": "aulion-p0",
-  "revision": 6,
+  "revision": 7,
   "status": "frozen",
   "panelId": "aulion",
   "manifestVersion": "0.1.0",
@@ -184,6 +184,47 @@
               "maxLength": 80
             }
           },
+            "criteriaText": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "criteriaConfirmed": {
+              "type": "boolean"
+            },
+            "criteriaAttachmentIds": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "maxLength": 80
+              }
+            },
+            "deliveries": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "pageEvidenceIds": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  }
+                },
+                "required": ["id", "label", "pageEvidenceIds"]
+              }
+            },
           "evaluationPurpose": {
             "type": "string",
             "maxLength": 40
@@ -414,6 +455,83 @@
             "type": "string",
             "maxLength": 40
           },
+            "deliveryResults": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "deliveryId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "resultId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "evidenceIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  },
+                  "transcribedText": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "items": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "procedures": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  },
+                  "ambiguousSegments": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  },
+                  "criteriaScores": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "provisionalScore": {
+                    "type": "number"
+                  },
+                  "maxScore": {
+                    "type": "number"
+                  },
+                  "feedback": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "reviewState": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "isOfficialGrade": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["deliveryId", "evidenceIds"]
+              }
+            },
           "isOfficialGrade": {
             "type": "boolean"
           }
@@ -597,6 +715,36 @@
             "type": "string",
             "maxLength": 4000
           },
+            "deliveryResults": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "resultId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "deliveryId": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "evidenceIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  },
+                  "reviewState": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": ["resultId", "deliveryId", "evidenceIds", "reviewState"]
+              }
+            },
           "isOfficialGrade": {
             "type": "boolean"
           }

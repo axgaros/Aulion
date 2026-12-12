@@ -1,6 +1,6 @@
 # Aulion P0 - contrato congelado
 
-**Contrato:** `aulion-p0`, revision 6
+**Contrato:** `aulion-p0`, revision 7
 **Fecha:** 2026-12-11  
 **Autoridad externa:** Deska Desktop 2.10.0, manifiesto schema 1 y SDK 8.  
 **Contrato legible por maquina:** `contracts/p0.contract.json`.
@@ -27,7 +27,7 @@ Este contrato no crea servidor MCP ni acciones generales. Expone unicamente las 
 ### `get_teacher_context`
 
 Entrada: `{requestId}`.  
-Salida: identidad local de contexto y solicitud, objetivo, nivel, `includeActivity`, tema, fase, grado, materia organizativa, grupos, campo oficial, duracion, recursos, preferencias, referencia curricular o `null`, estado de alineacion, evaluacion/evidencias cuando aplique y revision actual.
+Salida: identidad local de contexto y solicitud, objetivo, nivel, `includeActivity`, tema, fase, grado, materia organizativa, grupos, campo oficial, duracion, recursos, preferencias, referencia curricular o `null`, estado de alineacion, evaluacion/evidencias cuando aplique y revision actual. En evaluaciones incluye `criteriaText`, `criteriaAttachmentIds` y `deliveries` con `{id,label,pageEvidenceIds}`.
 
 La salida no incluye nombres de alumnos, notas oficiales, credenciales ni rutas privadas. Para D0 devuelve la referencia `aulion-sep-f5-q5-fracciones-equivalentes`; otras solicitudes pueden devolver `reference:null` con `alignmentStatus:"unverified_requires_review"`.
 
@@ -38,6 +38,7 @@ Entrada base: `{requestId, attemptId, baseRevision, kind}`. Para una propuesta e
 - `kind` vale `lesson_activity`, `reinforcement`, `evaluation` o `photo_evaluation` segun el workflow.
 - `componentType` y `componentParameters` son opcionales, compatibles y validados contra el registro de actividades. No habilitan acciones MCP nuevas.
 - Se aceptan 1-6 segmentos y 0-5 preguntas. `includeActivity:false` exige cero preguntas y ningun componente interactivo.
+- Para devoluciones con varias entregas se admite `deliveryResults[]`; cada elemento asocia un `deliveryId`, sus `evidenceIds` y el resultado estructurado de esa entrega. No se permite mezclar paginas de entregas distintas.
 - `referenceId:null` es valido solo con `alignmentStatus:"unverified_requires_review"`.
 - Cada segmento usa `{label, minutes, instruction, resource}` y la suma de minutos no excede la duracion solicitada.
 - Cada pregunta usa `{question, optionA, optionB, optionC, optionD, correctOption, explanation, points}`; las cuatro opciones son no vacias y distintas; `correctOption` pertenece a `A`-`D`.
@@ -48,7 +49,7 @@ Entrada base: `{requestId, attemptId, baseRevision, kind}`. Para una propuesta e
 ### `get_activity_status`
 
 Entrada: `{requestId, attemptId}`.  
-Salida base: `{requestId, attemptId, revision, state, errors, warnings}`. Cada diagnostico usa `{field, code, message}` y esta acotado a 20 entradas. Para resultados de evidencia incluye ademas evaluacion, evidencias, transcripcion, elementos, procedimientos, ambiguedades, criterios, puntuacion provisional, feedback e `isOfficialGrade:false`.
+Salida base: `{requestId, attemptId, revision, state, errors, warnings}`. Cada diagnostico usa `{field, code, message}` y esta acotado a 20 entradas. Para resultados de evidencia incluye ademas evaluacion, evidencias, transcripcion, elementos, procedimientos, ambiguedades, criterios, puntuacion provisional, feedback, `deliveryResults[]` e `isOfficialGrade:false`.
 
 ## Interfaces de modulos
 
@@ -62,7 +63,7 @@ Salida base: `{requestId, attemptId, revision, state, errors, warnings}`. Cada d
 | `panel/js/deska-adapter.js` | DS-01 | `registerAgentActions(handlers)`, `respond(callId, payload)`, `saveBlob(blob, name)` sobre SDK 8 |
 | `panel/js/storage.js` | DS-01 | `loadState()`, `saveState(state)`, `withWriteQueue(task)` sobre `deska.storage` |
 | `panel/js/agent.js` | DS-01 | `buildOffer(context, instruction)`; prepara `deska.agent.offer`, nunca inicia una tarea |
-| `panel/js/ui.js` | DS-03 | `mount(root, ports)`; renderiza solo estado real y delega aprobacion/exportacion |
+| `panel/js/ui.js` | DS-03 | `mount(root, ports)`; onboarding-gate, arbol adaptativo, contexto compartido y formulario de evaluacion por criterios/entregas |
 | `panel/app.js` | DS-00 | composicion, listener antes de `ready`, arranque y manejo de errores |
 
 Las firmas son limites de integracion. Los objetos completos y sus limites estan en el contrato JSON; ningun modulo puede anadir acciones MCP o usar APIs no documentadas.
@@ -79,6 +80,8 @@ Las firmas son limites de integracion. Los objetos completos y sus limites estan
 - Clave fuera de `A`-`D`: error `correct_option_invalid`.
 - Puntos no enteros o fuera de 1-10: error `points_invalid`.
 - URLs, esquemas de script o contenido HTML generado por el agente: error `unsafe_content`.
+- Resultado con evidencias de varias entregas sin `deliveryResults`: error `delivery_mismatch`.
+- Archivo de criterios usado como pagina o pagina usada como criterio: error `role_mismatch`.
 
 ## D0 congelado
 

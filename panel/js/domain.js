@@ -1,5 +1,6 @@
 export const R5_SCHEMA_VERSION = 2;
-export const R6_SCHEMA_VERSION = 3;
+export const R6_SCHEMA_VERSION = 4;
+export const R7_SCHEMA_VERSION = R6_SCHEMA_VERSION;
 
 export const EDUCATION_LEVELS = Object.freeze([
   "preschool",
@@ -12,6 +13,11 @@ export const ORGANIZATION_MODES = Object.freeze([
   "groups_first",
   "subjects_first",
   "balanced",
+]);
+
+export const ACADEMIC_LINK_STATES = Object.freeze([
+  "active",
+  "archived",
 ]);
 
 export const EVALUATION_PURPOSES = Object.freeze([
@@ -91,6 +97,7 @@ const COLLECTION_LIMITS = Object.freeze({
   attachments: 100,
   evidence: 100,
   evaluationResults: 100,
+  academicLinks: 100,
 });
 
 let defaultSequence = 0;
@@ -368,6 +375,7 @@ export function createEmptyWorkspace({ profile, idFactory } = {}) {
     attachments: [],
     evidence: [],
     evaluationResults: [],
+    academicLinks: [],
   };
 }
 
@@ -510,6 +518,141 @@ export function createGroup(domain, input, options = {}) {
   return pushBounded(domain, "groups", entity);
 }
 
+export function linkSubjectGroup(domain, input, options = {}) {
+  const subjectId = identifier(input?.subjectId);
+  const groupId = identifier(input?.groupId);
+  if (!subjectId || !groupId) {
+    return {
+      ok: false,
+      code: "invalid_identifier",
+      message: "El vínculo necesita materia y grupo válidos.",
+      domain,
+    };
+  }
+  const subject = domain.subjects.find((item) => item.id === subjectId);
+  const group = domain.groups.find((item) => item.id === groupId);
+  if (!subject || !group) {
+    return {
+      ok: false,
+      code: "not_found",
+      message: "La materia o el grupo ya no existe.",
+      domain,
+    };
+  }
+  if (subject.level && group.level && subject.level !== group.level) {
+    return {
+      ok: false,
+      code: "incompatible_context",
+      message: "La materia y el grupo pertenecen a niveles educativos distintos.",
+      domain,
+    };
+  }
+  const active = (domain.academicLinks ?? []).find(
+    (item) =>
+      item.state === "active" &&
+      item.subjectId === subjectId &&
+      item.groupId === groupId,
+  );
+  if (active) {
+    return {
+      ok: true,
+      idempotent: true,
+      domain,
+      link: clone(active),
+    };
+  }
+  const now = new Date().toISOString();
+  const archived = (domain.academicLinks ?? []).find(
+    (item) =>
+      item.state === "archived" &&
+      item.subjectId === subjectId &&
+      item.groupId === groupId,
+  );
+  if (archived) {
+    const reactivated = {
+      ...archived,
+      state: "active",
+      updatedAt: now,
+      archivedAt: null,
+      archiveReason: "",
+    };
+    return {
+      ok: true,
+      reactivated: true,
+      domain: {
+        ...domain,
+        academicLinks: domain.academicLinks.map((item) =>
+          item.id === archived.id ? reactivated : item,
+        ),
+      },
+      link: clone(reactivated),
+    };
+  }
+  const link = {
+    id: text(input?.id, 80) || idFactoryOf(options)("link"),
+    subjectId,
+    groupId,
+    state: "active",
+    createdAt: now,
+    updatedAt: now,
+    archivedAt: null,
+  };
+  const bounded = pushBounded(domain, "academicLinks", link);
+  return bounded.ok
+    ? { ...bounded, link: clone(link) }
+    : bounded;
+}
+
+export function unlinkSubjectGroup(domain, linkId, input = {}) {
+  const id = identifier(linkId);
+  const link = (domain.academicLinks ?? []).find((item) => item.id === id);
+  if (!link) {
+    return {
+      ok: false,
+      code: "not_found",
+      message: "El vínculo materia-grupo no existe.",
+      domain,
+    };
+  }
+  if (link.state === "archived") {
+    return {
+      ok: true,
+      idempotent: true,
+      domain,
+      link: clone(link),
+    };
+  }
+  const now = new Date().toISOString();
+  const updated = {
+    ...link,
+    state: "archived",
+    archivedAt: now,
+    updatedAt: now,
+    archiveReason: text(input?.reason, 200) || "teacher_unlinked",
+  };
+  return {
+    ok: true,
+    domain: {
+      ...domain,
+      academicLinks: domain.academicLinks.map((item) =>
+        item.id === id ? updated : item,
+      ),
+    },
+    link: clone(updated),
+  };
+}
+
+export function activeAcademicLinks(domain) {
+  return (domain.academicLinks ?? [])
+    .filter(
+      (item) =>
+        item.state === "active" &&
+        domain.subjects.some((subject) => subject.id === item.subjectId) &&
+        domain.groups.some((group) => group.id === item.groupId),
+    )
+    .map(clone);
+}
+
 export function createUnit(domain, input, options = {}) {
   const subjectId = text(input?.subjectId, 80);
   const title = text(input?.title, 160);
@@ -563,7 +706,22 @@ export function createClass(domain, input, options = {}) {
     activityIds: [],
     state: "draft",
   };
-  return pushBounded(domain, "classes", entity);
+  const bounded = pushBounded(domain, "classes", entity);
+  if (!bounded.ok) return bounded;
+  let next = bounded.domain;
+  for (const groupId of groupIds) {
+    const linked = linkSubjectGroup(next, {
+      subjectId,
+      groupId,
+    }, options);
+    if (!linked.ok) return linked;
+    next = linked.domain;
+  }
+  return {
+    ...bounded,
+    domain: next,
+    entity: clone(entity),
+  };
 }
 
 export function createActivity(domain, input, options = {}) {
@@ -1076,6 +1234,39 @@ function normalizeCriteria(value) {
     .filter(Boolean);
 }
 
+function normalizeDeliveries(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  return value
+    .slice(0, 100)
+    .map((item, index) => {
+      if (!isRecord(item)) return null;
+      const id = identifier(item.id) || `delivery-${index + 1}`;
+      if (seen.has(id)) return null;
+      seen.add(id);
+      const label = text(item.label, 120) || `Trabajo ${String(index + 1).padStart(2, "0")}`;
+      const pageEvidenceIds = identifierList(item.pageEvidenceIds, 50);
+      return {
+        id,
+        label,
+        pageEvidenceIds,
+        state: oneOf(
+          item.state,
+          ["pending", "processing", "ready", "review_required", "error"],
+          pageEvidenceIds.length > 0 ? "ready" : "pending",
+        ),
+        groupingSource: oneOf(
+          item.groupingSource,
+          ["teacher", "single_file", "inherited"],
+          "teacher",
+        ),
+        createdAt: text(item.createdAt, 40) || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    })
+    .filter(Boolean);
+}
+
 function sameIdempotentEntity(existing, candidate, fields) {
   return fields.every(
     (field) => JSON.stringify(existing[field]) === JSON.stringify(candidate[field]),
@@ -1087,18 +1278,63 @@ export function createEvaluation(domain, input, options = {}) {
   const purpose = oneOf(input?.purpose, EVALUATION_PURPOSES);
   const status = oneOf(input?.status, EVALUATION_STATUSES, "draft");
   const contextResult = evaluationContext(domain, input?.context);
-  if (!title || !purpose || !contextResult.ok) {
+  if (
+    !title ||
+    !purpose ||
+    !contextResult.ok ||
+    !contextResult.context?.subjectId ||
+    contextResult.context?.groupIds?.length !== 1
+  ) {
     return {
       ok: false,
       code: !contextResult.ok ? contextResult.code : "invalid_input",
       message: !contextResult.ok
         ? contextResult.message
-        : "La evaluacion necesita titulo y proposito admitido.",
+        : "La evaluacion necesita titulo, materia y un grupo explicito.",
       domain,
     };
   }
   const id = identifier(input?.id) || idFactoryOf(options)("evaluation");
   const now = new Date().toISOString();
+  let baseDomain = domain;
+  const criteriaAttachments = identifierList(input?.criteriaAttachments, 20);
+  const rawCriteriaAttachments = Array.isArray(input?.criteriaAttachments)
+    ? input.criteriaAttachments
+    : [];
+  if (
+    criteriaAttachments.length !== rawCriteriaAttachments.length ||
+    criteriaAttachments.some((attachmentId) => {
+      const attachment = baseDomain.attachments.find(
+        (item) => item.id === attachmentId,
+      );
+      return !attachment || attachment.role !== "criteria";
+    })
+  ) {
+    return {
+      ok: false,
+      code: "role_mismatch",
+      message: "Los criterios deben usar archivos con rol criteria.",
+      domain,
+    };
+  }
+  const context = contextResult.context;
+  if (
+    context.subjectId &&
+    context.groupIds.length === 1 &&
+    !(domain.academicLinks ?? []).some(
+      (link) =>
+        link.state === "active" &&
+        link.subjectId === context.subjectId &&
+        link.groupId === context.groupIds[0],
+    )
+  ) {
+    const linked = linkSubjectGroup(domain, {
+      subjectId: context.subjectId,
+      groupId: context.groupIds[0],
+    }, options);
+    if (!linked.ok) return linked;
+    baseDomain = linked.domain;
+  }
   const candidate = {
     id,
     title,
@@ -1108,27 +1344,42 @@ export function createEvaluation(domain, input, options = {}) {
     criteria: normalizeCriteria(input?.criteria),
     rubric: cloneJsonObject(input?.rubric),
     answerKey: cloneJsonObject(input?.answerKey),
+    criteriaText: text(input?.criteriaText, 20_000),
+    criteriaAttachments,
+    criteriaConfirmed: input?.criteriaConfirmed === true,
+    deliveries: normalizeDeliveries(input?.deliveries),
     evidenceIds: identifierList(input?.evidenceIds),
     resultIds: identifierList(input?.resultIds),
     createdAt: text(input?.createdAt, 40) || now,
     updatedAt: now,
   };
-  const existing = domain.evaluations.find((item) => item.id === id);
+  const existing = baseDomain.evaluations.find((item) => item.id === id);
   if (existing) {
     return sameIdempotentEntity(
       existing,
       candidate,
-      ["title", "purpose", "context", "criteria", "rubric", "answerKey"],
+      [
+        "title",
+        "purpose",
+        "context",
+        "criteria",
+        "criteriaText",
+        "criteriaAttachments",
+        "criteriaConfirmed",
+        "rubric",
+        "answerKey",
+        "deliveries",
+      ],
     )
-      ? { ok: true, idempotent: true, domain, entity: clone(existing) }
+      ? { ok: true, idempotent: true, domain: baseDomain, entity: clone(existing) }
       : {
           ok: false,
           code: "evaluation_conflict",
           message: "La evaluacion ya existe con otro contenido.",
-          domain,
+          domain: baseDomain,
         };
   }
-  const bounded = pushBounded(domain, "evaluations", candidate);
+  const bounded = pushBounded(baseDomain, "evaluations", candidate);
   return bounded.ok
     ? { ...bounded, evaluation: clone(candidate) }
     : bounded;
@@ -1165,6 +1416,11 @@ export function createAttachment(domain, input, options = {}) {
     mimeType,
     sizeBytes,
     hostFileId,
+    role: oneOf(
+      input?.role,
+      ["evidence", "criteria"],
+      "evidence",
+    ),
     status,
     consent:
       status === "consented" ||
@@ -1271,12 +1527,26 @@ export function transitionAttachmentStatus(domain, attachmentId, nextStatus, det
 export function createEvidence(domain, input, options = {}) {
   const evaluationId = identifier(input?.evaluationId);
   const evaluation = domain.evaluations.find((item) => item.id === evaluationId);
-  const attachmentIds = identifierList(input?.attachmentIds, 50);
+  const rawAttachmentIds = Array.isArray(input?.attachmentIds)
+    ? input.attachmentIds
+    : [];
+  const attachmentIds = identifierList(rawAttachmentIds, 50);
   if (!evaluation || attachmentIds.length === 0) {
     return {
       ok: false,
       code: "invalid_input",
       message: "La evidencia necesita evaluacion y archivos.",
+      domain,
+    };
+  }
+  if (
+    rawAttachmentIds.length !== attachmentIds.length ||
+    new Set(rawAttachmentIds).size !== rawAttachmentIds.length
+  ) {
+    return {
+      ok: false,
+      code: "invalid_input",
+      message: "La evidencia contiene páginas inválidas, duplicadas o fuera del límite.",
       domain,
     };
   }
@@ -1294,20 +1564,27 @@ export function createEvidence(domain, input, options = {}) {
   if (
     attachments.some((item) => !item) ||
     attachments.some(
-      (item) => !["stored", "offered", "reviewed"].includes(item.status),
+      (item) =>
+        !["stored", "offered", "reviewed"].includes(item.status) ||
+        item.role !== "evidence",
     )
   ) {
     return {
       ok: false,
       code: "attachment_not_ready",
-      message: "Todos los archivos deben estar almacenados despues del consentimiento.",
+      message: "Las páginas deben ser archivos de evidencia almacenados, no criterios.",
       domain,
     };
   }
   const id = identifier(input?.id) || idFactoryOf(options)("evidence");
+  const deliveryId = identifier(input?.deliveryId) ||
+    `delivery-${id}`;
+  const deliveryLabel = text(input?.deliveryLabel, 120) ||
+    `Trabajo ${String(domain.evidence.length + 1).padStart(2, "0")}`;
   const candidate = {
     id,
     evaluationId,
+    deliveryId,
     attachmentIds,
     sourceKind: oneOf(
       input?.sourceKind,
@@ -1347,7 +1624,42 @@ export function createEvidence(domain, input, options = {}) {
       ...bounded.domain,
       evaluations: bounded.domain.evaluations.map((item) =>
         item.id === evaluationId
-          ? { ...item, evidenceIds: [...new Set([...item.evidenceIds, id])] }
+          ? {
+              ...item,
+              evidenceIds: [...new Set([...item.evidenceIds, id])],
+              deliveries: (() => {
+                const existing = (item.deliveries ?? []).find(
+                  (delivery) => delivery.id === deliveryId,
+                );
+                if (!existing) {
+                  return [
+                    ...(item.deliveries ?? []),
+                    {
+                      id: deliveryId,
+                      label: deliveryLabel,
+                      pageEvidenceIds: [id],
+                      state: "ready",
+                      groupingSource: "teacher",
+                      createdAt: new Date().toISOString(),
+                      updatedAt: new Date().toISOString(),
+                    },
+                  ];
+                }
+                return (item.deliveries ?? []).map((delivery) =>
+                  delivery.id === deliveryId
+                    ? {
+                        ...delivery,
+                        label: deliveryLabel || delivery.label,
+                        pageEvidenceIds: [
+                          ...new Set([...delivery.pageEvidenceIds, id]),
+                        ],
+                        updatedAt: new Date().toISOString(),
+                      }
+                    : delivery,
+                );
+              })(),
+              updatedAt: new Date().toISOString(),
+            }
           : item,
       ),
     },
@@ -1381,6 +1693,23 @@ export function createEvaluationResult(domain, input, options = {}) {
       domain,
     };
   }
+  const evidenceDeliveries = new Set(
+    evidence.map((item) => item.deliveryId).filter(Boolean),
+  );
+  const deliveryId = identifier(input?.deliveryId) ||
+    (evidenceDeliveries.size === 1 ? [...evidenceDeliveries][0] : null);
+  if (
+    !deliveryId ||
+    evidenceDeliveries.size !== 1 ||
+    evidence.some((item) => item.deliveryId !== deliveryId)
+  ) {
+    return {
+      ok: false,
+      code: "delivery_mismatch",
+      message: "Cada resultado debe corresponder a una sola entrega.",
+      domain,
+    };
+  }
   const requestId = input?.requestId == null ? null : identifier(input.requestId);
   if (
     (input?.requestId != null && !requestId) ||
@@ -1407,6 +1736,7 @@ export function createEvaluationResult(domain, input, options = {}) {
   const candidate = {
     id,
     evaluationId,
+    deliveryId,
     requestId,
     evidenceIds,
     transcribedText: text(input?.transcribedText, 100_000),
@@ -1436,6 +1766,7 @@ export function createEvaluationResult(domain, input, options = {}) {
       candidate,
       [
         "evaluationId",
+        "deliveryId",
         "requestId",
         "evidenceIds",
         "transcribedText",
@@ -1481,6 +1812,14 @@ export function reviewEvaluationResult(domain, resultId, input = {}) {
   if (!reviewState) {
     return { ok: false, code: "invalid_input", message: "Estado de revision no admitido.", domain };
   }
+  if (reviewState === "approved" && result.reviewState !== "reviewed") {
+    return {
+      ok: false,
+      code: "invalid_transition",
+      message: "El resultado debe revisarse antes de aprobarse.",
+      domain,
+    };
+  }
   const provisionalScore = input.provisionalScore === undefined
     ? result.provisionalScore
     : finiteNumber(input.provisionalScore, 0, result.maxScore, null);
@@ -1503,6 +1842,10 @@ export function reviewEvaluationResult(domain, resultId, input = {}) {
     provisionalScore,
     teacherApproved: reviewState === "approved",
     reviewedAt: new Date().toISOString(),
+    approvedAt: reviewState === "approved"
+      ? new Date().toISOString()
+      : result.approvedAt ?? null,
+    approvalSource: reviewState === "approved" ? "local_ui" : null,
     updatedAt: new Date().toISOString(),
   };
   return {
@@ -1562,6 +1905,27 @@ export function validateWorkspace(domain) {
   if (!ORGANIZATION_MODES.includes(domain.profile?.organizationMode)) {
     errors.push("profile.organizationMode");
   }
+  const subjectIds = new Set(domain.subjects.map((item) => item.id));
+  const groupIds = new Set(domain.groups.map((item) => item.id));
+  const activeLinks = new Set();
+  for (const link of Array.isArray(domain.academicLinks) ? domain.academicLinks : []) {
+    if (
+      !isRecord(link) ||
+      !subjectIds.has(link.subjectId) ||
+      !groupIds.has(link.groupId) ||
+      !ACADEMIC_LINK_STATES.includes(link.state)
+    ) {
+      errors.push(`academicLinks.${link?.id ?? "invalid"}`);
+      continue;
+    }
+    const key = `${link.subjectId}\u0000${link.groupId}`;
+    if (link.state === "active") {
+      if (activeLinks.has(key)) {
+        errors.push(`academicLinks.${link.id}.duplicate`);
+      }
+      activeLinks.add(key);
+    }
+  }
   const requestIds = new Set(
     Array.isArray(domain.requests)
       ? domain.requests.map((item) => item.requestId)
@@ -1609,6 +1973,24 @@ export function validateWorkspace(domain) {
       evidence.attachmentIds.some((id) => !attachmentIds.has(id))
     ) {
       errors.push(`evidence.${evidence.id}.attachmentIds`);
+    }
+  }
+  for (const evaluation of Array.isArray(domain.evaluations) ? domain.evaluations : []) {
+    const deliveryIds = new Set();
+    for (const delivery of Array.isArray(evaluation.deliveries) ? evaluation.deliveries : []) {
+      if (
+        !isRecord(delivery) ||
+        !identifier(delivery.id) ||
+        deliveryIds.has(delivery.id) ||
+        !Array.isArray(delivery.pageEvidenceIds) ||
+        delivery.pageEvidenceIds.some(
+          (id) => evidenceById.get(id)?.evaluationId !== evaluation.id,
+        )
+      ) {
+        errors.push(`evaluation.${evaluation.id}.deliveries`);
+        break;
+      }
+      deliveryIds.add(delivery.id);
     }
   }
   for (const result of Array.isArray(domain.evaluationResults) ? domain.evaluationResults : []) {

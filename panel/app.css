@@ -513,7 +513,9 @@ code {
 }
 
 .sidebar-tree {
-  display: none;
+  display: block;
+  max-height: 220px;
+  overflow: auto;
   min-width: 0;
   margin-top: 10px;
   border-top: 1px solid var(--aulion-border);
@@ -531,6 +533,92 @@ code {
 
 .sidebar-section-label--nested {
   margin-top: 12px;
+}
+
+.tree-branch-group {
+  display: grid;
+  gap: 2px;
+}
+
+.tree-branch,
+.tree-context {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  border-radius: var(--aulion-radius-small);
+  background: transparent;
+  color: var(--aulion-text-secondary);
+  padding: 5px 8px;
+  font-size: 11.5px;
+  text-align: left;
+}
+
+.tree-branch {
+  font-weight: 650;
+}
+
+.tree-branch::before {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  content: "";
+}
+
+.tree-branch[aria-expanded="true"]::before {
+  background: var(--aulion-accent);
+  border-color: var(--aulion-accent);
+}
+
+.tree-branch small,
+.tree-context small {
+  margin-left: auto;
+  color: var(--aulion-text-muted);
+  font-size: 10.5px;
+}
+
+.tree-children {
+  display: grid;
+  gap: 1px;
+  margin-left: 12px !important;
+  border-left: 1px solid var(--aulion-border);
+  padding-left: 6px !important;
+}
+
+.tree-children[hidden] {
+  display: none;
+}
+
+.tree-context {
+  min-height: 27px;
+  padding-block: 3px;
+}
+
+.tree-context::before {
+  width: 4px;
+  height: 4px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--aulion-text-muted);
+  content: "";
+}
+
+.tree-context:hover,
+.tree-branch:hover {
+  border-color: transparent;
+  background: var(--aulion-surface-muted);
+  color: var(--aulion-text);
+}
+
+.tree-context[data-selected="true"] {
+  background: var(--aulion-selection);
+  color: var(--aulion-text);
+  font-weight: 650;
 }
 
 .tree-node {
@@ -1336,6 +1424,92 @@ code {
   box-shadow: inset 3px 0 0 var(--aulion-accent);
 }
 
+.onboarding-shell {
+  display: grid;
+  min-height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: auto;
+  background: var(--aulion-bg);
+}
+
+.onboarding-header {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--aulion-border);
+  background: var(--aulion-surface);
+  padding: 12px max(16px, calc((100% - 840px) / 2));
+}
+
+.onboarding-brand-name {
+  color: var(--aulion-text);
+  font-size: 16px;
+  font-weight: 720;
+}
+
+.onboarding-main {
+  display: grid;
+  width: min(100%, 840px);
+  align-content: start;
+  gap: 12px;
+  margin: 0 auto;
+  padding: 28px 16px 40px;
+}
+
+.onboarding-lead {
+  max-width: 68ch;
+  color: var(--aulion-text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.academic-relations {
+  display: grid;
+  gap: 7px;
+  border-top: 1px solid var(--aulion-border);
+  padding-top: 9px;
+}
+
+.relation-list,
+.criteria-file-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relation-item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--aulion-border);
+  border-radius: var(--aulion-radius-small);
+  background: var(--aulion-surface-muted);
+  padding: 6px 8px;
+}
+
+.relation-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.relation-item > small {
+  margin-left: auto;
+  color: var(--aulion-text-muted);
+}
+
+.inline-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 7px;
+}
+
+.inline-form > button {
+  min-height: 36px;
+}
+
 .onboarding-panel > h2 {
   margin-top: 2px;
   margin-bottom: 4px;
@@ -1674,13 +1848,23 @@ code {
 
 .evidence-selection {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) auto;
+  grid-template-columns: 54px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   border: 1px solid var(--aulion-border);
   border-radius: var(--aulion-radius-small);
   background: var(--aulion-surface);
   padding: 6px;
+}
+
+.evidence-order {
+  display: flex;
+  gap: 3px;
+}
+
+.evidence-order button {
+  min-height: 30px;
+  padding-inline: 6px;
 }
 
 .evidence-preview {
@@ -2118,6 +2302,31 @@ code {
   }
 }
 
+@media (max-width: 459px) {
+  .inline-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .relation-item {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .relation-item > small {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .evidence-selection {
+    grid-template-columns: 54px minmax(0, 1fr) auto;
+  }
+
+  .evidence-order {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+
 @media (min-width: 600px) {
   .aulion-shell {
     grid-template-rows: minmax(0, 1fr);
@@ -2151,6 +2360,7 @@ code {
 
   .sidebar-tree {
     display: block;
+    max-height: none;
     overflow: auto;
   }
 

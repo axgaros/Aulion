@@ -69,6 +69,25 @@ No se añaden proveedores, backend, Computer Use ni Marketplace. La reserva de U
 
 **Límites que no se convierten en PASS:** visión real, inferencia fotográfica nativa, timeout de `storage.js` en Deska posterior al fix y eliminación física confirmada en el host requieren una operación real autorizada. La UI y el SDK simulado no se presentan como esa evidencia.
 
+## R7 — coherencia estructural y evaluaciones
+
+**Baseline:** `0bc097b` sobre R6 (`df864e4` / producto `5f70ce0`).
+**Objetivo:** corregir los fallos descubiertos en uso real: onboarding real, árbol lateral adaptativo, relaciones materia-grupo bidireccionales, contexto compartido y evaluación organizada por criterios/entregas.
+
+| Bloque | Cambio | Estado | Evidencia |
+|---|---|---|---|
+| R7-A | Onboarding autoritativo de primera apertura y migración sin pérdida | PASS automatizado | `tests/unit/r7-domain.test.mjs`, Edge headless con `#aulion-onboarding`, capturas 360/600/900 |
+| R7-B | Relación única `academicLinks` activa/archivada y edición desde Materias y Grupos | PASS automatizado | Relación idempotente, niveles incompatibles y historial probados |
+| R7-C | Árbol lateral Grupo→Materia / Materia→Grupo | PASS headless | Capturas R7 y comprobación de `data-hierarchy`, ramas y hojas |
+| R7-D | Contexto compartido entre hojas laterales y secciones | PASS headless | Hoja seleccionada abre Mis clases y prefija evaluación |
+| R7-E | Formulario de evaluación simplificado | PASS headless | Sin finalidad ni nivel; materia/grupo obligatorios; clase filtrada |
+| R7-F | Criterios en texto/archivos y páginas agrupadas por entrega | PASS local automatizado | Roles `criteria/evidence`, `deliveries`, varios lotes y resultados por entrega |
+| R7-G | Migración v2/v3→v4 | PASS automatizado | v3 incompleto conserva solicitudes, clases y relaciones |
+| R7-H | Revisión y aprobación humana secuencial | PASS automatizado | `provisional → reviewed → approved`; el agente no puede autoaprobar |
+| R7-I | Visión real, persistencia nativa y borrado físico | BLOCKED host | Requieren runtime Deska autorizado; no se declaran PASS |
+
+R7 añade `contracts/R7_REQUIREMENTS.md` y eleva `p0.contract.json` a revisión 7 sin crear acciones MCP nuevas. Las capturas se conservan en `audit/r7-visual/`.
+
 ## Estado de milestones
 
 | ID | Estado | Gate y evidencia |

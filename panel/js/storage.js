@@ -1,7 +1,8 @@
 export const STORAGE_KEY = "aulion.p0";
 export const RECOVERY_KEY = "aulion.p0.recovery";
-export const SNAPSHOT_SCHEMA_VERSION = 3;
-export const PREVIOUS_SNAPSHOT_SCHEMA_VERSION = 2;
+export const SNAPSHOT_SCHEMA_VERSION = 4;
+export const PREVIOUS_SNAPSHOT_SCHEMA_VERSION = 3;
+export const V2_SNAPSHOT_SCHEMA_VERSION = 2;
 
 export const EDUCATION_LEVELS = Object.freeze([
   "preschool",
@@ -64,6 +65,7 @@ const COLLECTION_NAMES = Object.freeze([
   "attachments",
   "evidence",
   "evaluationResults",
+  "academicLinks",
 ]);
 const V2_COLLECTION_NAMES = Object.freeze([
   "subjects",
@@ -80,6 +82,15 @@ const SNAPSHOT_KEYS = Object.freeze([
   "schemaVersion",
   "profile",
   ...COLLECTION_NAMES,
+  "activeRequestId",
+]);
+const V3_COLLECTION_NAMES = Object.freeze(
+  COLLECTION_NAMES.filter((name) => name !== "academicLinks"),
+);
+const V3_SNAPSHOT_KEYS = Object.freeze([
+  "schemaVersion",
+  "profile",
+  ...V3_COLLECTION_NAMES,
   "activeRequestId",
 ]);
 const V2_SNAPSHOT_KEYS = Object.freeze([
@@ -130,6 +141,7 @@ const RESULT_REVIEW_STATES = new Set([
   "reviewed",
   "approved",
 ]);
+const ACADEMIC_LINK_STATES = new Set(["active", "archived"]);
 const ATTACHMENT_STATUS_SET = new Set(ATTACHMENT_STATUSES);
 const COLLECTION_ID_FIELDS = Object.freeze({
   subjects: "id",
@@ -144,6 +156,7 @@ const COLLECTION_ID_FIELDS = Object.freeze({
   attachments: "id",
   evidence: "id",
   evaluationResults: "id",
+  academicLinks: "id",
 });
 const ENTITY_FIELDS = Object.freeze({
   subjects: ["name", "field", "color", "createdAt"],
@@ -201,6 +214,10 @@ const ENTITY_FIELDS = Object.freeze({
     "criteria",
     "rubric",
     "answerKey",
+    "criteriaText",
+    "criteriaAttachments",
+    "criteriaConfirmed",
+    "deliveries",
     "evidenceIds",
     "resultIds",
     "createdAt",
@@ -211,6 +228,7 @@ const ENTITY_FIELDS = Object.freeze({
     "mimeType",
     "sizeBytes",
     "hostFileId",
+    "role",
     "status",
     "consent",
     "retention",
@@ -220,6 +238,7 @@ const ENTITY_FIELDS = Object.freeze({
   ],
   evidence: [
     "evaluationId",
+    "deliveryId",
     "attachmentIds",
     "sourceKind",
     "sequence",
@@ -230,6 +249,7 @@ const ENTITY_FIELDS = Object.freeze({
   ],
   evaluationResults: [
     "evaluationId",
+    "deliveryId",
     "requestId",
     "evidenceIds",
     "transcribedText",
@@ -247,6 +267,14 @@ const ENTITY_FIELDS = Object.freeze({
     "isOfficialGrade",
     "createdAt",
     "updatedAt",
+  ],
+  academicLinks: [
+    "subjectId",
+    "groupId",
+    "state",
+    "createdAt",
+    "updatedAt",
+    "archivedAt",
   ],
 });
 
@@ -462,7 +490,10 @@ function validateProfile(profile, errors, schemaVersion = SNAPSHOT_SCHEMA_VERSIO
     );
   }
 
-  if (schemaVersion < 3 || profile.version !== 3) {
+  if (
+    schemaVersion < 3 ||
+    ![3, 4].includes(profile.version)
+  ) {
     return;
   }
 
@@ -550,7 +581,7 @@ function validateBoundedArray(value, field, errors, maxItems = SNAPSHOT_LIMITS.n
   return true;
 }
 
-function validateEvaluationRecord(record, field, errors) {
+function validateEvaluationRecord(record, field, errors, schemaVersion) {
   if (!EVALUATION_PURPOSES.includes(record.purpose)) {
     addError(errors, `${field}.purpose`, "invalid_structure", "Proposito no admitido.");
   }
@@ -599,11 +630,53 @@ function validateEvaluationRecord(record, field, errors) {
   if (record.answerKey !== null && !isRecord(record.answerKey)) {
     addError(errors, `${field}.answerKey`, "invalid_structure", "answerKey debe ser objeto o null.");
   }
+  if (schemaVersion >= 4) {
+    if (typeof record.criteriaText !== "string" || record.criteriaText.length > 20_000) {
+      addError(errors, `${field}.criteriaText`, "invalid_structure", "criteriaText invalido.");
+    }
+    if (typeof record.criteriaConfirmed !== "boolean") {
+      addError(
+        errors,
+        `${field}.criteriaConfirmed`,
+        "invalid_structure",
+        "criteriaConfirmed debe ser booleano.",
+      );
+    }
+    validateBoundedArray(
+      record.criteriaAttachments,
+      `${field}.criteriaAttachments`,
+      errors,
+      20,
+    );
+    if (validateBoundedArray(record.deliveries, `${field}.deliveries`, errors, 100)) {
+      const deliveryIds = new Set();
+      record.deliveries.forEach((delivery, index) => {
+        if (
+          !isRecord(delivery) ||
+          !isIdentifier(delivery.id) ||
+          deliveryIds.has(delivery.id) ||
+          !isNonemptyText(delivery.label) ||
+          !Array.isArray(delivery.pageEvidenceIds) ||
+          delivery.pageEvidenceIds.length > 50 ||
+          delivery.pageEvidenceIds.some((id) => !isIdentifier(id))
+        ) {
+          addError(
+            errors,
+            `${field}.deliveries[${index}]`,
+            "invalid_structure",
+            "Entrega invalida o duplicada.",
+          );
+        } else {
+          deliveryIds.add(delivery.id);
+        }
+      });
+    }
+  }
   validateBoundedArray(record.evidenceIds, `${field}.evidenceIds`, errors);
   validateBoundedArray(record.resultIds, `${field}.resultIds`, errors);
 }
 
-function validateAttachmentRecord(record, field, errors) {
+function validateAttachmentRecord(record, field, errors, schemaVersion) {
   if (!isNonemptyText(record.fileName) || record.fileName.length > 260) {
     addError(errors, `${field}.fileName`, "invalid_structure", "fileName invalido.");
   }
@@ -619,6 +692,12 @@ function validateAttachmentRecord(record, field, errors) {
   }
   if (!ATTACHMENT_STATUS_SET.has(record.status)) {
     addError(errors, `${field}.status`, "invalid_structure", "Estado de archivo no admitido.");
+  }
+  if (
+    schemaVersion >= 4 &&
+    !["evidence", "criteria"].includes(record.role)
+  ) {
+    addError(errors, `${field}.role`, "invalid_structure", "Rol de archivo invalido.");
   }
   if (
     record.hostFileId !== null &&
@@ -650,9 +729,12 @@ function validateAttachmentRecord(record, field, errors) {
   }
 }
 
-function validateEvidenceRecord(record, field, errors) {
+function validateEvidenceRecord(record, field, errors, schemaVersion) {
   if (!isIdentifier(record.evaluationId)) {
     addError(errors, `${field}.evaluationId`, "invalid_identifier", "evaluationId invalido.");
+  }
+  if (schemaVersion >= 4 && !isIdentifier(record.deliveryId)) {
+    addError(errors, `${field}.deliveryId`, "invalid_identifier", "deliveryId invalido.");
   }
   validateBoundedArray(record.attachmentIds, `${field}.attachmentIds`, errors, 50);
   if (!EVIDENCE_STATUSES.has(record.status)) {
@@ -666,9 +748,12 @@ function validateEvidenceRecord(record, field, errors) {
   }
 }
 
-function validateEvaluationResultRecord(record, field, errors) {
+function validateEvaluationResultRecord(record, field, errors, schemaVersion) {
   if (!isIdentifier(record.evaluationId)) {
     addError(errors, `${field}.evaluationId`, "invalid_identifier", "evaluationId invalido.");
+  }
+  if (schemaVersion >= 4 && !isIdentifier(record.deliveryId)) {
+    addError(errors, `${field}.deliveryId`, "invalid_identifier", "deliveryId invalido.");
   }
   if (record.requestId !== null && !isIdentifier(record.requestId)) {
     addError(errors, `${field}.requestId`, "invalid_identifier", "requestId invalido.");
@@ -740,6 +825,13 @@ function validateCollection(name, records, errors, schemaVersion = SNAPSHOT_SCHE
   const idField = COLLECTION_ID_FIELDS[name];
   const seenIds = new Set();
   const requiredFields = ENTITY_FIELDS[name] ?? [];
+  const v4OnlyFields = new Set([
+    "criteriaText",
+    "criteriaAttachments",
+    "deliveries",
+    "deliveryId",
+    "role",
+  ]);
 
   records.forEach((record, index) => {
     const field = `${name}[${index}]`;
@@ -765,6 +857,9 @@ function validateCollection(name, records, errors, schemaVersion = SNAPSHOT_SCHE
     }
 
     for (const requiredField of requiredFields) {
+      if (schemaVersion < 4 && v4OnlyFields.has(requiredField)) {
+        continue;
+      }
       if (!Object.hasOwn(record, requiredField)) {
         addError(
           errors,
@@ -796,13 +891,28 @@ function validateCollection(name, records, errors, schemaVersion = SNAPSHOT_SCHE
 
     if (schemaVersion >= 3) {
       if (name === "evaluations") {
-        validateEvaluationRecord(record, field, errors);
+        validateEvaluationRecord(record, field, errors, schemaVersion);
       } else if (name === "attachments") {
-        validateAttachmentRecord(record, field, errors);
+        validateAttachmentRecord(record, field, errors, schemaVersion);
       } else if (name === "evidence") {
-        validateEvidenceRecord(record, field, errors);
+        validateEvidenceRecord(record, field, errors, schemaVersion);
       } else if (name === "evaluationResults") {
-        validateEvaluationResultRecord(record, field, errors);
+        validateEvaluationResultRecord(record, field, errors, schemaVersion);
+      } else if (schemaVersion >= 4 && name === "academicLinks") {
+        if (
+          !isIdentifier(record.subjectId) ||
+          !isIdentifier(record.groupId) ||
+          !ACADEMIC_LINK_STATES.has(record.state) ||
+          !isNonemptyText(record.createdAt) ||
+          !isNonemptyText(record.updatedAt)
+        ) {
+          addError(
+            errors,
+            field,
+            "invalid_structure",
+            "El vinculo materia-grupo no es valido.",
+          );
+        }
       }
     }
   });
@@ -831,7 +941,7 @@ function validateRequest(request, index, errors, schemaVersion = SNAPSHOT_SCHEMA
     "createdAt",
     "attempts",
   ];
-  if (schemaVersion >= 3 && request.recordVersion === 3) {
+  if (schemaVersion >= 4 && [3, 4].includes(request.recordVersion)) {
     required.push(
       "objective",
       "includeActivity",
@@ -987,7 +1097,7 @@ function validateRequest(request, index, errors, schemaVersion = SNAPSHOT_SCHEMA
     addError(errors, `${field}.confirmed`, "invalid_structure", "confirmed debe ser booleano.");
   }
 
-  if (schemaVersion >= 3 && request.recordVersion === 3) {
+  if (schemaVersion >= 4 && [3, 4].includes(request.recordVersion)) {
     if (typeof request.objective !== "string" || request.objective.length > 500) {
       addError(errors, `${field}.objective`, "invalid_structure", "objective invalido.");
     }
@@ -1031,6 +1141,28 @@ function validateSnapshotRelationships(value, errors) {
   const attachmentIds = ids("attachments");
   const evidenceIds = ids("evidence");
 
+  const activePairs = new Set();
+  (value.academicLinks ?? []).forEach((link, index) => {
+    if (!isRecord(link)) return;
+    const field = `academicLinks[${index}]`;
+    if (!subjectIds.has(link.subjectId)) {
+      addError(errors, `${field}.subjectId`, "not_found", "La materia del vinculo no existe.");
+    }
+    if (!groupIds.has(link.groupId)) {
+      addError(errors, `${field}.groupId`, "not_found", "El grupo del vinculo no existe.");
+    }
+    const pair = `${link.subjectId}\u0000${link.groupId}`;
+    if (link.state === "active" && activePairs.has(pair)) {
+      addError(
+        errors,
+        field,
+        "duplicate_id",
+        "El vinculo materia-grupo activo esta duplicado.",
+      );
+    }
+    if (link.state === "active") activePairs.add(pair);
+  });
+
   (value.classes ?? []).forEach((classItem, index) => {
     if (!isRecord(classItem)) return;
     const field = `classes[${index}]`;
@@ -1060,14 +1192,25 @@ function validateSnapshotRelationships(value, errors) {
     if (request.activityId !== null && !activityIds.has(request.activityId)) {
       addError(errors, `${field}.activityId`, "not_found", "La actividad de la solicitud no existe.");
     }
-    if (request.recordVersion === 3) {
-      if (request.subjectId !== null && !subjectIds.has(request.subjectId)) {
+    if ([3, 4].includes(request.recordVersion)) {
+      if (
+        request.subjectId !== null &&
+        request.subjectId !== undefined &&
+        !subjectIds.has(request.subjectId)
+      ) {
         addError(errors, `${field}.subjectId`, "not_found", "La materia de la solicitud no existe.");
       }
-      if (request.unitId !== null && !unitIds.has(request.unitId)) {
+      if (
+        request.unitId !== null &&
+        request.unitId !== undefined &&
+        !unitIds.has(request.unitId)
+      ) {
         addError(errors, `${field}.unitId`, "not_found", "La unidad de la solicitud no existe.");
       }
-      if (request.groupIds.some((id) => !groupIds.has(id))) {
+      if (
+        Array.isArray(request.groupIds) &&
+        request.groupIds.some((id) => !groupIds.has(id))
+      ) {
         addError(errors, `${field}.groupIds`, "not_found", "Un grupo de la solicitud no existe.");
       }
       if (request.alignmentStatus === "verified" && request.reference === null) {
@@ -1106,6 +1249,37 @@ function validateSnapshotRelationships(value, errors) {
     }
     if (evaluation.evidenceIds.some((id) => !evidenceIds.has(id))) {
       addError(errors, `${field}.evidenceIds`, "not_found", "Evidencia vinculada inexistente.");
+    }
+    for (const attachmentId of Array.isArray(evaluation.criteriaAttachments)
+      ? evaluation.criteriaAttachments
+      : []) {
+      if (!attachmentIds.has(attachmentId)) {
+        addError(
+          errors,
+          `${field}.criteriaAttachments`,
+          "not_found",
+          "Archivo de criterios inexistente.",
+        );
+      }
+    }
+    for (const delivery of Array.isArray(evaluation.deliveries)
+      ? evaluation.deliveries
+      : []) {
+      for (const evidenceId of delivery.pageEvidenceIds) {
+        if (
+          !evidenceIds.has(evidenceId) ||
+          value.evidence.find((item) => item?.id === evidenceId)?.evaluationId !==
+            evaluation.id
+        ) {
+          addError(
+            errors,
+            `${field}.deliveries`,
+            "evaluation_mismatch",
+            "Una entrega pagina evidencia de otra evaluacion.",
+          );
+          break;
+        }
+      }
     }
     if (
       evaluation.evidenceIds.some(
@@ -1163,7 +1337,11 @@ function validateSnapshotRelationships(value, errors) {
     }
     for (const evidenceId of Array.isArray(result.evidenceIds) ? result.evidenceIds : []) {
       const evidence = value.evidence.find((item) => item?.id === evidenceId);
-      if (!evidence || evidence.evaluationId !== result.evaluationId) {
+      if (
+        !evidence ||
+        evidence.evaluationId !== result.evaluationId ||
+        evidence.deliveryId !== result.deliveryId
+      ) {
         addError(
           errors,
           `${field}.evidenceIds`,
@@ -1178,9 +1356,16 @@ function validateSnapshotRelationships(value, errors) {
 
 function validateSnapshotForVersion(value, schemaVersion) {
   const errors = [];
-  const snapshotKeys = schemaVersion >= 3 ? SNAPSHOT_KEYS : V2_SNAPSHOT_KEYS;
-  const collectionNames =
-    schemaVersion >= 3 ? COLLECTION_NAMES : V2_COLLECTION_NAMES;
+  const snapshotKeys = schemaVersion >= 4
+    ? SNAPSHOT_KEYS
+    : schemaVersion === 3
+      ? V3_SNAPSHOT_KEYS
+      : V2_SNAPSHOT_KEYS;
+  const collectionNames = schemaVersion >= 4
+    ? COLLECTION_NAMES
+    : schemaVersion === 3
+      ? V3_COLLECTION_NAMES
+      : V2_COLLECTION_NAMES;
 
   if (!isRecord(value)) {
     return {
@@ -1293,6 +1478,10 @@ export function validateSnapshot(value) {
 }
 
 export function validateSnapshotV2(value) {
+  return validateSnapshotForVersion(value, V2_SNAPSHOT_SCHEMA_VERSION);
+}
+
+export function validateSnapshotV3(value) {
   return validateSnapshotForVersion(value, PREVIOUS_SNAPSHOT_SCHEMA_VERSION);
 }
 
@@ -1322,6 +1511,19 @@ export function assertValidSnapshotV2(value) {
   return value;
 }
 
+export function assertValidSnapshotV3(value) {
+  const validation = validateSnapshotV3(value);
+  if (!validation.ok) {
+    throw makeError(
+      "invalid_input",
+      `Snapshot v3 invalido: ${validation.errors[0]?.message ?? "estructura desconocida"}`,
+      validation.errors,
+    );
+  }
+
+  return value;
+}
+
 export function createEmptySnapshot() {
   return {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
@@ -1340,6 +1542,7 @@ export function createEmptySnapshot() {
     attachments: [],
     evidence: [],
     evaluationResults: [],
+    academicLinks: [],
   };
 }
 
@@ -1503,7 +1706,7 @@ function migrateLegacySnapshot(legacy, options = {}) {
   };
 
   const snapshot = {
-    schemaVersion: PREVIOUS_SNAPSHOT_SCHEMA_VERSION,
+    schemaVersion: V2_SNAPSHOT_SCHEMA_VERSION,
     profile,
     subjects,
     groups: [],
@@ -1619,6 +1822,173 @@ function migrateProfileV2(profile, now) {
   };
 }
 
+function deriveAcademicLinks(classes, now) {
+  const pairs = new Set();
+  const links = [];
+  for (const classItem of Array.isArray(classes) ? classes : []) {
+    if (
+      !isRecord(classItem) ||
+      !isIdentifier(classItem.subjectId) ||
+      !Array.isArray(classItem.groupIds)
+    ) {
+      continue;
+    }
+    for (const groupId of classItem.groupIds.filter(isIdentifier)) {
+      const key = `${classItem.subjectId}\u0000${groupId}`;
+      if (pairs.has(key)) continue;
+      pairs.add(key);
+      links.push({
+        id: `link-migrated-${links.length + 1}`,
+        subjectId: classItem.subjectId,
+        groupId,
+        state: "active",
+        createdAt: now,
+        updatedAt: now,
+        archivedAt: null,
+      });
+    }
+  }
+  return links;
+}
+
+function deriveEvaluationDeliveries(evaluations, evidence, now) {
+  return evaluations.map((evaluation) => {
+    const related = evidence.filter(
+      (item) => item?.evaluationId === evaluation.id,
+    );
+    const deliveries = Array.isArray(evaluation.deliveries) &&
+      evaluation.deliveries.length > 0
+      ? cloneJson(evaluation.deliveries)
+      : related.map((item, index) => ({
+          id: item.deliveryId || `delivery-migrated-${index + 1}`,
+          label: `Grupo heredado ${String(index + 1).padStart(2, "0")}`,
+          pageEvidenceIds: [item.id],
+          state: "review_required",
+          groupingSource: "inherited",
+          groupingConfirmed: false,
+          createdAt: now,
+          updatedAt: now,
+        }));
+    return {
+      ...evaluation,
+      criteriaText:
+        typeof evaluation.criteriaText === "string"
+          ? evaluation.criteriaText
+          : "",
+      criteriaAttachments: Array.isArray(evaluation.criteriaAttachments)
+        ? evaluation.criteriaAttachments.filter(isIdentifier).slice(0, 20)
+        : [],
+      criteriaConfirmed: evaluation.criteriaConfirmed === true,
+      deliveries,
+    };
+  });
+}
+
+export function migrateV3Snapshot(snapshot, options = {}) {
+  assertValidSnapshotV3(snapshot);
+  const now =
+    typeof options.now === "string" && options.now.length > 0
+      ? options.now
+      : new Date().toISOString();
+  const evidence = (Array.isArray(snapshot.evidence) ? snapshot.evidence : [])
+    .map((item, index) => ({
+      ...cloneJson(item),
+      deliveryId: isIdentifier(item.deliveryId)
+        ? item.deliveryId
+        : `delivery-migrated-${index + 1}`,
+    }));
+  const migrated = {
+    ...cloneJson(snapshot),
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    profile: isRecord(snapshot.profile)
+      ? {
+          ...cloneJson(snapshot.profile),
+          version: SNAPSHOT_SCHEMA_VERSION,
+        }
+      : null,
+    requests: (snapshot.requests ?? []).map((request) => {
+      const selectedClass = request.classId
+        ? snapshot.classes.find((item) => item.id === request.classId)
+        : null;
+      const subjectId = isIdentifier(request.subjectId)
+        ? request.subjectId
+        : selectedClass?.subjectId ?? null;
+      const groupIds = Array.isArray(request.groupIds)
+        ? request.groupIds.filter(isIdentifier).slice(0, 20)
+        : Array.isArray(selectedClass?.groupIds)
+          ? selectedClass.groupIds.filter(isIdentifier).slice(0, 20)
+          : [];
+      const reference = isRecord(request.reference)
+        ? cloneJson(request.reference)
+        : null;
+      const explicitContext = Boolean(
+        request.classId ||
+        request.activityId ||
+        subjectId ||
+        groupIds.length > 0 ||
+        request.unitId,
+      );
+      return {
+        ...cloneJson(request),
+        recordVersion: SNAPSHOT_SCHEMA_VERSION,
+        objective:
+          typeof request.objective === "string" && request.objective.trim()
+            ? request.objective
+            : request.requestText || request.topic || "",
+        includeActivity:
+          typeof request.includeActivity === "boolean"
+            ? request.includeActivity
+            : true,
+        level: EDUCATION_LEVELS.includes(request.level)
+          ? request.level
+          : selectedClass?.level ?? null,
+        subjectId,
+        groupIds,
+        unitId: isIdentifier(request.unitId)
+          ? request.unitId
+          : selectedClass?.unitId ?? null,
+        explicitContext:
+          typeof request.explicitContext === "boolean"
+            ? request.explicitContext
+            : explicitContext,
+        contextConfirmed:
+          typeof request.contextConfirmed === "boolean"
+            ? request.contextConfirmed
+            : explicitContext,
+        alignmentStatus: reference
+          ? "verified"
+          : "unverified_requires_review",
+      };
+    }),
+    evaluations: deriveEvaluationDeliveries(
+      snapshot.evaluations ?? [],
+      evidence,
+      now,
+    ),
+    evidence,
+    evaluationResults: (snapshot.evaluationResults ?? []).map((result, index) => {
+      const relatedDeliveries = new Set(
+        (result.evidenceIds ?? [])
+          .map((id) => evidence.find((item) => item.id === id)?.deliveryId)
+          .filter(Boolean),
+      );
+      return {
+        ...cloneJson(result),
+        deliveryId: relatedDeliveries.size === 1
+          ? [...relatedDeliveries][0]
+          : `delivery-legacy-result-${index + 1}`,
+      };
+    }),
+    attachments: (snapshot.attachments ?? []).map((attachment) => ({
+      ...cloneJson(attachment),
+      role: attachment.role === "criteria" ? "criteria" : "evidence",
+    })),
+    academicLinks: deriveAcademicLinks(snapshot.classes ?? [], now),
+  };
+  assertValidSnapshot(migrated);
+  return migrated;
+}
+
 function migrateV2Snapshot(snapshot, options = {}) {
   assertValidSnapshotV2(snapshot);
   const now =
@@ -1688,7 +2058,7 @@ function migrateV2Snapshot(snapshot, options = {}) {
   });
   const migrated = {
     ...cloneJson(snapshot),
-    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    schemaVersion: PREVIOUS_SNAPSHOT_SCHEMA_VERSION,
     profile,
     requests,
     evaluations: [],
@@ -1696,8 +2066,7 @@ function migrateV2Snapshot(snapshot, options = {}) {
     evidence: [],
     evaluationResults: [],
   };
-  assertValidSnapshot(migrated);
-  return migrated;
+  return migrateV3Snapshot(migrated, { now });
 }
 
 export { migrateV2Snapshot };
@@ -1835,6 +2204,29 @@ export function createStorageApi(client = getDefaultClient(), options = {}) {
     }
 
     if (stored?.schemaVersion === PREVIOUS_SNAPSHOT_SCHEMA_VERSION) {
+      try {
+        const migrated = migrateV3Snapshot(stored, { now: now() });
+        await archiveRecovery("v3_migration", stored, {
+          from: "schemaVersion:3",
+          to: `schemaVersion:${SNAPSHOT_SCHEMA_VERSION}`,
+        });
+        await persistSnapshot(migrated);
+        return migrated;
+      } catch (error) {
+        await archiveRecovery("invalid_snapshot", stored, {
+          errors: error?.details ?? [{
+            field: "snapshot",
+            code: error?.code ?? "invalid_input",
+            message: error?.message ?? "Migracion v3 fallida.",
+          }],
+        });
+        const empty = createEmptySnapshot();
+        await persistSnapshot(empty);
+        return empty;
+      }
+    }
+
+    if (stored?.schemaVersion === V2_SNAPSHOT_SCHEMA_VERSION) {
       try {
         const migrated = migrateV2Snapshot(stored, { now: now() });
         await archiveRecovery("v2_migration", stored, {
