@@ -15,7 +15,7 @@
 | R6-QA-06 migración inventada | Un perfil v2 no confirmado conserva `legacyGrade` y datos legacy, pero `levels=[]`, `grade=null`, `academicStructure=[]` y organización balanceada. | Prueba “no convierte un grado v2 no confirmado en contexto docente”. |
 | R6-QA-07 workflow omitido | La UI envía `lesson_activity` y expresa la diferencia con `includeActivity`; contrato y skill conservan esa semántica. | Checker R6 y pruebas de clase sin actividad. |
 | R6-QA-08 resultados incompletos | La tarjeta muestra procedimientos y criterios/puntuaciones parciales. | Checker estático y render de resultados. |
-| R6-QA-09 referencia del catálogo | Se actualizará al SHA final después de la reauditoría. | Pendiente de cierre documental. |
+| R6-QA-09 referencia del catálogo | El inventario identifica el checkpoint de producto corregido `5f70ce0`. | `audit/R6_CAPABILITY_STATUS.md`. |
 
 ## Pruebas ejecutadas
 

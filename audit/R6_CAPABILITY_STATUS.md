@@ -1,6 +1,6 @@
 # Aulion R6 - estado del catálogo funcional
 
-**SHA de referencia:** checkpoint R6 corregido posterior a `4362a7c`  
+**SHA de referencia:** `5f70ce0` (producto corregido)  
 **Fecha:** 2026-12-11  
 **Regla:** una interfaz visible no equivale a una capacidad acreditada. Este inventario distingue implementación local, prueba automatizada y dependencia del runtime real.
 
